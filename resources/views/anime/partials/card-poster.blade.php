@@ -6,6 +6,23 @@
     if (!empty($anime['episodes'])) {
         $parts[] = $anime['episodes'] . ' EP';
     }
+
+    $countdownLabel = null;
+    if (($showCountdown ?? false) && !empty($anime['nextAiringAt']) && $anime['nextAiringAt'] > time()) {
+        $diff = $anime['nextAiringAt'] - time();
+        $days = (int) floor($diff / 86400);
+        $hours = (int) floor(($diff % 86400) / 3600);
+        $epPrefix = !empty($anime['nextAiringEp']) ? 'Ep ' . $anime['nextAiringEp'] . ' · ' : '';
+        if ($days > 0) {
+            $countdownLabel = $epPrefix . $days . 'd ' . $hours . 'h';
+        } elseif ($hours > 0) {
+            $countdownLabel = $epPrefix . $hours . 'h';
+        } else {
+            $mins = max(1, (int) floor($diff / 60));
+            $countdownLabel = $epPrefix . $mins . 'm';
+        }
+    }
+    $isUpcoming = ($anime['statusRaw'] ?? '') === 'NOT_YET_RELEASED' || ($anime['status'] ?? '') === 'Coming Soon';
 @endphp
 
 <a href="{{ route('anime.show', ['id' => $anime['id']]) }}"
@@ -16,15 +33,27 @@
 
         <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#172a37]/75 via-transparent to-transparent"></div>
 
+        @if($countdownLabel)
+            <span class="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm tabular-nums">
+                <span class="text-[11px] text-[#2dd4bf]" data-lucide="clock"></span>{{ $countdownLabel }}
+            </span>
+        @endif
+
         @if($anime['score'])
             <span class="absolute right-2 top-2 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                 <span class="text-[11px] text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
             </span>
         @endif
 
-        <span class="absolute bottom-2 left-2 rounded-full bg-[#f97316] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-white opacity-0 transition group-hover:opacity-100">
-            Play
-        </span>
+        @if($isUpcoming)
+            <span class="absolute bottom-2 left-2 rounded-full bg-[#0f766e] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-white">
+                Soon
+            </span>
+        @else
+            <span class="absolute bottom-2 left-2 rounded-full bg-[#f97316] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-white opacity-0 transition group-hover:opacity-100">
+                Play
+            </span>
+        @endif
     </div>
 
     <div class="min-w-0">

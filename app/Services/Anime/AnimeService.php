@@ -268,7 +268,7 @@ class AnimeService
     public function homeSections(): array
     {
         $season = $this->currentSeason();
-        $cacheKey = 'anilist_anime_home_v4_' . $season['season'] . '_' . $season['year'];
+        $cacheKey = 'anilist_anime_home_v5_' . $season['season'] . '_' . $season['year'];
 
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
@@ -292,12 +292,12 @@ class AnimeService
               trailer { id site thumbnail }
               status
               episodes
-              nextAiringEpisode { episode }
+              nextAiringEpisode { episode airingAt }
               duration
               averageScore
               season
               seasonYear
-              startDate { year }
+              startDate { year month day }
               genres
               streamingEpisodes { title site }
               externalLinks { site type }';
@@ -472,6 +472,20 @@ class AnimeService
             'HIATUS' => 'Hiatus',
         ];
 
+        $startDateLabel = null;
+        $sdYear = $m['startDate']['year'] ?? null;
+        $sdMonth = $m['startDate']['month'] ?? null;
+        $sdDay = $m['startDate']['day'] ?? null;
+        if ($sdYear && $sdMonth) {
+            $monthNames = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            $mName = $monthNames[(int) $sdMonth] ?? null;
+            if ($mName) {
+                $startDateLabel = $sdDay
+                    ? "{$mName} {$sdDay}, {$sdYear}"
+                    : "{$mName} {$sdYear}";
+            }
+        }
+
         return [
             'id' => 'al_' . $m['id'],
             'anilistId' => (int) $m['id'],
@@ -489,11 +503,18 @@ class AnimeService
             'status' => $statusMap[$m['status'] ?? ''] ?? ($m['status'] ?? 'Unknown'),
             'statusRaw' => $m['status'] ?? null,
             'format' => $m['format'] ?? 'TV',
-            'year' => $m['startDate']['year'] ?? $m['seasonYear'] ?? null,
-            'season' => isset($m['season']) ? ucfirst(strtolower($m['season'])) . ' ' . ($m['seasonYear'] ?? '') : null,
+            'year' => $sdYear ?? $m['seasonYear'] ?? null,
+            'startDate' => $startDateLabel,
+            'season' => isset($m['season']) ? trim(ucfirst(strtolower($m['season'])) . ' ' . ($m['seasonYear'] ?? '')) : null,
             'episodes' => $m['episodes'] ?? null,
             'airedEpisodes' => isset($m['nextAiringEpisode']['episode'])
                 ? max(0, (int) $m['nextAiringEpisode']['episode'] - 1)
+                : null,
+            'nextAiringEp' => isset($m['nextAiringEpisode']['episode'])
+                ? (int) $m['nextAiringEpisode']['episode']
+                : null,
+            'nextAiringAt' => isset($m['nextAiringEpisode']['airingAt'])
+                ? (int) $m['nextAiringEpisode']['airingAt']
                 : null,
             'duration' => $m['duration'] ?? null,
             'score' => isset($m['averageScore']) && $m['averageScore'] ? round($m['averageScore'] / 10, 1) : null,

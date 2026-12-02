@@ -178,6 +178,25 @@
             {{-- ===== CONTINUE WATCHING (anime history, matching manga continue reading) ===== --}}
             <section x-data="{
                         items: JSON.parse(localStorage.getItem('biblioanime_history') || '[]'),
+                        canLeft: false,
+                        canRight: false,
+                        syncArrows() {
+                            const el = this.$refs.rail;
+                            if (!el) return;
+                            this.canLeft = el.scrollLeft > 8;
+                            this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 8;
+                        },
+                        scrollRail(dir) {
+                            const el = this.$refs.rail;
+                            if (!el) return;
+                            el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.75), behavior: 'smooth' });
+                        },
+                        progressPct(item) {
+                            const pos = Number(item.positionSec || 0);
+                            const dur = Number(item.durationSec || 0);
+                            if (dur <= 0 || pos <= 0) return 0;
+                            return Math.min(100, Math.max(4, Math.round((pos / dur) * 100)));
+                        },
                         rel(item) {
                             const raw = item.updatedAt || item.watchedAt;
                             if (raw) {
@@ -185,16 +204,18 @@
                                 if (d && d > 1577836800000) {
                                     const diff = Math.max(0, Date.now() - d);
                                     const m = Math.floor(diff / 60000);
-                                    if (m < 1) return 'Watched just now';
-                                    if (m < 60) return 'Watched ' + m + 'm ago';
+                                    if (m < 1) return 'Just now';
+                                    if (m < 60) return m + 'm ago';
                                     const h = Math.floor(m / 60);
-                                    if (h < 24) return 'Watched ' + h + 'h ago';
-                                    return 'Watched ' + Math.floor(h / 24) + 'd ago';
+                                    if (h < 24) return h + 'h ago';
+                                    return Math.floor(h / 24) + 'd ago';
                                 }
                             }
-                            return 'Watched recently';
+                            return 'Recently';
                         }
                      }"
+                     x-init="$nextTick(() => syncArrows())"
+                     @resize.window.debounce.150ms="syncArrows()"
                      x-show="items.length > 0" x-cloak>
                 <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
                     <div>
@@ -204,25 +225,42 @@
                     <x-section-link @click="openHistory()" class="!bg-white !border-[#e0d9c8] !text-[#0f766e] dark:!bg-[#172a37] dark:!border-[#223440] dark:!text-[#2dd4bf] relative z-30 shadow-sm">View all history</x-section-link>
                 </div>
 
-                <div class="rail-x no-scrollbar">
-                    <template x-for="item in items.slice(0, 10)" :key="item.id + '-' + (item.episodeId || '')">
-                        <a :href="'/anime/' + item.id + '/watch?ep=' + encodeURIComponent(item.episodeId || '') + '&n=' + encodeURIComponent(item.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((item.positionSec || 0) - 5))"
-                           class="group flex w-[280px] items-center gap-3 rounded-2xl border border-[#e0d9c8] bg-white/80 p-2.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md sm:w-[320px]">
-                            <img :src="item.coverUrl || item.bannerUrl || 'https://via.placeholder.com/60x84?text=No+Cover'" alt="" loading="lazy" decoding="async"
-                                 class="h-[84px] w-[58px] flex-shrink-0 rounded-lg object-cover" />
-                            <div class="min-w-0 flex-1">
-                                <h3 class="truncate text-sm font-bold text-[#172a37]" x-text="item.title"></h3>
-                                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#7b8a82]">
-                                    <span class="font-bold text-[#0f766e]">Ep <span x-text="item.episodeNumber || '1'"></span></span>
-                                    <span>&middot;</span>
-                                    <span x-text="rel(item)"></span>
+                <div class="group/rail relative">
+                    <button type="button" x-show="canLeft" x-cloak @click="scrollRail(-1)" aria-label="Scroll left"
+                            class="hidden md:grid absolute -left-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
+                        <span class="text-lg" data-lucide="chevron-left"></span>
+                    </button>
+                    <button type="button" x-show="canRight" x-cloak @click="scrollRail(1)" aria-label="Scroll right"
+                            class="hidden md:grid absolute -right-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
+                        <span class="text-lg" data-lucide="chevron-right"></span>
+                    </button>
+
+                    <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar">
+                        <template x-for="item in items.slice(0, 10)" :key="item.id + '-' + (item.episodeId || '')">
+                            <a :href="'/anime/' + item.id + '/watch?ep=' + encodeURIComponent(item.episodeId || '') + '&n=' + encodeURIComponent(item.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((item.positionSec || 0) - 5))"
+                               class="group flex w-[280px] items-center gap-3 rounded-2xl border border-[#e0d9c8] bg-white/85 p-2.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md sm:w-[320px]">
+                                <img :src="item.coverUrl || item.bannerUrl || noCoverSvg" alt="" loading="lazy" decoding="async"
+                                     class="h-[84px] w-[58px] flex-shrink-0 rounded-lg object-cover bg-[#172a37]" />
+                                <div class="min-w-0 flex-1">
+                                    <h3 class="truncate text-sm font-bold text-[#172a37] transition-colors group-hover:text-[#0f766e]" x-text="item.title"></h3>
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#7b8a82]">
+                                        <span class="font-bold text-[#0f766e]">Ep <span x-text="item.episodeNumber || '1'"></span></span>
+                                        <span>&middot;</span>
+                                        <span x-text="rel(item)"></span>
+                                        <template x-if="progressPct(item) > 0">
+                                            <span class="tabular-nums text-[#84948a]">&middot; <span x-text="progressPct(item) + '%'"></span></span>
+                                        </template>
+                                    </div>
+                                    <div x-show="progressPct(item) > 0" class="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#e8e1d1]">
+                                        <div class="h-full rounded-full bg-[#0f766e] transition-all" :style="'width:' + progressPct(item) + '%'"></div>
+                                    </div>
                                 </div>
-                            </div>
-                            <span class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#0f766e] text-white transition group-hover:bg-[#115e59]">
-                                <span class="text-[18px]" data-lucide="play"></span>
-                            </span>
-                        </a>
-                    </template>
+                                <span class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#0f766e] text-white transition group-hover:bg-[#115e59]">
+                                    <span class="text-[18px]" data-lucide="play"></span>
+                                </span>
+                            </a>
+                        </template>
+                    </div>
                 </div>
             </section>
 
@@ -236,15 +274,15 @@
                 <section>
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
                         <div>
-                            <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Now airing</p>
+                            <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Season schedule</p>
                             <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Now Airing</h2>
-                            <p class="mt-1 text-xs text-[#6f7e75]">{{ ucfirst(strtolower($seasonInfo['season'])) }} {{ $seasonInfo['year'] }} &middot; Currently broadcasting episodes</p>
+                            <p class="mt-1 text-xs text-[#6f7e75]">{{ ucfirst(strtolower($seasonInfo['season'])) }} {{ $seasonInfo['year'] }} &middot; New episodes airing weekly</p>
                         </div>
                         <x-section-link :href="route('anime.index', ['category' => 'season'])">View all</x-section-link>
                     </div>
                     <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                         @foreach($nowAiring as $anime)
-                            @include('anime.partials.card-poster', ['anime' => $anime])
+                            @include('anime.partials.card-poster', ['anime' => $anime, 'showCountdown' => true])
                         @endforeach
                     </div>
                 </section>
@@ -454,20 +492,48 @@
 
             {{-- 6. COMING SOON RAIL --}}
             @if(!empty($upcoming))
-                <section>
+                <section x-data="{
+                            canLeft: false,
+                            canRight: false,
+                            syncArrows() {
+                                const el = this.$refs.rail;
+                                if (!el) return;
+                                this.canLeft = el.scrollLeft > 8;
+                                this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 8;
+                            },
+                            scrollRail(dir) {
+                                const el = this.$refs.rail;
+                                if (!el) return;
+                                el.scrollBy({ left: dir * Math.max(340, el.clientWidth * 0.78), behavior: 'smooth' });
+                            }
+                         }"
+                         x-init="$nextTick(() => syncArrows())"
+                         @resize.window.debounce.150ms="syncArrows()">
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
                         <div>
                             <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Premieres</p>
                             <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Coming soon</h2>
+                            <p class="mt-1 text-xs text-[#6f7e75]">Save upcoming titles to your watchlist before they air</p>
                         </div>
                         <x-section-link :href="route('anime.index', ['category' => 'upcoming'])">View all</x-section-link>
                     </div>
-                    <div class="rail-x no-scrollbar">
-                        @foreach($upcoming as $anime)
-                            <div class="w-[280px] flex-shrink-0 sm:w-[320px]">
-                                @include('anime.partials.card-wide', ['anime' => $anime])
-                            </div>
-                        @endforeach
+                    <div class="group/rail relative">
+                        <button type="button" x-show="canLeft" x-cloak @click="scrollRail(-1)" aria-label="Scroll left"
+                                class="hidden md:grid absolute -left-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
+                            <span class="text-lg" data-lucide="chevron-left"></span>
+                        </button>
+                        <button type="button" x-show="canRight" x-cloak @click="scrollRail(1)" aria-label="Scroll right"
+                                class="hidden md:grid absolute -right-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
+                            <span class="text-lg" data-lucide="chevron-right"></span>
+                        </button>
+
+                        <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar">
+                            @foreach($upcoming as $anime)
+                                <div class="w-[290px] flex-shrink-0 sm:w-[330px]">
+                                    @include('anime.partials.card-premiere', ['anime' => $anime])
+                                </div>
+                            @endforeach
+                        </div>
                     </div>
                 </section>
             @endif
