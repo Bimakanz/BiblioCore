@@ -92,10 +92,18 @@ section[id] {
 }
 html,
 .custom-scroll,
-.rail-x,
 .pill-menu {
     scrollbar-width: thin;
     scrollbar-color: #0f766e rgba(23, 42, 55, 0.06);
+}
+
+.no-scrollbar {
+    -ms-overflow-style: none !important;
+    scrollbar-width: none !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none !important;
 }
 
 /* Hero full-bleed backdrop mask: fades backdrop and overlays to transparent at the bottom */

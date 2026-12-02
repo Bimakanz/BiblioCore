@@ -175,11 +175,22 @@
         {{-- ===== MAIN HOME CONTENT ===== --}}
         <div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 space-y-9 pt-3 sm:pt-4 relative z-20">
 
-            {{-- ===== CONTINUE WATCHING (anime history, matching manga continue reading) ===== --}}
+            {{-- ===== CONTINUE WATCHING (cinematic wide resume cards, deduplicated per anime) ===== --}}
             <section x-data="{
-                        items: JSON.parse(localStorage.getItem('biblioanime_history') || '[]'),
+                        rawItems: JSON.parse(localStorage.getItem('biblioanime_history') || '[]'),
                         canLeft: false,
                         canRight: false,
+                        get items() {
+                            const seen = new Set();
+                            const unique = [];
+                            for (const item of this.rawItems) {
+                                if (!item || !item.id || seen.has(item.id)) continue;
+                                seen.add(item.id);
+                                unique.push(item);
+                                if (unique.length >= 10) break;
+                            }
+                            return unique;
+                        },
                         syncArrows() {
                             const el = this.$refs.rail;
                             if (!el) return;
@@ -189,13 +200,21 @@
                         scrollRail(dir) {
                             const el = this.$refs.rail;
                             if (!el) return;
-                            el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.75), behavior: 'smooth' });
+                            el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.78), behavior: 'smooth' });
                         },
                         progressPct(item) {
                             const pos = Number(item.positionSec || 0);
                             const dur = Number(item.durationSec || 0);
                             if (dur <= 0 || pos <= 0) return 0;
                             return Math.min(100, Math.max(4, Math.round((pos / dur) * 100)));
+                        },
+                        remainingLabel(item) {
+                            const pos = Number(item.positionSec || 0);
+                            const dur = Number(item.durationSec || 0);
+                            if (dur <= 0 || pos <= 0) return '';
+                            const rem = Math.max(0, Math.round((dur - pos) / 60));
+                            if (pos / dur >= 0.95 || rem === 0) return 'Finished';
+                            return rem + 'm left';
                         },
                         rel(item) {
                             const raw = item.updatedAt || item.watchedAt;
@@ -235,29 +254,43 @@
                         <span class="text-lg" data-lucide="chevron-right"></span>
                     </button>
 
-                    <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar">
-                        <template x-for="item in items.slice(0, 10)" :key="item.id + '-' + (item.episodeId || '')">
+                    <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar !pb-1">
+                        <template x-for="item in items" :key="item.id + '-' + (item.episodeId || '')">
                             <a :href="'/anime/' + item.id + '/watch?ep=' + encodeURIComponent(item.episodeId || '') + '&n=' + encodeURIComponent(item.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((item.positionSec || 0) - 5))"
-                               class="group flex w-[280px] items-center gap-3 rounded-2xl border border-[#e0d9c8] bg-white/85 p-2.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md sm:w-[320px]">
-                                <img :src="item.coverUrl || item.bannerUrl || noCoverSvg" alt="" loading="lazy" decoding="async"
-                                     class="h-[84px] w-[58px] flex-shrink-0 rounded-lg object-cover bg-[#172a37]" />
-                                <div class="min-w-0 flex-1">
-                                    <h3 class="truncate text-sm font-bold text-[#172a37] transition-colors group-hover:text-[#0f766e]" x-text="item.title"></h3>
-                                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#7b8a82]">
-                                        <span class="font-bold text-[#0f766e]">Ep <span x-text="item.episodeNumber || '1'"></span></span>
-                                        <span>&middot;</span>
+                               class="group relative block aspect-[16/10] w-[272px] overflow-hidden rounded-2xl border border-[#dcd2bd] bg-[#13232e] shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#0f766e]/70 hover:shadow-[0_18px_36px_-16px_rgba(23,42,55,0.55)] sm:w-[316px]">
+                                <img :src="item.bannerUrl || item.coverUrl || noCoverSvg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                     class="h-full w-full object-cover object-top opacity-90 transition duration-500 group-hover:scale-105 group-hover:opacity-100" />
+                                <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08131a]/95 via-[#08131a]/40 to-[#08131a]/15"></div>
+
+                                {{-- Top bar: Episode pill + remaining time --}}
+                                <div class="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm tabular-nums">
+                                        Ep <span class="ml-0.5" x-text="item.episodeNumber || '1'"></span>
+                                    </span>
+                                    <span x-show="remainingLabel(item)" x-text="remainingLabel(item)"
+                                          class="rounded-full bg-black/60 px-2.5 py-0.5 text-[10px] font-semibold text-white/85 backdrop-blur-sm tabular-nums"></span>
+                                </div>
+
+                                {{-- Subtle centered frosted play cue on hover --}}
+                                <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                    <span class="grid h-12 w-12 scale-90 place-items-center rounded-full bg-white/20 text-white opacity-0 ring-1 ring-white/35 backdrop-blur-md transition duration-200 group-hover:scale-100 group-hover:opacity-100">
+                                        <span class="translate-x-0.5 text-[22px]" data-lucide="play"></span>
+                                    </span>
+                                </div>
+
+                                {{-- Bottom title + timestamp --}}
+                                <div class="absolute inset-x-3.5 bottom-3">
+                                    <h3 class="truncate font-display text-sm font-bold text-white drop-shadow-sm transition-colors group-hover:text-[#fde68a]" x-text="item.title"></h3>
+                                    <div class="mt-0.5 flex items-center justify-between gap-2 text-[11px] font-medium text-white/70">
                                         <span x-text="rel(item)"></span>
-                                        <template x-if="progressPct(item) > 0">
-                                            <span class="tabular-nums text-[#84948a]">&middot; <span x-text="progressPct(item) + '%'"></span></span>
-                                        </template>
-                                    </div>
-                                    <div x-show="progressPct(item) > 0" class="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#e8e1d1]">
-                                        <div class="h-full rounded-full bg-[#0f766e] transition-all" :style="'width:' + progressPct(item) + '%'"></div>
+                                        <span x-show="progressPct(item) > 0" class="font-mono text-[10px] font-semibold text-[#2dd4bf] tabular-nums" x-text="progressPct(item) + '%'"></span>
                                     </div>
                                 </div>
-                                <span class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#0f766e] text-white transition group-hover:bg-[#115e59]">
-                                    <span class="text-[18px]" data-lucide="play"></span>
-                                </span>
+
+                                {{-- Flush edge-to-edge bottom progress track --}}
+                                <div class="absolute inset-x-0 bottom-0 h-[3.5px] bg-white/20">
+                                    <div class="h-full bg-[#2dd4bf] transition-all" :style="'width:' + (progressPct(item) || 0) + '%'"></div>
+                                </div>
                             </a>
                         </template>
                     </div>
@@ -490,115 +523,475 @@
                 </section>
             @endif
 
-            {{-- 6. COMING SOON RAIL --}}
-            @if(!empty($upcoming))
-                <section x-data="{
-                            canLeft: false,
-                            canRight: false,
-                            syncArrows() {
-                                const el = this.$refs.rail;
-                                if (!el) return;
-                                this.canLeft = el.scrollLeft > 8;
-                                this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 8;
-                            },
-                            scrollRail(dir) {
-                                const el = this.$refs.rail;
-                                if (!el) return;
-                                el.scrollBy({ left: dir * Math.max(340, el.clientWidth * 0.78), behavior: 'smooth' });
-                            }
-                         }"
-                         x-init="$nextTick(() => syncArrows())"
-                         @resize.window.debounce.150ms="syncArrows()">
+            {{-- 6. COMING SOON — EDITORIAL PREMIERE SLATE --}}
+            @php
+                $premiereLead = $upcoming[0] ?? null;
+                $premiereSlate = array_slice($upcoming ?? [], 1, 5);
+                $premiereMore = array_slice($upcoming ?? [], 6, 4);
+
+                $formatRelease = function (array $item): string {
+                    $nextAt = $item['nextAiringAt'] ?? null;
+                    if ($nextAt && $nextAt > time()) {
+                        $diff = $nextAt - time();
+                        $days = (int) floor($diff / 86400);
+                        if ($days <= 60) {
+                            $hours = (int) floor(($diff % 86400) / 3600);
+                            return $days > 0 ? "In {$days}d" : "In {$hours}h";
+                        }
+                    }
+                    if (!empty($item['startDate'])) return $item['startDate'];
+                    if (!empty($item['season'])) return $item['season'];
+                    if (!empty($item['year'])) return (string) $item['year'];
+                    return 'TBA';
+                };
+            @endphp
+            @if($premiereLead)
+                @php
+                    $leadRelease = $formatRelease($premiereLead);
+                    $leadFav = [
+                        'id' => $premiereLead['id'],
+                        'title' => $premiereLead['title'],
+                        'coverUrl' => $premiereLead['coverUrl'] ?? '',
+                        'status' => $premiereLead['status'] ?? 'Coming Soon',
+                        'format' => $premiereLead['format'] ?? 'TV',
+                    ];
+                @endphp
+                <section>
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
                         <div>
-                            <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Premieres</p>
-                            <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Coming soon</h2>
-                            <p class="mt-1 text-xs text-[#6f7e75]">Save upcoming titles to your watchlist before they air</p>
+                            <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Upcoming slate</p>
+                            <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Coming Soon</h2>
+                            <p class="mt-1 text-xs text-[#6f7e75]">Most anticipated premieres — save titles to your watchlist before they air</p>
                         </div>
-                        <x-section-link :href="route('anime.index', ['category' => 'upcoming'])">View all</x-section-link>
+                        <x-section-link :href="route('anime.index', ['category' => 'upcoming'])">All premieres</x-section-link>
                     </div>
-                    <div class="group/rail relative">
-                        <button type="button" x-show="canLeft" x-cloak @click="scrollRail(-1)" aria-label="Scroll left"
-                                class="hidden md:grid absolute -left-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
-                            <span class="text-lg" data-lucide="chevron-left"></span>
-                        </button>
-                        <button type="button" x-show="canRight" x-cloak @click="scrollRail(1)" aria-label="Scroll right"
-                                class="hidden md:grid absolute -right-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
-                            <span class="text-lg" data-lucide="chevron-right"></span>
-                        </button>
 
-                        <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar">
-                            @foreach($upcoming as $anime)
-                                <div class="w-[290px] flex-shrink-0 sm:w-[330px]">
-                                    @include('anime.partials.card-premiere', ['anime' => $anime])
+                    <div class="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+                        {{-- Left: Featured Premiere Spotlight --}}
+                        <div class="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-3xl border border-[#e0d9c8] bg-[#13232e] p-5 shadow-sm transition duration-300 hover:shadow-[0_24px_50px_-20px_rgba(23,42,55,0.65)] sm:min-h-[410px] sm:p-7">
+                            <img src="{{ $premiereLead['bannerUrl'] ?: $premiereLead['coverUrl'] }}" alt="{{ $premiereLead['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                 class="absolute inset-0 h-full w-full object-cover object-top opacity-75 transition duration-700 group-hover:scale-105" />
+                            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08131a] via-[#08131a]/55 to-[#08131a]/20"></div>
+                            <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#08131a]/80 via-transparent to-transparent"></div>
+
+                            {{-- Top pills --}}
+                            <div class="relative flex flex-wrap items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#0f766e] px-3 py-1 text-[11px] font-bold text-white shadow-sm">
+                                    <span class="text-[14px]" data-lucide="calendar"></span>
+                                    {{ $leadRelease }}
+                                </span>
+                                <div class="flex items-center gap-1.5">
+                                    @if(!empty($premiereLead['format']))
+                                        <span class="rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white/90 backdrop-blur-sm">{{ $premiereLead['format'] }}</span>
+                                    @endif
+                                    @if(!empty($premiereLead['episodes']))
+                                        <span class="rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm tabular-nums">{{ $premiereLead['episodes'] }} EP</span>
+                                    @endif
                                 </div>
+                            </div>
+
+                            {{-- Bottom editorial info & actions --}}
+                            <div class="relative mt-auto space-y-3 pt-16">
+                                <a href="{{ route('anime.show', ['id' => $premiereLead['id']]) }}" class="block">
+                                    <h3 class="font-display text-2xl font-extrabold leading-tight text-white transition-colors group-hover:text-[#fde68a] sm:text-3xl">
+                                        {{ $premiereLead['title'] }}
+                                    </h3>
+                                </a>
+
+                                @if(!empty($premiereLead['genres']))
+                                    <div class="flex flex-wrap gap-1.5">
+                                        @foreach(array_slice($premiereLead['genres'], 0, 4) as $genre)
+                                            <span class="rounded-md bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white/90 backdrop-blur-sm">{{ $genre }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
+
+                                @if(!empty($premiereLead['description']) && $premiereLead['description'] !== 'No synopsis available.')
+                                    <p class="max-w-xl text-xs leading-relaxed text-white/75 line-clamp-2 sm:text-sm">{{ $premiereLead['description'] }}</p>
+                                @endif
+
+                                <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                                    <button type="button"
+                                            @click.prevent="toggleAnimeFav(@js($leadFav))"
+                                            :aria-pressed="isAnimeFav(@js($premiereLead['id'])) ? 'true' : 'false'"
+                                            class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold shadow-sm transition"
+                                            :class="isAnimeFav(@js($premiereLead['id']))
+                                                ? 'bg-[#0f766e] text-white hover:bg-[#115e59]'
+                                                : 'bg-white text-[#172a37] hover:bg-[#f97316] hover:text-white'">
+                                        <span class="text-[15px]" x-show="isAnimeFav(@js($premiereLead['id']))" x-cloak data-lucide="bookmark-check"></span>
+                                        <span class="text-[15px]" x-show="!isAnimeFav(@js($premiereLead['id']))" data-lucide="bookmark"></span>
+                                        <span x-text="isAnimeFav(@js($premiereLead['id'])) ? 'Saved to Watchlist' : 'Save to Watchlist'"></span>
+                                    </button>
+                                    <a href="{{ route('anime.show', ['id' => $premiereLead['id']]) }}"
+                                       class="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/20">
+                                        Details
+                                        <span class="text-[14px]" data-lucide="arrow-right"></span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- Right: Upcoming Release Calendar List --}}
+                        <div class="flex flex-col overflow-hidden rounded-3xl border border-[#e0d9c8] bg-white shadow-sm">
+                            <div class="flex items-center justify-between border-b border-[#efe8da] px-4 py-3 sm:px-5">
+                                <span class="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#84948a]">Release program</span>
+                                <span class="text-[11px] font-semibold text-[#6f7e75]">{{ count($upcoming) }} upcoming</span>
+                            </div>
+
+                            <div class="flex flex-1 flex-col divide-y divide-[#efe8da] px-2 py-1 sm:px-3">
+                                @foreach($premiereSlate as $anime)
+                                    @php
+                                        $relDate = $formatRelease($anime);
+                                        $rowFav = [
+                                            'id' => $anime['id'],
+                                            'title' => $anime['title'],
+                                            'coverUrl' => $anime['coverUrl'] ?? '',
+                                            'status' => $anime['status'] ?? 'Coming Soon',
+                                            'format' => $anime['format'] ?? 'TV',
+                                        ];
+                                    @endphp
+                                    <div class="group flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-[#f6f1e8]/80">
+                                        <a href="{{ route('anime.show', ['id' => $anime['id']]) }}" class="relative h-16 w-11 flex-shrink-0 overflow-hidden rounded-lg border border-[#dcd2bd] bg-[#eaddc2] shadow-sm">
+                                            <img src="{{ $anime['coverUrl'] }}" alt="{{ $anime['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                                 class="h-full w-full object-cover object-top transition duration-300 group-hover:scale-105" />
+                                        </a>
+                                        <a href="{{ route('anime.show', ['id' => $anime['id']]) }}" class="min-w-0 flex-1">
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span class="inline-flex items-center gap-1 rounded-md bg-[#0f766e]/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0f766e]">
+                                                    <span class="text-[11px]" data-lucide="calendar"></span>{{ $relDate }}
+                                                </span>
+                                                @if(!empty($anime['format']))
+                                                    <span class="rounded bg-[#f6f1e8] px-1.5 py-0.5 text-[10px] font-semibold text-[#5f6b63]">{{ $anime['format'] }}</span>
+                                                @endif
+                                            </div>
+                                            <h3 class="mt-1 truncate text-sm font-bold text-[#172a37] transition-colors group-hover:text-[#0f766e]" title="{{ $anime['title'] }}">
+                                                {{ $anime['title'] }}
+                                            </h3>
+                                            @if(!empty($anime['genres']))
+                                                <p class="mt-0.5 truncate text-[11px] font-medium text-[#7b8a82]">
+                                                    {{ implode(' · ', array_slice($anime['genres'], 0, 3)) }}
+                                                </p>
+                                            @endif
+                                        </a>
+                                        <button type="button"
+                                                @click.prevent.stop="toggleAnimeFav(@js($rowFav))"
+                                                :aria-pressed="isAnimeFav(@js($anime['id'])) ? 'true' : 'false'"
+                                                :title="isAnimeFav(@js($anime['id'])) ? 'Saved to watchlist' : 'Save to watchlist'"
+                                                class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full border transition"
+                                                :class="isAnimeFav(@js($anime['id']))
+                                                    ? 'border-[#0f766e] bg-[#0f766e] text-white'
+                                                    : 'border-[#dcd2bd] bg-[#fbf9f4] text-[#5f6b63] hover:border-[#0f766e] hover:text-[#0f766e]'">
+                                            <span class="text-[15px]" x-show="isAnimeFav(@js($anime['id']))" x-cloak data-lucide="bookmark-check"></span>
+                                            <span class="text-[15px]" x-show="!isAnimeFav(@js($anime['id']))" data-lucide="bookmark"></span>
+                                        </button>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Additional upcoming titles strip --}}
+                    @if(count($premiereMore))
+                        <div class="mt-4 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+                            @foreach($premiereMore as $anime)
+                                @php $relDate = $formatRelease($anime); @endphp
+                                <a href="{{ route('anime.show', ['id' => $anime['id']]) }}"
+                                   class="group relative flex min-h-[148px] flex-col justify-between overflow-hidden rounded-2xl border border-[#e0d9c8] bg-[#13232e] p-3.5 shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#0f766e]/60 hover:shadow-lg">
+                                    <img src="{{ $anime['bannerUrl'] ?: $anime['coverUrl'] }}" alt="{{ $anime['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                         class="absolute inset-0 h-full w-full object-cover object-top opacity-70 transition duration-500 group-hover:scale-105" />
+                                    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08131a]/95 via-[#08131a]/45 to-[#08131a]/15"></div>
+                                    <div class="relative flex items-center justify-between gap-1.5">
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#2dd4bf] backdrop-blur-sm">
+                                            {{ $relDate }}
+                                        </span>
+                                        @if(!empty($anime['format']))
+                                            <span class="rounded-full bg-black/55 px-2 py-0.5 text-[9px] font-bold uppercase text-white/85">{{ $anime['format'] }}</span>
+                                        @endif
+                                    </div>
+                                    <h3 class="relative mt-auto line-clamp-2 pt-8 text-xs font-bold leading-snug text-white transition-colors group-hover:text-[#fde68a] sm:text-[13px]">
+                                        {{ $anime['title'] }}
+                                    </h3>
+                                </a>
                             @endforeach
                         </div>
-                    </div>
+                    @endif
                 </section>
             @endif
 
         </div>
     @else
-        {{-- ===== BROWSE / SEARCH / CATEGORY ===== --}}
-        <div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 space-y-5">
-            <div class="space-y-1">
-                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;">
-                    @if($search !== '')
-                        Results for &ldquo;{{ $search }}&rdquo;
-                    @else
-                        Anime Catalog
-                    @endif
-                </h1>
-                <p class="text-sm text-[#6f7e75]">{{ number_format($total) }} titles found</p>
+        {{-- ===== BROWSE / SEARCH / CATEGORY — EDITORIAL CATALOG HUB ===== --}}
+        @php
+            $catLabels = [
+                'popular' => 'Popular',
+                'trending' => 'Trending',
+                'season' => 'This Season',
+                'top' => 'Highest Rated',
+                'ongoing' => 'Ongoing',
+                'completed' => 'Finished',
+                'upcoming' => 'Coming Soon',
+            ];
+            $catMeta = [
+                'popular' => ['title' => 'Popular Anime', 'desc' => 'Most watched series and films across the catalog'],
+                'trending' => ['title' => 'Trending Now', 'desc' => 'Titles climbing the charts this week'],
+                'season' => ['title' => ucfirst(strtolower($seasonInfo['season'])) . ' ' . $seasonInfo['year'] . ' Lineup', 'desc' => 'New episodes broadcasting this season'],
+                'top' => ['title' => 'Highest Rated', 'desc' => 'All-time audience favorites ranked by score'],
+                'ongoing' => ['title' => 'Currently Airing', 'desc' => 'Active series with fresh weekly episodes'],
+                'completed' => ['title' => 'Finished Series', 'desc' => 'Complete stories ready to binge from episode one'],
+                'upcoming' => ['title' => 'Upcoming Premieres', 'desc' => 'Announced titles arriving in upcoming seasons'],
+            ];
+            $activeMeta = $catMeta[$currentCategory] ?? ['title' => 'Anime Catalog', 'desc' => 'Browse series, films, and seasonal releases'];
+            $stageHeroImg = $animes[0]['bannerUrl'] ?? $animes[0]['coverUrl'] ?? null;
+            $isUpcomingBrowse = $currentCategory === 'upcoming' && $search === '';
+            $showAiringBadges = in_array($currentCategory, ['season', 'ongoing'], true) && $search === '';
+        @endphp
+
+        <div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 space-y-6"
+             x-data="{
+                 viewMode: (() => {
+                     try { return localStorage.getItem('biblioanime_catalog_view') === 'list' ? 'list' : 'grid'; }
+                     catch { return 'grid'; }
+                 })(),
+                 setView(m) {
+                     this.viewMode = m;
+                     try { localStorage.setItem('biblioanime_catalog_view', m); } catch {}
+                 }
+             }">
+
+            {{-- Atmospheric Category Stage Header --}}
+            <div class="relative overflow-hidden rounded-3xl border border-[#e0d9c8] bg-[#13232e] px-5 py-6 shadow-sm sm:px-7 sm:py-8">
+                @if($stageHeroImg)
+                    <img src="{{ $stageHeroImg }}" alt="" aria-hidden="true" loading="eager" referrerpolicy="no-referrer"
+                         class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-30 blur-[2px] scale-105" />
+                @endif
+                <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0a161f]/95 via-[#13232e]/85 to-[#13232e]/70"></div>
+
+                <div class="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                    <div class="space-y-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded-full bg-[#0f766e] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
+                                {{ $search !== '' ? 'Search' : ($catLabels[$currentCategory] ?? 'Catalog') }}
+                            </span>
+                            @if($currentGenre)
+                                <span class="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white/90">
+                                    <span class="text-xs text-[#2dd4bf]" data-lucide="tag"></span>{{ $currentGenre }}
+                                </span>
+                            @endif
+                            <span class="font-mono text-[11px] font-semibold text-white/65 tabular-nums">
+                                {{ number_format($total) }} titles
+                            </span>
+                        </div>
+
+                        <h1 class="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                            @if($search !== '')
+                                Results for &ldquo;{{ $search }}&rdquo;
+                            @else
+                                {{ $activeMeta['title'] }}
+                            @endif
+                        </h1>
+                        <p class="max-w-xl text-xs text-white/75 sm:text-sm">
+                            @if($search !== '')
+                                Showing matching anime across all formats and seasons
+                            @else
+                                {{ $activeMeta['desc'] }}
+                            @endif
+                        </p>
+                    </div>
+
+                    {{-- Inline Catalog Search --}}
+                    <form action="{{ route('anime.index') }}" method="GET" class="w-full lg:w-80">
+                        @if($currentGenre)
+                            <input type="hidden" name="genre" value="{{ $currentGenre }}">
+                        @endif
+                        <div class="relative">
+                            <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base text-white/55" data-lucide="search"></span>
+                            <input type="text" name="q" value="{{ $search }}" placeholder="Search anime titles..."
+                                   class="w-full rounded-full border border-white/20 bg-white/10 py-2.5 pl-10 pr-10 text-xs font-medium text-white placeholder-white/55 backdrop-blur-md transition focus:border-[#2dd4bf] focus:bg-white/15 focus:outline-none sm:text-sm" />
+                            @if($search !== '')
+                                <a href="{{ route('anime.index', array_filter(['category' => $currentCategory, 'genre' => $currentGenre])) }}"
+                                   aria-label="Clear search"
+                                   class="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-white/70 transition hover:bg-white/15 hover:text-white">
+                                    <span class="text-sm" data-lucide="x"></span>
+                                </a>
+                            @endif
+                        </div>
+                    </form>
+                </div>
             </div>
 
-            @php $catLabels = ['popular' => 'Popular', 'trending' => 'Trending', 'season' => 'This Season', 'top' => 'Highest Rated', 'ongoing' => 'Ongoing', 'completed' => 'Finished', 'upcoming' => 'Coming Soon']; @endphp
-            <div class="flex flex-wrap items-center gap-2.5">
+            {{-- Unified Filter & View Toolbar --}}
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0d9c8] bg-white/90 p-2.5 shadow-sm sm:px-3.5">
                 {{-- Category chips --}}
-                <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Kategori anime">
+                <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Anime categories">
                     @foreach($catLabels as $key => $label)
-                        <a href="{{ route('anime.index', array_merge(request()->except(['category', 'page']), ['category' => $key])) }}"
+                        <a href="{{ route('anime.index', array_merge(request()->except(['category', 'page', 'q']), ['category' => $key])) }}"
                            role="tab"
                            @if($currentCategory === $key && $search === '') aria-selected="true" @endif
-                           class="inline-flex h-8 items-center rounded-full px-3.5 text-xs font-bold transition {{ $currentCategory === $key && $search === '' ? 'bg-[#0f766e] text-white shadow-sm' : 'border border-[#dcd2bd] bg-white/70 text-[#4c5b54] hover:border-[#0f766e]/40 hover:text-[#0f766e]' }}">
+                           class="inline-flex h-8 items-center rounded-full px-3.5 text-xs font-bold transition {{ $currentCategory === $key && $search === '' ? 'bg-[#0f766e] text-white shadow-sm' : 'border border-transparent bg-[#f6f1e8]/80 text-[#4c5b54] hover:border-[#0f766e]/35 hover:text-[#0f766e]' }}">
                             {{ $label }}
                         </a>
                     @endforeach
                 </div>
-                {{-- Genre: single dropdown button --}}
-                <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
-                    <button type="button" @click="open = !open" class="inline-flex items-center gap-2 rounded-full border border-[#dcd2bd] bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-sm transition hover:border-[#0f766e]/50">
-                        <span class="text-base text-[#0f766e]" data-lucide="tag"></span>
-                        Genre: <span class="text-[#0f766e]">{{ $currentGenre ?: 'All Genres' }}</span>
-                        <span class="text-base transition-transform duration-200" data-lucide="chevron-down" :class="open ? 'rotate-180' : ''"></span>
-                    </button>
-                    <div x-show="open" x-cloak @click.outside="open = false" class="absolute left-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
-                        <div class="custom-scroll max-h-72 overflow-y-auto">
-                            <a href="{{ route('anime.index', array_merge(request()->except(['genre', 'page']), [])) }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$currentGenre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
-                                All Genres
-                                @if(!$currentGenre)<span class="text-sm" data-lucide="check"></span>@endif
-                            </a>
-                            @foreach($genres as $genre)
-                                <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['genre' => $genre])) }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $currentGenre === $genre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
-                                    {{ $genre }}
-                                    @if($currentGenre === $genre)<span class="text-sm" data-lucide="check"></span>@endif
+
+                {{-- Right controls: Genre + Reset + View Switcher --}}
+                <div class="flex flex-wrap items-center gap-2">
+                    {{-- Genre dropdown --}}
+                    <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
+                        <button type="button" @click="open = !open"
+                                class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:bg-white">
+                            <span class="text-sm text-[#0f766e]" data-lucide="tag"></span>
+                            <span>{{ $currentGenre ?: 'All Genres' }}</span>
+                            <span class="text-sm transition-transform duration-200" data-lucide="chevron-down" :class="open ? 'rotate-180' : ''"></span>
+                        </button>
+                        <div x-show="open" x-cloak @click.outside="open = false"
+                             class="absolute right-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
+                            <div class="custom-scroll max-h-72 overflow-y-auto">
+                                <a href="{{ route('anime.index', array_merge(request()->except(['genre', 'page']), [])) }}"
+                                   class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$currentGenre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
+                                    All Genres
+                                    @if(!$currentGenre)<span class="text-sm" data-lucide="check"></span>@endif
                                 </a>
-                            @endforeach
+                                @foreach($genres as $genre)
+                                    <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['genre' => $genre])) }}"
+                                       class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $currentGenre === $genre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
+                                        {{ $genre }}
+                                        @if($currentGenre === $genre)<span class="text-sm" data-lucide="check"></span>@endif
+                                    </a>
+                                @endforeach
+                            </div>
                         </div>
+                    </div>
+
+                    @if($currentGenre || $search !== '')
+                        <a href="{{ route('anime.index', ['category' => $currentCategory]) }}"
+                           class="inline-flex h-8 items-center gap-1 rounded-full border border-[#dcd2bd] px-3 text-xs font-semibold text-[#6f7e75] transition hover:border-[#f97316]/50 hover:text-[#f97316]">
+                            <span class="text-xs" data-lucide="x"></span>
+                            Reset
+                        </a>
+                    @endif
+
+                    {{-- Grid / Detailed List switcher --}}
+                    <div class="inline-flex items-center rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5" role="group" aria-label="Layout view">
+                        <button type="button" @click="setView('grid')" :aria-pressed="viewMode === 'grid'"
+                                title="Grid view"
+                                class="inline-flex h-7 w-8 items-center justify-center rounded-full transition"
+                                :class="viewMode === 'grid' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#6f7e75] hover:text-[#172a37]'">
+                            <span class="text-[15px]" data-lucide="layout-grid"></span>
+                        </button>
+                        <button type="button" @click="setView('list')" :aria-pressed="viewMode === 'list'"
+                                title="Detailed list view"
+                                class="inline-flex h-7 w-8 items-center justify-center rounded-full transition"
+                                :class="viewMode === 'list' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#6f7e75] hover:text-[#172a37]'">
+                            <span class="text-[15px]" data-lucide="list"></span>
+                        </button>
                     </div>
                 </div>
             </div>
 
             @if(empty($animes))
-                <div class="rounded-3xl border border-[#dcd2bd] bg-white/70 py-16 text-center">
+                <div class="rounded-3xl border border-[#dcd2bd] bg-white/80 py-16 text-center shadow-sm">
                     <span class="text-4xl text-[#c1cbbb]" data-lucide="search-x"></span>
-                    <p class="mt-2 text-sm font-medium text-[#6f7e75]">No matching anime found. Try another keyword or filter.</p>
+                    <p class="mt-2.5 font-display text-base font-bold text-[#172a37]">No matching anime found</p>
+                    <p class="mt-1 text-xs text-[#6f7e75]">Try another keyword, switch category, or clear the active genre filter.</p>
+                    <div class="mt-4">
+                        <a href="{{ route('anime.index', ['category' => 'popular']) }}"
+                           class="inline-flex items-center gap-1.5 rounded-full bg-[#0f766e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#115e59]">
+                            Browse Popular Anime
+                        </a>
+                    </div>
                 </div>
             @else
-                <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {{-- GRID VIEW --}}
+                <div x-show="viewMode === 'grid'">
+                    @if($isUpcomingBrowse)
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            @foreach($animes as $anime)
+                                @include('anime.partials.card-premiere', ['anime' => $anime])
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                            @foreach($animes as $anime)
+                                @include('anime.partials.card-poster', ['anime' => $anime, 'showCountdown' => $showAiringBadges])
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                {{-- DETAILED LIST VIEW --}}
+                <div x-show="viewMode === 'list'" x-cloak class="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     @foreach($animes as $anime)
-                        @include('anime.partials.card-poster', ['anime' => $anime])
+                        @php
+                            $listFav = [
+                                'id' => $anime['id'],
+                                'title' => $anime['title'],
+                                'coverUrl' => $anime['coverUrl'] ?? '',
+                                'status' => $anime['status'] ?? 'Ongoing',
+                                'format' => $anime['format'] ?? 'TV',
+                            ];
+                        @endphp
+                        <article class="card-cv group flex gap-4 rounded-2xl border border-[#e0d9c8] bg-white p-3.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md">
+                            <a href="{{ route('anime.show', ['id' => $anime['id']]) }}"
+                               class="relative h-36 w-24 flex-shrink-0 overflow-hidden rounded-xl border border-[#dcd2bd] bg-[#eaddc2] shadow-sm">
+                                <img src="{{ $anime['coverUrl'] }}" alt="{{ $anime['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                     class="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
+                                @if($anime['score'])
+                                    <span class="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white tabular-nums">
+                                        <span class="text-[10px] text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
+                                    </span>
+                                @endif
+                            </a>
+
+                            <div class="flex min-w-0 flex-1 flex-col justify-between gap-2">
+                                <div>
+                                    <div class="flex items-start justify-between gap-2">
+                                        <a href="{{ route('anime.show', ['id' => $anime['id']]) }}"
+                                           class="line-clamp-1 font-display text-sm font-bold text-[#172a37] transition-colors group-hover:text-[#0f766e] sm:text-base"
+                                           title="{{ $anime['title'] }}">
+                                            {{ $anime['title'] }}
+                                        </a>
+                                        <button type="button"
+                                                @click.prevent.stop="toggleAnimeFav(@js($listFav))"
+                                                :aria-pressed="isAnimeFav(@js($anime['id'])) ? 'true' : 'false'"
+                                                :title="isAnimeFav(@js($anime['id'])) ? 'Saved to watchlist' : 'Save to watchlist'"
+                                                class="grid h-7 w-7 flex-shrink-0 place-items-center rounded-full border transition"
+                                                :class="isAnimeFav(@js($anime['id']))
+                                                    ? 'border-[#0f766e] bg-[#0f766e] text-white'
+                                                    : 'border-[#dcd2bd] bg-[#fbf9f4] text-[#5f6b63] hover:border-[#0f766e] hover:text-[#0f766e]'">
+                                            <span class="text-[14px]" x-show="isAnimeFav(@js($anime['id']))" x-cloak data-lucide="bookmark-check"></span>
+                                            <span class="text-[14px]" x-show="!isAnimeFav(@js($anime['id']))" data-lucide="bookmark"></span>
+                                        </button>
+                                    </div>
+
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#6f7e75]">
+                                        @if(!empty($anime['format']))
+                                            <span class="rounded bg-[#f6f1e8] px-1.5 py-0.5 text-[10px] font-bold text-[#172a37]">{{ $anime['format'] }}</span>
+                                        @endif
+                                        @if(!empty($anime['status']))
+                                            <span class="rounded bg-[#0f766e]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#0f766e]">{{ $anime['status'] }}</span>
+                                        @endif
+                                        @if(!empty($anime['year']))
+                                            <span>{{ $anime['year'] }}</span>
+                                        @endif
+                                        @if(!empty($anime['episodes']))
+                                            <span>&middot; {{ $anime['episodes'] }} EP</span>
+                                        @endif
+                                    </div>
+
+                                    @if(!empty($anime['description']) && $anime['description'] !== 'No synopsis available.')
+                                        <p class="mt-2 line-clamp-2 text-xs leading-relaxed text-[#5f6b63]">{{ $anime['description'] }}</p>
+                                    @endif
+                                </div>
+
+                                @if(!empty($anime['genres']))
+                                    <div class="flex flex-wrap gap-1">
+                                        @foreach(array_slice($anime['genres'], 0, 4) as $genre)
+                                            <span class="rounded-full bg-[#f6f1e8] px-2 py-0.5 text-[10px] font-semibold text-[#5f6b63]">{{ $genre }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        </article>
                     @endforeach
                 </div>
 
