@@ -9,9 +9,18 @@ class MangaLayout extends Component
 {
     public ?string $title;
 
-    public function __construct(?string $title = null)
-    {
+    public ?string $description;
+
+    public ?string $ogImage;
+
+    public function __construct(
+        ?string $title = null,
+        ?string $description = null,
+        ?string $ogImage = null,
+    ) {
         $this->title = $title;
+        $this->description = $description;
+        $this->ogImage = $ogImage;
     }
 
     /**
@@ -22,4 +31,3 @@ class MangaLayout extends Component
         return view('layouts.manga');
     }
 }
-

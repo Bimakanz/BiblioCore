@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Manga\MangaService;
+use App\Services\Security\SafeUrlGuard;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -163,15 +164,33 @@ class MangaController extends Controller
     }
 
     /**
+     * Enforce WARM_TOKEN authentication (fail-closed outside local environment).
+     */
+    protected function authorizeWarmEndpoint(Request $request): void
+    {
+        $expected = (string) ($_ENV['WARM_TOKEN'] ?? $_SERVER['WARM_TOKEN'] ?? getenv('WARM_TOKEN') ?: '');
+        $provided = (string) $request->query('token', '');
+
+        if (! app()->isLocal()) {
+            if ($expected === '' || ! hash_equals($expected, $provided)) {
+                abort(403, 'Invalid warm token.');
+            }
+
+            return;
+        }
+
+        if ($expected !== '' && ! hash_equals($expected, $provided)) {
+            abort(403, 'Invalid warm token.');
+        }
+    }
+
+    /**
      * Warm the shared cache for the most popular manga. Intended to be called
      * by an external cron (Vercel Hobby only allows daily crons).
      */
     public function warm(Request $request): \Illuminate\Http\JsonResponse
     {
-        $expected = (string) ($_ENV['WARM_TOKEN'] ?? $_SERVER['WARM_TOKEN'] ?? getenv('WARM_TOKEN') ?: '');
-        if ($expected !== '' && ! hash_equals($expected, (string) $request->query('token', ''))) {
-            abort(403, 'Invalid warm token.');
-        }
+        $this->authorizeWarmEndpoint($request);
 
         @set_time_limit(25);
 
@@ -218,10 +237,7 @@ class MangaController extends Controller
      */
     public function diag(Request $request): \Illuminate\Http\JsonResponse
     {
-        $expected = (string) ($_ENV['WARM_TOKEN'] ?? $_SERVER['WARM_TOKEN'] ?? getenv('WARM_TOKEN') ?: '');
-        if ($expected !== '' && ! hash_equals($expected, (string) $request->query('token', ''))) {
-            abort(403, 'Invalid warm token.');
-        }
+        $this->authorizeWarmEndpoint($request);
 
         $id = (string) $request->query('id', 'al_105778');
         $step = (string) $request->query('step', 'redis');
@@ -260,6 +276,9 @@ class MangaController extends Controller
             });
             $measure('forget', function () {
                 Cache::forget('diag_probe');
+                for ($i = 0; $i < 250; $i++) {
+                    Cache::forget("diag_batch_{$i}");
+                }
 
                 return [1];
             });
@@ -403,23 +422,8 @@ class MangaController extends Controller
         $chNum = $request->query('ch');
         $p = $request->query('p');
 
-        // Fast-path: immediately prime URL cache if base64 readPath parameter is present
-        if ($p) {
-            $decodedPath = base64_decode($p, true);
-            if ($decodedPath && filter_var($decodedPath, FILTER_VALIDATE_URL)) {
-                $prefix = explode('_', $chapterId)[0] ?? '';
-                $cacheKeyMap = [
-                    'kmd' => "kmd_url_{$chapterId}",
-                    'bk' => "bk_url_{$chapterId}",
-                    'wm' => "wm_url_{$chapterId}",
-                    'shn' => "shn_url_{$chapterId}",
-                    'mh' => "mh_url_{$chapterId}",
-                ];
-                if (isset($cacheKeyMap[$prefix])) {
-                    Cache::put($cacheKeyMap[$prefix], $decodedPath, 604800);
-                }
-            }
-        }
+        // Fast-path: immediately prime URL cache if base64 readPath parameter is present and valid
+        $this->primeChapterUrlCache($chapterId, is_string($p) ? $p : null);
 
         // 0. Ensure URL cache exists for non-MangaDex chapters (prevent 404 from expired URL cache)
         $this->ensureChapterUrlCache($id, $chapterId, $source);
@@ -470,22 +474,7 @@ class MangaController extends Controller
         $chNum = $request->query('ch');
         $p = $request->query('p');
 
-        if ($p) {
-            $decodedPath = base64_decode($p, true);
-            if ($decodedPath && filter_var($decodedPath, FILTER_VALIDATE_URL)) {
-                $prefix = explode('_', $chapterId)[0] ?? '';
-                $cacheKeyMap = [
-                    'kmd' => "kmd_url_{$chapterId}",
-                    'bk' => "bk_url_{$chapterId}",
-                    'wm' => "wm_url_{$chapterId}",
-                    'shn' => "shn_url_{$chapterId}",
-                    'mh' => "mh_url_{$chapterId}",
-                ];
-                if (isset($cacheKeyMap[$prefix])) {
-                    Cache::put($cacheKeyMap[$prefix], $decodedPath, 604800);
-                }
-            }
-        }
+        $this->primeChapterUrlCache($chapterId, is_string($p) ? $p : null);
 
         // Ensure URL cache exists for non-MangaDex chapters
         $this->ensureChapterUrlCache($id, $chapterId, $source);
@@ -644,6 +633,71 @@ class MangaController extends Controller
     }
 
     /**
+     * Allowed upstream hosts per chapter ID prefix for readPath cache priming.
+     *
+     * @return array<string, array{cacheKey: string, hosts: array<int, string>}>
+     */
+    protected function chapterUrlCacheConfig(string $chapterId): array
+    {
+        return [
+            'kmd' => [
+                'cacheKey' => "kmd_url_{$chapterId}",
+                'hosts' => ['komikindo.tv', 'komikindo.ch', 'komikindo.moe', 'komikindo.id', 'komikindo.gg'],
+            ],
+            'bk' => [
+                'cacheKey' => "bk_url_{$chapterId}",
+                'hosts' => ['bacakomik.my', 'bacakomik.co', 'bacakomik.net', 'bacakomik.id'],
+            ],
+            'wm' => [
+                'cacheKey' => "wm_url_{$chapterId}",
+                'hosts' => ['westmanga.site', 'westmanga.info', 'westmanga.fun', 'westmanga.me'],
+            ],
+            'shn' => [
+                'cacheKey' => "shn_url_{$chapterId}",
+                'hosts' => ['shinigami.sh', 'shinigami.id', 'shinigami.ae', 'shinigami03.com'],
+            ],
+            'mh' => [
+                'cacheKey' => "mh_url_{$chapterId}",
+                'hosts' => ['mangahere.cc', 'www.mangahere.cc'],
+            ],
+            'wb' => [
+                'cacheKey' => "wb_url_{$chapterId}",
+                'hosts' => ['weebcentral.com'],
+            ],
+        ];
+    }
+
+    /**
+     * Safely prime the chapter URL cache from a base64 readPath parameter.
+     * Validates both SSRF safety and provider host allowlist to prevent cache poisoning.
+     */
+    protected function primeChapterUrlCache(string $chapterId, ?string $encodedPath): bool
+    {
+        if ($encodedPath === null || $encodedPath === '') {
+            return false;
+        }
+
+        $prefix = explode('_', $chapterId)[0] ?? '';
+        $config = $this->chapterUrlCacheConfig($chapterId)[$prefix] ?? null;
+        if (! $config) {
+            return false;
+        }
+
+        $decodedPath = base64_decode($encodedPath, true);
+        if (! is_string($decodedPath) || $decodedPath === '') {
+            return false;
+        }
+
+        if (! SafeUrlGuard::matchesAllowedHost($decodedPath, $config['hosts'])) {
+            return false;
+        }
+
+        Cache::put($config['cacheKey'], $decodedPath, 604800);
+
+        return true;
+    }
+
+    /**
      * Ensure URL cache exists for non-MangaDex chapters.
      * Prevents 404 errors when the individual URL cache has expired
      * but the aggregated chapters cache still contains the readPath.
@@ -651,32 +705,22 @@ class MangaController extends Controller
     protected function ensureChapterUrlCache(string $mangaId, string $chapterId, ?string $source): void
     {
         $prefix = explode('_', $chapterId)[0] ?? '';
-        $cacheKeyMap = [
-            'kmd' => "kmd_url_{$chapterId}",
-            'bk' => "bk_url_{$chapterId}",
-            'wm' => "wm_url_{$chapterId}",
-            'shn' => "shn_url_{$chapterId}",
-            'mh' => "mh_url_{$chapterId}",
-        ];
+        $config = $this->chapterUrlCacheConfig($chapterId)[$prefix] ?? null;
 
-        if (! isset($cacheKeyMap[$prefix])) {
+        if (! $config) {
             return; // MangaDex or Komiku (kmk_) — no URL cache needed
         }
 
-        $cacheKey = $cacheKeyMap[$prefix];
+        $cacheKey = $config['cacheKey'];
 
         // Already cached? Skip
-        if (\Illuminate\Support\Facades\Cache::has($cacheKey)) {
+        if (Cache::has($cacheKey)) {
             return;
         }
 
-        // Fast recovery 0: Check query parameter p
-        if (request()->has('p')) {
-            $decoded = base64_decode(request()->query('p'), true);
-            if ($decoded && filter_var($decoded, FILTER_VALIDATE_URL)) {
-                \Illuminate\Support\Facades\Cache::put($cacheKey, $decoded, 604800);
-                return;
-            }
+        // Fast recovery 0: Check query parameter p (validated via allowlist + SSRF guard)
+        if ($this->primeChapterUrlCache($chapterId, is_string(request()->query('p')) ? request()->query('p') : null)) {
+            return;
         }
 
         // 1. Look up readPath from the aggregated chapters cache
@@ -743,27 +787,13 @@ class MangaController extends Controller
      */
     public function proxyImage(Request $request): BinaryFileResponse|Response|\Illuminate\Http\RedirectResponse
     {
-        $url = $request->query('url');
-        if (! $url || ! filter_var($url, FILTER_VALIDATE_URL)) {
+        $url = (string) $request->query('url', '');
+        if ($url === '' || ! filter_var($url, FILTER_VALIDATE_URL)) {
             abort(400, 'Invalid image URL');
         }
 
-        $parts = parse_url($url);
-        $scheme = strtolower($parts['scheme'] ?? '');
-        $host = strtolower($parts['host'] ?? '');
-
-        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
-            abort(404, 'Invalid host');
-        }
-
-        // Validate SSRF against private/loopback/reserved IPs (matches MangaTest security expectations)
-        $ip = gethostbyname($host);
-        if ($ip === $host && filter_var($host, FILTER_VALIDATE_IP) === false) {
-            abort(404, 'Host cannot be resolved');
-        }
-        $ipToCheck = filter_var($host, FILTER_VALIDATE_IP) ? $host : $ip;
-        if (! filter_var($ipToCheck, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-            abort(404, 'Access denied to private IP');
+        if (! SafeUrlGuard::isSafe($url)) {
+            abort(404, 'Access denied to private or invalid host');
         }
 
         // If requested as a fallback because external CDN failed, fetch directly through our Referer-preserving proxy

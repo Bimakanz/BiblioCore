@@ -1,4 +1,7 @@
-<x-manga-layout :title="$manga['title'] . ' — Read Manga Online on BiblioManga'">
+<x-manga-layout
+    :title="$manga['title'] . ' — Read Manga Online on BiblioManga'"
+    :description="$manga['description'] ?? ''"
+    :ogImage="$manga['coverUrl'] ?? null">
     <div class="w-full"
          x-data="{
             activeTab: @js($activeTab),

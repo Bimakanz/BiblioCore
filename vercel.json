@@ -19,8 +19,11 @@
       }
     },
     {
-      "src": "/(favicon\\.ico|robots\\.txt)",
-      "dest": "/$1"
+      "src": "/(favicon\\.ico|favicon\\.gif|favicon-32\\.png|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|robots\\.txt)",
+      "dest": "/$1",
+      "headers": {
+        "cache-control": "public, max-age=604800"
+      }
     },
     {
       "src": "/images/(.*)",
@@ -31,7 +34,13 @@
     },
     {
       "src": "/(.*)",
-      "dest": "/api/index.php"
+      "dest": "/api/index.php",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+      }
     }
   ],
   "env": {

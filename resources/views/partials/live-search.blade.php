@@ -15,60 +15,7 @@
 @endphp
 
 <div class="relative w-full {{ $variant === 'topbar' ? 'max-w-[260px] xl:max-w-[320px]' : '' }}"
-     x-data="{
-        query: {{ $queryJson }},
-        results: [],
-        loading: false,
-        open: false,
-        searched: false,
-        cache: {},
-        controller: null,
-        countBadge(item) {
-            if (item.episodes) return item.episodes + ' EP';
-            if (item.airedEpisodes) return item.airedEpisodes + '+ EP';
-            if (item.chapters) return item.chapters + ' Ch';
-            if (item.volumes) return item.volumes + ' Vol';
-            return '';
-        },
-        async search() {
-            const q = this.query.trim();
-            if (q.length < 2) {
-                if (this.controller) this.controller.abort();
-                this.results = [];
-                this.open = false;
-                this.searched = false;
-                this.loading = false;
-                return;
-            }
-            const key = q.toLowerCase();
-            if (this.cache[key]) {
-                this.results = this.cache[key];
-                this.searched = true;
-                this.open = true;
-                this.loading = false;
-                return;
-            }
-            if (this.controller) this.controller.abort();
-            this.controller = new AbortController();
-            this.loading = true;
-            try {
-                const res = await fetch('{{ $liveSearchEndpoint }}?q=' + encodeURIComponent(q), {
-                    signal: this.controller.signal
-                });
-                const data = await res.json();
-                const list = data.data || [];
-                this.cache[key] = list;
-                this.results = list;
-                this.searched = true;
-                this.open = true;
-            } catch (e) {
-                if (e && e.name === 'AbortError') return;
-                this.results = [];
-            } finally {
-                this.loading = false;
-            }
-        }
-     }"
+     x-data="liveSearch({{ $queryJson }}, @js($liveSearchEndpoint))"
      @click.away="open = false">
     <form action="{{ $homeRoute }}" method="GET" class="w-full" role="search">
         @if(request('category'))
@@ -113,7 +60,7 @@
         <template x-for="item in results" :key="item.id">
             <a :href="'{{ $detailBase }}' + item.id"
                class="group flex items-center gap-3 rounded-xl p-2 transition hover:bg-[#f6ecda]/60">
-                <img :src="item.coverUrl || 'https://via.placeholder.com/60x80?text=No+Cover'"
+                <img :src="item.coverUrl || noCoverSvg"
                      alt=""
                      loading="lazy"
                      decoding="async"

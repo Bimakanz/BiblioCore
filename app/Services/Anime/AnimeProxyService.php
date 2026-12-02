@@ -1,0 +1,346 @@
+<?php
+
+namespace App\Services\Anime;
+
+use App\Services\Security\SafeUrlGuard;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Stateless HMAC-signed proxy utilities for HLS playlists, segments, subtitles,
+ * and range-capable MP4 streaming across serverless containers.
+ */
+class AnimeProxyService
+{
+    /** Largest slice the MP4 proxy streams in one request (2 MiB, under Vercel's 4.5 MB cap). */
+    public const FILE_CHUNK = 2 * 1024 * 1024;
+
+    /** Default lifetime (seconds) for HMAC-signed stateless proxy URLs (12 hours). */
+    public const PROXY_TOKEN_TTL = 43200;
+
+    /**
+     * Build an HMAC-signed, URL-safe token with expiry so proxy URLs work across stateless Vercel lambdas.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function signPayload(array $payload, int $ttl = self::PROXY_TOKEN_TTL): string
+    {
+        if (! isset($payload['exp'])) {
+            $payload['exp'] = time() + max(60, $ttl);
+        }
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES);
+        $b64 = rtrim(strtr(base64_encode((string) $json), '+/', '-_'), '=');
+        $sig = substr(hash_hmac('sha256', $b64, (string) config('app.key')), 0, 24);
+
+        return $b64 . '.' . $sig;
+    }
+
+    /**
+     * Verify an HMAC-signed proxy token; returns null if missing, tampered, or expired.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function verifyPayload(string $token): ?array
+    {
+        $parts = explode('.', $token, 2);
+        if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+            return null;
+        }
+        $expected = substr(hash_hmac('sha256', $parts[0], (string) config('app.key')), 0, 24);
+        if (! hash_equals($expected, $parts[1])) {
+            return null;
+        }
+        $raw = base64_decode(strtr($parts[0], '-_', '+/'), true);
+        if ($raw === false) {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        if (! is_array($data)) {
+            return null;
+        }
+        if (isset($data['exp']) && is_numeric($data['exp']) && (int) $data['exp'] < time()) {
+            return null;
+        }
+
+        return $data;
+    }
+
+    /**
+     * Rewrite an HLS playlist so nested playlists, segments, and encryption keys
+     * route through our stateless signed proxy endpoints.
+     */
+    public function rewritePlaylist(string $content, string $baseUrl, ?string $referer): string
+    {
+        $lines = explode("\n", $content);
+        foreach ($lines as &$line) {
+            $trim = trim($line);
+            if ($trim === '') {
+                continue;
+            }
+            if ($trim[0] !== '#') {
+                $absolute = $this->resolveUrl($baseUrl, $trim);
+                if (str_contains($absolute, '.m3u8')) {
+                    $subToken = $this->signPayload(['u' => $absolute, 'r' => $referer]);
+                    $line = route('anime.proxy.playlist', ['t' => $subToken]);
+                } else {
+                    $line = $this->segmentProxyUrl($absolute, $referer);
+                }
+            } elseif (str_contains($trim, 'URI="')) {
+                $line = preg_replace_callback('/URI="([^"]+)"/', function ($m) use ($baseUrl, $referer) {
+                    $absolute = $this->resolveUrl($baseUrl, $m[1]);
+                    if (str_contains($absolute, '.m3u8')) {
+                        $subToken = $this->signPayload(['u' => $absolute, 'r' => $referer]);
+
+                        return 'URI="' . route('anime.proxy.playlist', ['t' => $subToken]) . '"';
+                    }
+
+                    return 'URI="' . $this->segmentProxyUrl($absolute, $referer) . '"';
+                }, $line);
+            }
+        }
+        unset($line);
+
+        return implode("\n", $lines);
+    }
+
+    /** Return a stateless HMAC-signed proxy URL for a segment or encryption key. */
+    public function segmentProxyUrl(string $absolute, ?string $referer): string
+    {
+        $segToken = $this->signPayload([
+            'u' => $absolute,
+            'r' => $referer,
+        ]);
+
+        return route('anime.proxy.segment', ['t' => $segToken]);
+    }
+
+    public function resolveUrl(string $base, string $relative): string
+    {
+        if (str_starts_with($relative, 'http://') || str_starts_with($relative, 'https://')) {
+            return $relative;
+        }
+        $parts = parse_url($base);
+        $root = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '');
+        if (isset($parts['port'])) {
+            $root .= ':' . $parts['port'];
+        }
+        if (str_starts_with($relative, '/')) {
+            return $root . $relative;
+        }
+        $dir = isset($parts['path']) ? substr($parts['path'], 0, strrpos($parts['path'], '/') + 1) : '/';
+
+        return $root . $dir . $relative;
+    }
+
+    /**
+     * Total size and range support, learned with a two-byte request so the
+     * proxy can answer Content-Length/Content-Range before streaming.
+     *
+     * @param  array<string, mixed>  $entry
+     * @return array{0: int, 1: bool} [total bytes (0 when unknown), supports ranges]
+     */
+    public function probeFile(array $entry): array
+    {
+        $cacheKey = 'anime_file_meta_' . md5((string) $entry['url']);
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && isset($cached['total'], $cached['ranges'])) {
+            return [(int) $cached['total'], (bool) $cached['ranges']];
+        }
+
+        if (! SafeUrlGuard::isSafe((string) $entry['url'])) {
+            return [0, false];
+        }
+
+        $headers = ['Accept: */*'];
+        if (! empty($entry['referer'])) {
+            $headers[] = 'Referer: ' . $entry['referer'];
+        }
+        $headers[] = 'Range: bytes=0-1';
+
+        $response = [];
+        $status = 0;
+        $ch = curl_init((string) $entry['url']);
+        SafeUrlGuard::applySafeCurlOptions($ch);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$response, &$status) {
+                $trim = trim($line);
+                if (preg_match('#^HTTP/\S+\s+(\d{3})#', $trim, $m)) {
+                    $status = (int) $m[1];
+                    $response = [];
+                } elseif (str_contains($trim, ':')) {
+                    [$name, $value] = explode(':', $trim, 2);
+                    $response[strtolower(trim($name))] = trim($value);
+                }
+
+                return strlen($line);
+            },
+        ]);
+        curl_exec($ch);
+        curl_close($ch);
+
+        if ($status === 206 && preg_match('#bytes\s+\d+-\d+/(\d+)#i', (string) ($response['content-range'] ?? ''), $m)) {
+            $result = [(int) $m[1], true];
+        } elseif ($status === 200 && isset($response['content-length'])) {
+            $result = [(int) $response['content-length'], false];
+        } else {
+            return [0, false];
+        }
+
+        Cache::put($cacheKey, ['total' => $result[0], 'ranges' => $result[1]], 21600);
+
+        return $result;
+    }
+
+    /**
+     * @return array{0: int|null, 1: int, 2: int} [start (null when unsatisfiable), end, status]
+     */
+    public function fileBounds(string $range, int $total): array
+    {
+        if ($total <= 0) {
+            return [0, 0, 200];
+        }
+
+        if (preg_match('/^bytes=(\d*)-(\d*)$/', $range, $m) && ($m[1] !== '' || $m[2] !== '')) {
+            if ($m[1] === '') {
+                $start = max(0, $total - (int) $m[2]);
+                $end = $total - 1;
+            } else {
+                $start = (int) $m[1];
+                $end = $m[2] === '' ? $total - 1 : min((int) $m[2], $total - 1);
+            }
+
+            if ($start >= $total || $start > $end) {
+                return [null, 0, 416];
+            }
+
+            return [$start, $end, 206];
+        }
+
+        return [0, $total - 1, 200];
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     */
+    public function streamFile(array $entry, ?string $range): void
+    {
+        if (! SafeUrlGuard::isSafe((string) $entry['url'])) {
+            return;
+        }
+
+        $headers = ['Accept: */*'];
+        if (! empty($entry['referer'])) {
+            $headers[] = 'Referer: ' . $entry['referer'];
+        }
+        if ($range !== null) {
+            $headers[] = 'Range: ' . $range;
+        }
+
+        $ch = curl_init((string) $entry['url']);
+        SafeUrlGuard::applySafeCurlOptions($ch);
+        curl_setopt_array($ch, [
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 1800,
+            CURLOPT_LOW_SPEED_LIMIT => 1,
+            CURLOPT_LOW_SPEED_TIME => 60,
+            CURLOPT_BUFFERSIZE => 65536,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) {
+                echo $chunk;
+                if (ob_get_level() > 0) {
+                    @ob_flush();
+                }
+                flush();
+
+                return strlen($chunk);
+            },
+        ]);
+        curl_exec($ch);
+        curl_close($ch);
+    }
+
+    /**
+     * Cheap liveness check for a hard-subtitled MP4: HEAD first, then a small
+     * ranged GET for CDNs that reject HEAD.
+     */
+    public function mp4Reachable(string $url, ?string $referer = null): bool
+    {
+        if (! SafeUrlGuard::isSafe($url)) {
+            return false;
+        }
+
+        foreach ([true, false] as $headOnly) {
+            $ch = curl_init($url);
+            SafeUrlGuard::applySafeCurlOptions($ch);
+            curl_setopt($ch, CURLOPT_NOBODY, $headOnly);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+            curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+            curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
+            curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+            curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
+            $headers = $headOnly ? [] : ['Accept: video/*,*/*'];
+            if ($referer !== null && $referer !== '') {
+                $headers[] = 'Referer: ' . $referer;
+            }
+            if (! empty($headers)) {
+                curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+            }
+            if (! $headOnly) {
+                curl_setopt($ch, CURLOPT_RANGE, '0-1024');
+            }
+            curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if (in_array($code, [200, 206], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function fetchRemote(string $url, ?string $referer = null): ?string
+    {
+        if (! SafeUrlGuard::isSafe($url)) {
+            return null;
+        }
+
+        $headers = ['User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'];
+        if ($referer) {
+            $headers[] = 'Referer: ' . $referer;
+            $refParts = parse_url($referer);
+            if (! empty($refParts['scheme']) && ! empty($refParts['host'])) {
+                $headers[] = 'Origin: ' . $refParts['scheme'] . '://' . $refParts['host'];
+            }
+        }
+
+        $ch = curl_init($url);
+        SafeUrlGuard::applySafeCurlOptions($ch);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        curl_setopt($ch, CURLOPT_ENCODING, '');
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        $res = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        return ($res === false || $code >= 400) ? null : $res;
+    }
+}

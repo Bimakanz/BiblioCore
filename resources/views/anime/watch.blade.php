@@ -1,4 +1,7 @@
-<x-manga-layout title="{{ $anime['title'] }} Episode {{ $episodeNumber }} — BiblioAnime">
+<x-manga-layout
+    :title="$anime['title'] . ' Episode ' . $episodeNumber . ' — BiblioAnime'"
+    :description="$anime['description'] ?? ''"
+    :ogImage="$anime['bannerUrl'] ?: ($anime['coverUrl'] ?? null)">
     <div class="space-y-4">
 
         {{-- Breadcrumb --}}
@@ -22,7 +25,7 @@
                             <img src="{{ asset('images/loading/loading-1.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-1">
                             <img src="{{ asset('images/loading/loading-2.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-2">
                         </div>
-                        <p class="text-sm font-semibold">Loading wait a damn minute wontcha?</p>
+                        <p class="text-sm font-semibold">Loading episode stream...</p>
                         <p class="text-xs text-white/60">Direct source, no ads</p>
                     </div>
 
@@ -75,7 +78,7 @@
                     <div class="min-w-0 flex-1 leading-relaxed">
                         <p class="font-bold text-[#78350f]">Backup Embed Server Active (May Contain Pop-ups / Redirects)</p>
                         <p class="mt-0.5 text-[#92400e]">
-                            Episode ini memakai player pihak ketiga yang dapat membuka tab iklan atau redirect ke situs/aplikasi lain saat diklik. Disarankan menggunakan <strong>AdBlocker</strong> atau <strong>Brave Browser</strong> di HP agar lebih aman.
+                            This episode uses a third-party player that may open ad tabs or redirect when clicked. Using an <strong>AdBlocker</strong> or <strong>Brave Browser</strong> is recommended.
                         </p>
                     </div>
                     <button type="button" id="dismissEmbedWarning" class="flex-shrink-0 rounded-lg p-1 text-[#b45309] transition hover:bg-[#fde68a]/60" aria-label="Dismiss warning">
@@ -131,6 +134,27 @@
                             <button type="button" id="subtitleBtn" class="pill-btn"><span id="subtitleBtnLabel">Off</span><span class="material-symbols-rounded text-[14px] opacity-60">expand_more</span></button>
                             <div id="subtitleMenu" class="pill-menu hidden">
                                 <button type="button" class="pill-option is-active" data-value="-1">Off</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="subStyleWrap" class="flex items-center gap-1.5">
+                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Style</span>
+                        <div class="relative">
+                            <button type="button" id="subStyleBtn" class="pill-btn" title="Customize subtitle appearance"><span id="subStyleBtnLabel">Clean</span><span class="material-symbols-rounded text-[14px] opacity-60">expand_more</span></button>
+                            <div id="subStyleMenu" class="pill-menu hidden">
+                                <button type="button" class="pill-option is-active" data-value="clean">Anime Clean</button>
+                                <button type="button" class="pill-option" data-value="yellow">Classic Yellow</button>
+                                <button type="button" class="pill-option" data-value="box">Soft Cinema Box</button>
+                                <div class="my-1.5 border-t border-[#efe7d6]"></div>
+                                <div class="flex items-center justify-between gap-1 px-2 py-1">
+                                    <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Size</span>
+                                    <div class="flex items-center gap-1">
+                                        <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="sm">S</button>
+                                        <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold bg-[#0f766e] text-white" data-size="md">M</button>
+                                        <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="lg">L</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -209,6 +233,57 @@
     </div>
 
     <style>
+        /* Remove distracting white browser focus ring when clicking video or pressing Space */
+        #player,
+        #player:focus,
+        #player:focus-visible,
+        #playerWrap:focus,
+        #playerWrap:focus-visible,
+        #embedFrame:focus,
+        #embedFrame:focus-visible {
+            outline: none !important;
+            box-shadow: none !important;
+        }
+
+        /* Anime-grade WebVTT subtitle styling (works in both normal & native fullscreen) */
+        #player::cue {
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            font-weight: 700;
+            line-height: 1.35;
+            letter-spacing: 0.01em;
+            color: #ffffff;
+            background-color: transparent;
+            text-shadow:
+                0 0 3px rgba(0, 0, 0, 0.95),
+                1.5px 1.5px 0 #000000,
+                -1.5px -1.5px 0 #000000,
+                1.5px -1.5px 0 #000000,
+                -1.5px 1.5px 0 #000000,
+                0 2px 6px rgba(0, 0, 0, 0.9);
+        }
+        #player.sub-style-clean::cue {
+            color: #ffffff;
+            background-color: transparent;
+        }
+        #player.sub-style-yellow::cue {
+            color: #fde047;
+            background-color: transparent;
+        }
+        #player.sub-style-box::cue {
+            color: #ffffff;
+            background-color: rgba(10, 14, 18, 0.72);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+        }
+        #player.sub-size-sm::cue { font-size: clamp(0.9rem, 1.75vw, 1.25rem); }
+        #player.sub-size-md::cue { font-size: clamp(1.05rem, 2.15vw, 1.55rem); }
+        #player.sub-size-lg::cue { font-size: clamp(1.25rem, 2.65vw, 1.95rem); }
+        #player:fullscreen.sub-size-sm::cue,
+        #playerWrap:fullscreen #player.sub-size-sm::cue { font-size: clamp(1.25rem, 2.2vw, 1.9rem); }
+        #player:fullscreen.sub-size-md::cue,
+        #playerWrap:fullscreen #player.sub-size-md::cue { font-size: clamp(1.55rem, 2.8vw, 2.45rem); }
+        #player:fullscreen.sub-size-lg::cue,
+        #playerWrap:fullscreen #player.sub-size-lg::cue { font-size: clamp(1.85rem, 3.4vw, 3rem); }
+
         #playerWrap:fullscreen { border-radius: 0; }
         /* Custom two-image crossfade loader (watch page only) */
         .loader-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; animation: loaderCross 3.2s ease-in-out infinite; }
@@ -391,7 +466,7 @@
                 const eps = data.episodes || [];
                 const match = eps.find(function (ep) { return Number(ep.number) === Number(EPISODE_NUMBER); });
                 if (!match) {
-                    showError('Versi ' + (audioValue === 'dub' ? 'Dub' : 'Sub') + ' is not available for this episode.');
+                    showError((audioValue === 'dub' ? 'Dub' : 'Sub') + ' is not available for this episode.');
                     audioValue = audioValue === 'dub' ? 'sub' : 'dub';
                     paintAudioButtons();
                     return;
@@ -416,6 +491,55 @@
         const subtitleDropdown = setupDropdown('subtitleBtn', 'subtitleMenu', 'subtitleBtnLabel', function (v) {
             applySubtitle(parseInt(v, 10));
         });
+
+        // Subtitle visual style & size preferences (persisted in localStorage)
+        (function () {
+            const STYLE_KEY = 'biblioanime_sub_style';
+            const SIZE_KEY = 'biblioanime_sub_size';
+            const STYLE_LABELS = { clean: 'Clean', yellow: 'Yellow', box: 'Box' };
+            let subStyle = 'clean';
+            let subSize = 'md';
+            try {
+                const s = localStorage.getItem(STYLE_KEY);
+                if (s === 'clean' || s === 'yellow' || s === 'box') subStyle = s;
+                const sz = localStorage.getItem(SIZE_KEY);
+                if (sz === 'sm' || sz === 'md' || sz === 'lg') subSize = sz;
+            } catch (e) {}
+
+            function paintSubAppearance() {
+                video.classList.remove('sub-style-clean', 'sub-style-yellow', 'sub-style-box', 'sub-size-sm', 'sub-size-md', 'sub-size-lg');
+                video.classList.add('sub-style-' + subStyle, 'sub-size-' + subSize);
+                const lbl = document.getElementById('subStyleBtnLabel');
+                if (lbl) lbl.textContent = STYLE_LABELS[subStyle] || 'Clean';
+                document.querySelectorAll('#subStyleMenu .sub-size-btn').forEach(function (btn) {
+                    const active = btn.dataset.size === subSize;
+                    btn.classList.toggle('bg-[#0f766e]', active);
+                    btn.classList.toggle('text-white', active);
+                    btn.classList.toggle('text-[#4c5b54]', !active);
+                });
+            }
+
+            const styleDropdown = setupDropdown('subStyleBtn', 'subStyleMenu', 'subStyleBtnLabel', function (v) {
+                if (v !== 'clean' && v !== 'yellow' && v !== 'box') return;
+                subStyle = v;
+                try { localStorage.setItem(STYLE_KEY, subStyle); } catch (e) {}
+                paintSubAppearance();
+            });
+            styleDropdown.setActive(subStyle);
+
+            document.querySelectorAll('#subStyleMenu .sub-size-btn').forEach(function (btn) {
+                btn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    const sz = btn.dataset.size;
+                    if (sz !== 'sm' && sz !== 'md' && sz !== 'lg') return;
+                    subSize = sz;
+                    try { localStorage.setItem(SIZE_KEY, subSize); } catch (err) {}
+                    paintSubAppearance();
+                });
+            });
+
+            paintSubAppearance();
+        })();
 
         // "Mode" swaps between the soft-sub chain and a burned-in copy.
         // The choice lives in the URL and in localStorage so episode links,
@@ -751,7 +875,7 @@
                     for (let c = 0; c < cues.length; c++) {
                         try {
                             cues[c].snapToLines = false;
-                            cues[c].line = 72;
+                            cues[c].line = 86;
                             cues[c].lineAlign = 'end';
                         } catch (e) {}
                     }

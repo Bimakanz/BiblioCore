@@ -5,20 +5,44 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>{{ $title ?? 'BiblioManga - Read Manga Online Without Limits' }}</title>
+    @php
+        $isAnimePage = request()->is('anime') || request()->is('anime/*');
+        $pageTitle = $title ?? ($isAnimePage ? 'BiblioAnime - Watch Anime Online Without Ads' : 'BiblioManga - Read Manga Online Without Limits');
+        $defaultDesc = $isAnimePage
+            ? 'Watch anime online for free on BiblioCore. Trending series, seasonal picks, and clean ad-free streaming with multi-language subtitles.'
+            : 'Read manga, manhwa, and manhua online for free on BiblioCore. Trending titles, full chapter lists, and fast updates.';
+        $metaDescription = \Illuminate\Support\Str::limit(trim(strip_tags((string) ($description ?? $defaultDesc))), 160);
+        $metaImage = $ogImage ?? asset('icon-512.png');
+    @endphp
+    <title>{{ $pageTitle }}</title>
 
     {{-- Animated site icon. The ICO is the static fallback for Safari. --}}
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     <link rel="icon" type="image/gif" href="{{ asset('favicon.gif') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('apple-touch-icon.png') }}">
-    <meta name="description" content="Read manga, manhwa, and manhua online for free on BiblioManga. Trending titles, full chapter lists, and fast updates.">
+    <meta name="description" content="{{ $metaDescription }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="BiblioCore">
+    <meta property="og:title" content="{{ $pageTitle }}">
+    <meta property="og:description" content="{{ $metaDescription }}">
+    <meta property="og:image" content="{{ $metaImage }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $pageTitle }}">
+    <meta name="twitter:description" content="{{ $metaDescription }}">
+    <meta name="twitter:image" content="{{ $metaImage }}">
     <meta name="theme-color" content="#0f766e">
     <meta name="color-scheme" content="light dark">
     <script>
         (function () {
             try {
                 var t = localStorage.getItem('biblio_theme');
-                if (t === 'dark') document.documentElement.classList.add('dark');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var isDark = t === 'dark' || (t === 'system' && prefersDark);
+                if (isDark) {
+                    document.documentElement.classList.add('dark');
+                    var meta = document.querySelector('meta[name="theme-color"]');
+                    if (meta) meta.setAttribute('content', '#0e1419');
+                }
             } catch (e) {}
         })();
     </script>
@@ -113,110 +137,8 @@
 </head>
 <body class="relative min-h-screen bg-[#f6f1e8] text-[#24323f] antialiased selection:bg-[#0f766e] selection:text-white"
       style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif;"
-      x-data="{ 
-          favorites: JSON.parse(localStorage.getItem('bibliomanga_favs') || '[]'),
-          favModalOpen: false,
-          readingHistory: JSON.parse(localStorage.getItem('bibliomanga_history') || '[]'),
-          animeHistory: JSON.parse(localStorage.getItem('biblioanime_history') || '[]'),
-          isAnimeMode: {{ request()->is('anime') || request()->is('anime/*') ? 'true' : 'false' }},
-          historyModalOpen: false,
-          settingsModalOpen: false,
-          moreMenuOpen: false,
-          darkMode: localStorage.getItem('biblio_theme') === 'dark',
-          setDarkMode(on) {
-              this.darkMode = !!on;
-              document.documentElement.classList.toggle('dark', this.darkMode);
-              try { localStorage.setItem('biblio_theme', this.darkMode ? 'dark' : 'light'); } catch (e) {}
-          },
-          clearFavorites() {
-              this.favorites = [];
-              localStorage.removeItem('bibliomanga_favs');
-          },
-          continueHref(item) {
-              if (!item) return '/';
-              if (item.episodeId !== undefined || item.episodeNumber !== undefined) {
-                  return '/anime/' + item.id + '/watch?ep=' + encodeURIComponent(item.episodeId || '') + '&n=' + encodeURIComponent(item.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((item.positionSec || 0) - 5));
-              }
-              let url = '/manga/' + item.id + '/chapter/' + item.chapterId + '?ch=' + encodeURIComponent(item.chapterNumber || '') + '&source=' + encodeURIComponent(item.source || 'MangaDex');
-              if (item.language) url += '&lang=' + encodeURIComponent(item.language);
-              if (item.readPath) {
-                  try { url += '&p=' + encodeURIComponent(btoa(item.readPath)); } catch (e) {}
-              }
-              return url;
-          },
-          loadHistory() {
-              this.readingHistory = JSON.parse(localStorage.getItem('bibliomanga_history') || '[]');
-          },
-          clearHistory() {
-              this.readingHistory = [];
-              localStorage.removeItem('bibliomanga_history');
-          },
-          removeHistory(mangaId) {
-              this.readingHistory = this.readingHistory.filter(h => h.id !== mangaId);
-              localStorage.setItem('bibliomanga_history', JSON.stringify(this.readingHistory));
-          },
-          loadAnimeHistory() {
-              this.animeHistory = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
-          },
-          clearAnimeHistory() {
-              this.animeHistory = [];
-              localStorage.removeItem('biblioanime_history');
-          },
-          removeAnimeHistory(animeId) {
-              this.animeHistory = this.animeHistory.filter(h => h.id !== animeId);
-              localStorage.setItem('biblioanime_history', JSON.stringify(this.animeHistory));
-          },
-          openHistory() {
-              if (this.isAnimeMode) { this.loadAnimeHistory(); } else { this.loadHistory(); }
-              this.historyModalOpen = true;
-          },
-          get visibleHistory() {
-              return this.isAnimeMode ? this.animeHistory : this.readingHistory;
-          },
-          historyHref(item) {
-              if (this.isAnimeMode) {
-                  return '/anime/' + item.id + '/watch?ep=' + encodeURIComponent(item.episodeId || '') + '&n=' + encodeURIComponent(item.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((item.positionSec || 0) - 5));
-              }
-              let url = '/manga/' + item.id + '/chapter/' + item.chapterId + '?ch=' + encodeURIComponent(item.chapterNumber || '') + '&source=' + encodeURIComponent(item.source || 'MangaDex');
-              if (item.language) url += '&lang=' + encodeURIComponent(item.language);
-              if (item.readPath) {
-                  try { url += '&p=' + encodeURIComponent(btoa(item.readPath)); } catch (e) {}
-              }
-              return url;
-          },
-          removeHistoryItem(item) {
-              if (this.isAnimeMode) { this.removeAnimeHistory(item.id); } else { this.removeHistory(item.id); }
-          },
-          clearVisibleHistory() {
-              if (this.isAnimeMode) { this.clearAnimeHistory(); } else { this.clearHistory(); }
-          },
-          fmtTime(sec) {
-              sec = Math.max(0, Math.floor(sec || 0));
-              const h = Math.floor(sec / 3600);
-              const m = Math.floor((sec % 3600) / 60);
-              const s = sec % 60;
-              const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
-              const ss = String(s).padStart(2, '0');
-              return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
-          },
-          toggleFav(manga) {
-              const idx = this.favorites.findIndex(f => f.id === manga.id);
-              if (idx >= 0) {
-                  this.favorites.splice(idx, 1);
-              } else {
-                  this.favorites.push({
-                      id: manga.id,
-                      title: manga.title,
-                      coverUrl: manga.coverUrl,
-                      status: manga.status
-                  });
-              }
-              localStorage.setItem('bibliomanga_favs', JSON.stringify(this.favorites));
-          },
-          isFav(id) {
-              return this.favorites.some(f => f.id === id);
-          }
-      }">
+      x-data="biblioShell({{ request()->is('anime') || request()->is('anime/*') ? 'true' : 'false' }})"
+      @keydown.escape.window="closeAllModals()">
 
     <!-- Ambient background glows (pure radial gradients: same look, zero blur-3xl GPU cost) -->
     <div class="pointer-events-none fixed inset-0 -z-10"
@@ -236,7 +158,7 @@
         $homeRoute = $isAnimeMode ? route('anime.index') : route('manga.index');
         $liveSearchEndpoint = $isAnimeMode ? '/anime/api/live-search' : '/manga/api/live-search';
         $detailBase = $isAnimeMode ? '/anime/' : '/manga/';
-        $searchAllBase = $isAnimeMode ? '/anime?q=' : '/manga?q=';
+        $searchAllBase = $isAnimeMode ? '/anime?q=' : '/?q=';
         $searchPlaceholder = $isAnimeMode ? 'Search anime titles...' : 'Search manga, manhwa, manhua titles...';
     @endphp
 
@@ -353,7 +275,7 @@
                                   x-show="visibleHistory.length > 0" x-text="visibleHistory.length"></span>
                         </button>
 
-                        <button type="button" @click="favModalOpen = true"
+                        <button type="button" @click="openFavorites()"
                                 class="relative flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#ea580c]"
                                 :class="{
                                     'text-[#ea580c]': favModalOpen,
@@ -362,7 +284,7 @@
                             <span class="material-symbols-rounded text-[21px] leading-none">bookmark</span>
                             <span class="text-[11px] font-semibold leading-none">Favorites</span>
                             <span class="absolute -right-1.5 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#ea580c] px-1 text-[9px] font-bold leading-none text-white"
-                                  x-show="favorites.length > 0" x-text="favorites.length"></span>
+                                  x-show="totalFavoritesCount > 0" x-text="totalFavoritesCount"></span>
                         </button>
 
                         <button type="button" @click="settingsModalOpen = true"
@@ -431,7 +353,7 @@
                 <span>History</span>
             </button>
 
-            <button type="button" @click="favModalOpen = true"
+            <button type="button" @click="openFavorites()"
                     class="relative flex flex-col items-center justify-center gap-0.5 pt-2 pb-1.5 text-[10px] transition active:scale-95"
                     :class="favModalOpen ? 'font-bold text-[#ea580c]' : 'font-medium text-[#6f7e75]'">
                 <span x-show="favModalOpen" x-cloak class="absolute top-0 h-[2.5px] w-8 rounded-b-full bg-[#ea580c]"></span>
@@ -439,15 +361,17 @@
                       :class="favModalOpen ? 'bg-[#ea580c]/12' : ''">
                     <span class="material-symbols-rounded text-[21px] leading-none">bookmark</span>
                     <span class="absolute right-1.5 top-0 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#ea580c] px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[#faf7f0]"
-                          x-show="favorites.length > 0" x-text="favorites.length"></span>
+                          x-show="totalFavoritesCount > 0" x-text="totalFavoritesCount"></span>
                 </span>
                 <span>Favorites</span>
             </button>
         </div>
     </nav>
 
-    <!-- Favorites Modal (localStorage) -->
-    <div x-cloak x-show="favModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+    <!-- Favorites Modal (localStorage: Manga & Anime) -->
+    <div x-cloak x-show="favModalOpen"
+         role="dialog" aria-modal="true" aria-labelledby="favModalTitle"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
          x-transition:enter="transition ease-out duration-200"
          x-transition:enter-start="opacity-0"
          x-transition:enter-end="opacity-100"
@@ -459,33 +383,58 @@
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-rounded text-[#f97316]">bookmarks</span>
-                    <h3 class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;">Your Favorite Manga</h3>
+                    <h3 id="favModalTitle" class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;">Your Favorites</h3>
                 </div>
-                <button type="button" @click="favModalOpen = false" class="text-gray-400 hover:text-gray-600">
+                <button type="button" @click="favModalOpen = false" aria-label="Close favorites" class="text-gray-400 hover:text-gray-600 transition">
                     <span class="material-symbols-rounded">close</span>
+                </button>
+            </div>
+
+            <!-- Manga / Anime tabs -->
+            <div class="flex items-center gap-1.5 rounded-full border border-[#e0d9c8] bg-[#fbf9f4] p-1">
+                <button type="button" @click="favTab = 'manga'"
+                        class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition"
+                        :class="favTab === 'manga' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
+                    <span class="material-symbols-rounded text-[16px]">menu_book</span>
+                    <span>Manga</span>
+                    <span class="rounded-full px-1.5 py-0.5 text-[10px]"
+                          :class="favTab === 'manga' ? 'bg-white/20 text-white' : 'bg-[#0f766e]/10 text-[#0f766e]'"
+                          x-text="favorites.length"></span>
+                </button>
+                <button type="button" @click="favTab = 'anime'"
+                        class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition"
+                        :class="favTab === 'anime' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
+                    <span class="material-symbols-rounded text-[16px]">smart_display</span>
+                    <span>Anime</span>
+                    <span class="rounded-full px-1.5 py-0.5 text-[10px]"
+                          :class="favTab === 'anime' ? 'bg-white/20 text-white' : 'bg-[#0f766e]/10 text-[#0f766e]'"
+                          x-text="animeFavorites.length"></span>
                 </button>
             </div>
 
             <!-- List favorit -->
             <div class="flex-1 overflow-y-auto space-y-3 custom-scroll pr-1">
-                <template x-if="favorites.length === 0">
+                <template x-if="visibleFavorites.length === 0">
                     <div class="py-12 text-center text-[#6f7e75]">
                         <span class="material-symbols-rounded text-4xl text-[#c1cbbb]">bookmark_border</span>
-                        <p class="mt-2 text-sm font-medium">No manga saved yet.</p>
-                        <p class="text-xs text-[#9aa29a]">Click "Add to Favorites" on your favorite manga page!</p>
+                        <p class="mt-2 text-sm font-medium" x-text="favTab === 'anime' ? 'No anime saved yet.' : 'No manga saved yet.'"></p>
+                        <p class="text-xs text-[#9aa29a]" x-text="favTab === 'anime' ? 'Click &quot;Add to Favorites&quot; on any anime detail page!' : 'Click &quot;Add to Favorites&quot; on your favorite manga page!'"></p>
                     </div>
                 </template>
 
-                <template x-for="item in favorites" :key="item.id">
+                <template x-for="item in visibleFavorites" :key="favTab + '-' + item.id">
                     <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition">
-                        <a :href="'/manga/' + item.id" class="flex items-center gap-3 flex-1 min-w-0">
-                            <img :src="item.coverUrl || 'https://via.placeholder.com/150x200?text=No+Cover'" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" />
+                        <a :href="(favTab === 'anime' ? '/anime/' : '/manga/') + item.id" class="flex items-center gap-3 flex-1 min-w-0">
+                            <img :src="item.coverUrl || noCoverSvg" :alt="item.title || 'Cover'" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" />
                             <div class="min-w-0">
                                 <h4 class="text-sm font-bold text-[#172a37] truncate" x-text="item.title"></h4>
-                                <span class="inline-block mt-1 text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#0f766e]/10 text-[#0f766e]" x-text="item.status"></span>
+                                <div class="mt-1 flex items-center gap-1.5">
+                                    <span class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#0f766e]/10 text-[#0f766e]" x-text="item.status || 'Ongoing'"></span>
+                                    <span x-show="item.format" class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#f97316]/10 text-[#c2410c]" x-text="item.format"></span>
+                                </div>
                             </div>
                         </a>
-                        <button type="button" @click="toggleFav(item)" class="btn-delete-uiverse" title="Remove from favorites">
+                        <button type="button" @click="removeVisibleFav(item)" class="btn-delete-uiverse" title="Remove from favorites" aria-label="Remove from favorites">
                             <svg viewBox="0 0 448 512" class="delSvgIcon">
                                 <path d="M135.2 17.7L128 32H32C14.3 32 0 46.3 0 64S14.3 96 32 96H416c17.7 0 32-14.3 32-32s-14.3-32-32-32H320l-7.2-14.3C307.4 6.8 296.3 0 284.2 0H163.8c-12.1 0-23.2 6.8-28.6 17.7zM416 128H32L53.2 467c1.6 25.3 22.6 45 47.9 45H346.9c25.3 0 46.3-19.7 47.9-45L416 128z"/>
                             </svg>
@@ -497,7 +446,9 @@
     </div>
 
     <!-- History Modal (localStorage) -->
-    <div x-cloak x-show="historyModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+    <div x-cloak x-show="historyModalOpen"
+         role="dialog" aria-modal="true" aria-labelledby="historyModalTitle"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
          x-transition:enter="transition ease-out duration-200"
          x-transition:enter-start="opacity-0"
          x-transition:enter-end="opacity-100"
@@ -509,9 +460,9 @@
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-rounded text-[#0f766e]">history</span>
-                    <h3 class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;" x-text="isAnimeMode ? 'Watch History' : 'Reading History'">Reading History</h3>
+                    <h3 id="historyModalTitle" class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;" x-text="isAnimeMode ? 'Watch History' : 'Reading History'">Reading History</h3>
                 </div>
-                <button type="button" @click="historyModalOpen = false" class="text-gray-400 hover:text-gray-600 transition">
+                <button type="button" @click="historyModalOpen = false" aria-label="Close history" class="text-gray-400 hover:text-gray-600 transition">
                     <span class="material-symbols-rounded">close</span>
                 </button>
             </div>
@@ -529,7 +480,7 @@
                 <template x-for="item in visibleHistory" :key="item.id + '-' + (item.episodeId || item.chapterId || '')">
                     <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition">
                         <a :href="historyHref(item)" class="flex items-center gap-3 flex-1 min-w-0 group">
-                            <img :src="item.coverUrl || 'https://via.placeholder.com/150x200?text=No+Cover'" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" />
+                            <img :src="item.coverUrl || noCoverSvg" :alt="item.title || 'Cover'" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" />
                             <div class="min-w-0 flex-1">
                                 <h4 class="text-sm font-bold text-[#172a37] truncate group-hover:text-[#0f766e] transition-colors" x-text="item.title"></h4>
                                 <template x-if="!isAnimeMode">
@@ -562,7 +513,7 @@
                                class="rounded-xl bg-[#0f766e] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#115e59] shadow-sm">
                                 Continue
                             </a>
-                            <button type="button" @click="removeHistoryItem(item)" class="btn-delete-uiverse" title="Remove from history">
+                            <button type="button" @click="removeHistoryItem(item)" class="btn-delete-uiverse" title="Remove from history" aria-label="Remove from history">
                                 <svg viewBox="0 0 448 512" class="delSvgIcon">
                                     <path d="M135.2 17.7L128 32H32C14.3 32 0 46.3 0 64S14.3 96 32 96H416c17.7 0 32-14.3 32-32s-14.3-32-32-32H320l-7.2-14.3C307.4 6.8 296.3 0 284.2 0H163.8c-12.1 0-23.2 6.8-28.6 17.7zM416 128H32L53.2 467c1.6 25.3 22.6 45 47.9 45H346.9c25.3 0 46.3-19.7 47.9-45L416 128z"/>
                                 </svg>
@@ -572,15 +523,19 @@
                 </template>
 
                 <div x-show="visibleHistory.length > 0" class="pt-1 text-right">
-                    <button type="button" @click="clearVisibleHistory()" class="text-xs font-bold text-[#ea580c] hover:underline">Clear all history</button>
+                    <button type="button" @click="clearVisibleHistory()"
+                            class="text-xs font-bold hover:underline"
+                            :class="confirmClearHistory ? 'text-red-600' : 'text-[#ea580c]'"
+                            x-text="confirmClearHistory ? 'Click again to confirm clear' : 'Clear all history'"></button>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Settings Modal -->
-    <div x-cloak x-show="settingsModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-         @keydown.escape.window="settingsModalOpen = false"
+    <div x-cloak x-show="settingsModalOpen"
+         role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
          x-transition:enter="transition ease-out duration-200"
          x-transition:enter-start="opacity-0"
          x-transition:enter-end="opacity-100"
@@ -592,50 +547,73 @@
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-rounded text-[#0f766e]">settings</span>
-                    <h3 class="text-lg font-bold text-[#172a37]">Settings</h3>
+                    <h3 id="settingsModalTitle" class="text-lg font-bold text-[#172a37]">Settings</h3>
                 </div>
-                <button type="button" @click="settingsModalOpen = false" class="text-gray-400 hover:text-gray-600 transition">
+                <button type="button" @click="settingsModalOpen = false" aria-label="Close settings" class="text-gray-400 hover:text-gray-600 transition">
                     <span class="material-symbols-rounded">close</span>
                 </button>
             </div>
 
             <div class="space-y-4">
-                <!-- Appearance / Dark Mode -->
-                <div class="flex items-center justify-between gap-3 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] p-3.5">
+                <!-- Appearance / Theme Mode -->
+                <div class="space-y-2.5 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] p-3.5">
                     <div>
                         <p class="text-sm font-bold text-[#172a37]">Appearance</p>
-                        <p class="text-xs text-[#6f7e75]">Switch between Light and Dark mode</p>
+                        <p class="text-xs text-[#6f7e75]">Choose Light, Dark, or follow your device theme</p>
                     </div>
-                    <div class="flex items-center gap-1 rounded-full border border-[#dcd2bd] bg-white p-1">
-                        <button type="button" @click="setDarkMode(false)"
-                                class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition"
-                                :class="!darkMode ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
+                    <div class="grid grid-cols-3 gap-1 rounded-full border border-[#dcd2bd] bg-white p-1">
+                        <button type="button" @click="setTheme('light')"
+                                class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
+                                :class="themeMode === 'light' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
                             <span class="material-symbols-rounded text-[15px]">light_mode</span>
                             Light
                         </button>
-                        <button type="button" @click="setDarkMode(true)"
-                                class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition"
-                                :class="darkMode ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
+                        <button type="button" @click="setTheme('dark')"
+                                class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
+                                :class="themeMode === 'dark' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
                             <span class="material-symbols-rounded text-[15px]">dark_mode</span>
                             Dark
+                        </button>
+                        <button type="button" @click="setTheme('system')"
+                                class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
+                                :class="themeMode === 'system' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
+                            <span class="material-symbols-rounded text-[15px]">contrast</span>
+                            System
                         </button>
                     </div>
                 </div>
 
                 <!-- Local data management -->
-                <div class="space-y-2 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] p-3.5">
+                <div class="space-y-2.5 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] p-3.5">
                     <p class="text-sm font-bold text-[#172a37]">Saved Data</p>
-                    <p class="text-xs text-[#6f7e75]">History and favorites are stored locally in your browser.</p>
-                    <div class="flex flex-wrap gap-2 pt-1.5">
-                        <button type="button" @click="clearHistory(); clearAnimeHistory()"
-                                class="rounded-xl border border-[#dcd2bd] bg-white px-3 py-1.5 text-xs font-bold text-[#37474f] transition hover:border-[#ea580c] hover:text-[#ea580c]">
-                            Clear History
+                    <p class="text-xs text-[#6f7e75]">History and favorites are stored locally in your browser. Export a JSON backup anytime.</p>
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <button type="button" @click="exportLocalData()"
+                                class="inline-flex items-center gap-1 rounded-xl bg-[#0f766e] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#115e59]">
+                            <span class="material-symbols-rounded text-[15px]">download</span>
+                            Export Backup
                         </button>
-                        <button type="button" @click="clearFavorites()"
-                                class="rounded-xl border border-[#dcd2bd] bg-white px-3 py-1.5 text-xs font-bold text-[#37474f] transition hover:border-[#ea580c] hover:text-[#ea580c]">
-                            Clear Favorites
+                        <label class="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#dcd2bd] bg-white px-3 py-1.5 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e]">
+                            <span class="material-symbols-rounded text-[15px]">upload</span>
+                            Import Backup
+                            <input type="file" accept="application/json,.json" class="hidden" @change="importLocalData($event)">
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap gap-2 border-t border-[#eaddc2] pt-2.5">
+                        <button type="button" @click="requestClearAllHistory()"
+                                class="rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+                                :class="confirmClearHistory ? 'border-red-500 bg-red-600 text-white' : 'border-[#dcd2bd] bg-white text-[#37474f] hover:border-[#ea580c] hover:text-[#ea580c]'"
+                                x-text="confirmClearHistory ? 'Confirm Clear History?' : 'Clear History'">
+                        </button>
+                        <button type="button" @click="requestClearFavs()"
+                                class="rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+                                :class="confirmClearFavs ? 'border-red-500 bg-red-600 text-white' : 'border-[#dcd2bd] bg-white text-[#37474f] hover:border-[#ea580c] hover:text-[#ea580c]'"
+                                x-text="confirmClearFavs ? 'Confirm Clear Favorites?' : 'Clear Favorites'">
                         </button>
                     </div>
+                    <p x-show="dataStatusMsg" x-cloak class="text-xs font-semibold"
+                       :class="dataStatusType === 'error' ? 'text-red-500' : 'text-[#0f766e]'"
+                       x-text="dataStatusMsg"></p>
                 </div>
             </div>
         </div>

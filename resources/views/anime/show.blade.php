@@ -1,4 +1,7 @@
-<x-manga-layout title="{{ $anime['title'] }} — BiblioAnime">
+<x-manga-layout
+    :title="$anime['title'] . ' — BiblioAnime'"
+    :description="$anime['description'] ?? ''"
+    :ogImage="$anime['bannerUrl'] ?: ($anime['coverUrl'] ?? null)">
     <div class="w-full">
         {{-- Detail Header (Full-bleed edge-to-edge) --}}
         <section class="relative w-full overflow-hidden bg-transparent">
@@ -110,20 +113,32 @@
                             </div>
                         @endif
 
-                        {{-- Resume (client-side, from biblioanime_history) --}}
-                        @if($available)
-                        <div x-data="{ entry: (JSON.parse(localStorage.getItem('biblioanime_history') || '[]')).find(h => h.id === '{{ $anime['id'] }}') || null, fmt(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0'); return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; }, rel(ts) { const d = Number(ts) || (ts ? Date.parse(ts) : 0); if (!d) return 'just now'; const diff = Math.max(0, Date.now() - d); const m = Math.floor(diff / 60000); if (m < 1) return 'just now'; if (m < 60) return m + 'm ago'; const h = Math.floor(m / 60); if (h < 24) return h + 'h ago'; return Math.floor(h / 24) + 'd ago'; } }" x-cloak class="pt-1">
-                            <template x-if="entry">
-                                <a :href="'/anime/{{ $anime['id'] }}/watch?ep=' + encodeURIComponent(entry.episodeId || '') + '&n=' + encodeURIComponent(entry.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((entry.positionSec || 0) - 5))"
-                                   class="inline-flex flex-wrap items-center gap-2 rounded-full bg-[#f97316] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-[#ea580c]">
-                                    <span class="material-symbols-rounded">resume</span>
-                                    Resume Episode <span x-text="entry.episodeNumber"></span>
-                                    <span class="text-[11px] font-semibold text-white/80" x-text="entry.durationSec > 0 ? fmt(entry.positionSec) + ' / ' + fmt(entry.durationSec) : ''"></span>
-                                    <span class="text-[11px] font-semibold text-white/80" x-text="rel(entry.updatedAt || entry.watchedAt)"></span>
-                                </a>
-                            </template>
+                        {{-- Action row: Resume (if in history) + Add to Favorites --}}
+                        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 pt-1">
+                            @if($available)
+                            <div x-data="{ entry: (JSON.parse(localStorage.getItem('biblioanime_history') || '[]')).find(h => h.id === '{{ $anime['id'] }}') || null, fmt(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0'); return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; }, rel(ts) { const d = Number(ts) || (ts ? Date.parse(ts) : 0); if (!d) return 'just now'; const diff = Math.max(0, Date.now() - d); const m = Math.floor(diff / 60000); if (m < 1) return 'just now'; if (m < 60) return m + 'm ago'; const h = Math.floor(m / 60); if (h < 24) return h + 'h ago'; return Math.floor(h / 24) + 'd ago'; } }" x-cloak>
+                                <template x-if="entry">
+                                    <a :href="'/anime/{{ $anime['id'] }}/watch?ep=' + encodeURIComponent(entry.episodeId || '') + '&n=' + encodeURIComponent(entry.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((entry.positionSec || 0) - 5))"
+                                       class="inline-flex flex-wrap items-center gap-2 rounded-full bg-[#f97316] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-[#ea580c]">
+                                        <span class="material-symbols-rounded">resume</span>
+                                        Resume Episode <span x-text="entry.episodeNumber"></span>
+                                        <span class="text-[11px] font-semibold text-white/80" x-text="entry.durationSec > 0 ? fmt(entry.positionSec) + ' / ' + fmt(entry.durationSec) : ''"></span>
+                                        <span class="text-[11px] font-semibold text-white/80" x-text="rel(entry.updatedAt || entry.watchedAt)"></span>
+                                    </a>
+                                </template>
+                            </div>
+                            @endif
+
+                            <button type="button"
+                                    @click="toggleAnimeFav({ id: @js($anime['id']), title: @js($anime['title']), coverUrl: @js($anime['coverUrl'] ?? ''), status: @js($anime['status'] ?? 'Ongoing'), format: @js($anime['format'] ?? 'TV') })"
+                                    class="inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition shadow-sm"
+                                    :class="isAnimeFav(@js($anime['id'])) ? 'border-[#f97316] bg-[#f97316] text-white hover:bg-[#ea580c]' : 'border-white/25 bg-white/15 text-white hover:bg-white/25'">
+                                <span class="material-symbols-rounded text-[18px]" x-text="isAnimeFav(@js($anime['id'])) ? 'bookmark_added' : 'bookmark_add'"></span>
+                                <span x-text="isAnimeFav(@js($anime['id'])) ? 'Saved in Favorites' : 'Add to Favorites'"></span>
+                            </button>
                         </div>
-                        @else
+
+                        @if(!$available)
                         <div class="w-full max-w-2xl rounded-2xl border border-amber-500/30 bg-black/40 px-5 py-4 text-left backdrop-blur-sm">
                             <p class="flex items-center gap-2 text-sm font-bold text-amber-300">
                                 <span class="material-symbols-rounded text-base">info</span>
