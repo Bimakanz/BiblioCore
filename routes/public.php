@@ -86,6 +86,9 @@ Route::get('/anime/{id}/stream.json', [AnimeController::class, 'streamJson'])
 Route::get('/anime/{id}/skip-times.json', [AnimeController::class, 'skipTimesJson'])
     ->middleware('throttle:60,1')
     ->name('anime.skip-times.json');
+Route::get('/anime/{id}/modes.json', [AnimeController::class, 'modesJson'])
+    ->middleware('throttle:60,1')
+    ->name('anime.modes.json');
 Route::get('/anime/{id}/watch', [AnimeController::class, 'watch'])->name('anime.watch');
 Route::get('/anime/{id}', [AnimeController::class, 'show'])->name('anime.show');
 

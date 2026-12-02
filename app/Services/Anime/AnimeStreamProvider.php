@@ -994,6 +994,70 @@ $headers = ['Accept: application/json'];
     }
 
     /**
+     * Playback modes actually available for a specific anime + episode.
+     * Prevents offering Burned-in options for titles that have no hardsub copy.
+     *
+     * @param  array<string, mixed>  $anime
+     * @return array<int, array{id: string, label: string, lang: string|null, hardSub: bool}>
+     */
+    public function availableModes(array $anime, int $episodeNumber): array
+    {
+        $anilistId = (int) ($anime['anilistId'] ?? preg_replace('/[^0-9]/', '', (string) ($anime['id'] ?? '')));
+        $episodeNumber = max(1, $episodeNumber);
+        $cacheKey = "anime_avail_modes_v1_{$anilistId}_{$episodeNumber}";
+
+        return Cache::remember($cacheKey, 21600, function () use ($anime, $anilistId, $episodeNumber) {
+            $all = $this->extra->hardsubModes();
+            $available = [$all[0]]; // Standard is always available
+
+            $hasEpisode = static function (array $episodes, int $epNum): bool {
+                foreach ($episodes as $ep) {
+                    if ((int) ($ep['number'] ?? 0) === $epNum) {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+
+            foreach (array_slice($all, 1) as $mode) {
+                $modeId = $mode['id'] ?? '';
+                if ($modeId === 'animeheaven') {
+                    try {
+                        $eps = $this->extra->animeHeavenEpisodes($anime, $anilistId);
+                        if ($hasEpisode($eps, $episodeNumber)) {
+                            $available[] = $mode;
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                } elseif ($modeId === 'id') {
+                    $foundId = false;
+                    foreach (['nimegami', 'animasu', 'kuramanime', 'samehadaku'] as $idSource) {
+                        try {
+                            $eps = match ($idSource) {
+                                'nimegami' => $this->extra->nimegamiEpisodes($anime),
+                                'animasu' => $this->extra->animasuEpisodes($anime),
+                                'kuramanime' => $this->extra->kuramanimeEpisodes($anime),
+                                default => $this->extra->samehadakuEpisodes($anime),
+                            };
+                            if ($hasEpisode($eps, $episodeNumber)) {
+                                $foundId = true;
+                                break;
+                            }
+                        } catch (\Throwable $e) {
+                        }
+                    }
+                    if ($foundId) {
+                        $available[] = $mode;
+                    }
+                }
+            }
+
+            return $available;
+        });
+    }
+
+    /**
      * Cache every known title of a catalogue row so a burned-in request can
      * find its copy by title. Called while rendering the watch page, before
      * the browser asks for the stream.

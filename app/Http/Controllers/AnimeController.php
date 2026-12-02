@@ -649,6 +649,25 @@ class AnimeController extends Controller
             ->header('Cache-Control', 'public, max-age=21600');
     }
 
+    /**
+     * Playback modes actually available for this anime + episode.
+     * Loaded asynchronously by the watch page so unavailable Burned-in options
+     * are never shown in the Mode dropdown.
+     */
+    public function modesJson(string $id, Request $request): \Illuminate\Http\JsonResponse
+    {
+        $anime = $this->animeService->getDetail($id);
+        if (! $anime) {
+            return response()->json(['modes' => []], 404);
+        }
+
+        $episode = max(1, (int) $request->query('n', 1));
+        $modes = $this->streamProvider->availableModes($anime, $episode);
+
+        return response()->json(['modes' => $modes])
+            ->header('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
+    }
+
     /** Build an HMAC-signed, URL-safe token with expiry so proxy URLs work across stateless Vercel lambdas. */
     protected function signProxyPayload(array $payload): string
     {

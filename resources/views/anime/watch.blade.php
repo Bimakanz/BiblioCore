@@ -215,22 +215,20 @@
 
                     <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
 
-                    {{-- Standard soft-sub playback or a copy with the subtitles
-                         already burned into the frames (EN / ID libraries). --}}
+                    {{-- Mode selector: hidden until async probe confirms at least one Burned-in
+                         copy exists for this title + episode (no disappointing dead options). --}}
                     @if(count($modes ?? []) > 1)
-                        <div class="flex items-center gap-1.5">
+                        <div id="modeWrap" class="hidden items-center gap-1.5">
                             <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Mode</span>
                             <div class="relative">
                                 <button type="button" id="modeBtn" class="pill-btn" title="Standard uses the soft-sub tracks (you can shift them). Burned-in plays a copy with the subtitles already inside the video."><span id="modeBtnLabel">Standard</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
                                 <div id="modeMenu" class="pill-menu hidden">
-                                    @foreach($modes as $mode)
-                                        <button type="button" class="pill-option {{ $mode['id'] === '' ? 'is-active' : '' }}" data-value="{{ $mode['id'] }}">{{ $mode['label'] }}</button>
-                                    @endforeach
+                                    <button type="button" class="pill-option is-active" data-value="">Standard</button>
                                 </div>
                             </div>
                         </div>
 
-                        <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
+                        <span id="modeDivider" class="hidden h-4 w-px bg-[#e0d9c8]"></span>
                     @endif
 
                     <div class="flex items-center gap-1.5">
@@ -560,6 +558,7 @@
         const STREAM_URL = @json($streamUrl);
         const EPISODES_URL = @json($episodesUrl);
         const SKIP_TIMES_URL = @json(route('anime.skip-times.json', ['id' => $anime['id']]));
+        const MODES_URL = @json(route('anime.modes.json', ['id' => $anime['id']]));
         const URL_T = {{ (int) request()->query('t', 0) }};
         const HISTORY_KEY = 'biblioanime_history';
         // Subtitle sync is remembered per anime: every episode of a series
@@ -578,7 +577,7 @@
         try { qualityPref = parseInt(localStorage.getItem('biblioanime_quality') || '-1', 10); if (isNaN(qualityPref)) qualityPref = -1; } catch (e) {}
         let audioValue = @js($audio) === 'dub' ? 'dub' : 'sub';
         let dubAvailable = @js($dubAvailable);
-        const MODE_IDS = @json(array_column($modes ?? [], 'id'));
+        let MODE_IDS = @json(array_column($modes ?? [], 'id'));
         // Burned-in mode: '' = the standard soft-sub chain, otherwise the id
         // of a hardsub library ("animeheaven" / "samehadaku"). The URL wins so
         // episode links and refreshes keep the choice.
@@ -835,6 +834,50 @@
             });
             modeDropdown.setActive(hardsubServer);
             if (hardsubServer) rememberModeInUrl();
+        }
+
+        // Probe which Burned-in modes actually exist for this anime + episode.
+        // Keeps the Mode pill hidden when only Standard exists, so viewers are
+        // never shown dead Burned-in options that disappoint when clicked.
+        async function loadAvailableModes() {
+            const modeWrap = document.getElementById('modeWrap');
+            const modeDivider = document.getElementById('modeDivider');
+            if (!modeWrap || !modeDropdown || audioValue === 'dub') return;
+            try {
+                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(EPISODE_NUMBER));
+                if (!res.ok) return;
+                const data = await res.json();
+                const modes = Array.isArray(data.modes) ? data.modes : [];
+                if (modes.length <= 1) {
+                    modeWrap.classList.add('hidden');
+                    modeWrap.classList.remove('flex');
+                    if (modeDivider) {
+                        modeDivider.classList.add('hidden');
+                        modeDivider.classList.remove('sm:block');
+                    }
+                    return;
+                }
+                MODE_IDS = modes.map(function (m) { return m.id || ''; });
+                const menu = modeDropdown.menu;
+                menu.innerHTML = '';
+                modes.forEach(function (m) {
+                    const opt = document.createElement('button');
+                    opt.type = 'button';
+                    opt.className = 'pill-option';
+                    opt.dataset.value = m.id || '';
+                    opt.textContent = m.label || 'Standard';
+                    menu.appendChild(opt);
+                });
+                if (MODE_IDS.indexOf(hardsubServer) === -1) {
+                    hardsubServer = '';
+                }
+                modeDropdown.setActive(hardsubServer);
+                modeWrap.classList.remove('hidden');
+                modeWrap.classList.add('flex');
+                if (modeDivider) {
+                    modeDivider.classList.add('sm:block');
+                }
+            } catch (e) {}
         }
 
         function streamUrl() {
@@ -2212,6 +2255,7 @@
         }, 5000);
 
         loadStream();
+        loadAvailableModes();
     })();
     </script>
 </x-manga-layout>

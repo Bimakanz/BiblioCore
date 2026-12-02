@@ -93,3 +93,24 @@ test('unknown route renders custom branded 404 page', function () {
     $response->assertSee('Browse Manga');
     $response->assertSee('Browse Anime');
 });
+
+test('modes json returns only available modes for an anime episode', function () {
+    $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+        $mock->shouldReceive('getDetail')->with('al_999')->andReturn([
+            'id' => 'al_999',
+            'anilistId' => 999,
+            'title' => 'Test Anime',
+        ]);
+    });
+
+    $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+        $mock->shouldReceive('availableModes')->once()->andReturn([
+            ['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false],
+        ]);
+    });
+
+    $response = $this->getJson('/anime/al_999/modes.json?n=1');
+    $response->assertOk();
+    $response->assertJsonCount(1, 'modes');
+    $response->assertJsonPath('modes.0.label', 'Standard');
+});
