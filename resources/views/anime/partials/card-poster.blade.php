@@ -35,13 +35,13 @@
 
         @if($countdownLabel)
             <span class="absolute left-1.5 top-1.5 sm:left-2 sm:top-2 inline-flex items-center gap-0.5 sm:gap-1 rounded-full bg-black/75 px-1.5 py-0.5 sm:px-2 font-mono text-[9px] sm:text-[10px] font-semibold text-white backdrop-blur-sm tabular-nums">
-                <span class="material-symbols-rounded text-[10px] sm:text-[11px] text-[#2dd4bf]">schedule</span>{{ $countdownLabel }}
+                <span class="text-[10px] sm:text-[11px] text-[#2dd4bf]" data-lucide="clock"></span>{{ $countdownLabel }}
             </span>
         @endif
 
         @if($anime['score'])
             <span class="absolute right-1.5 top-1.5 sm:right-2 sm:top-2 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1 py-0.5 sm:px-1.5 font-mono text-[9px] sm:text-[10px] font-bold text-white">
-                <span class="material-symbols-rounded text-[10px] sm:text-[11px] text-[#fbbf24]">star</span>{{ $anime['score'] }}
+                <span class="text-[10px] sm:text-[11px] text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
             </span>
         @endif
 

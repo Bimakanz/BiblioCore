@@ -168,7 +168,7 @@
                 <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end items-center text-center sm:items-start sm:text-left px-4 sm:px-6 lg:px-7 pt-20 pb-[92px] sm:pb-16 lg:pb-16 z-30">
                     <div class="w-full max-w-2xl space-y-2 sm:space-y-4">
                         <div class="inline-flex w-fit mx-auto sm:mx-0 items-center gap-1 rounded-full bg-[#f97316] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:gap-1.5 sm:px-3.5 sm:py-1 sm:text-[11px] shadow-sm">
-                            <span class="material-symbols-rounded text-[13px] sm:text-sm">local_fire_department</span>
+                            <span class="text-[13px] sm:text-sm" data-lucide="flame"></span>
                             Trending #{{ $i + 1 }}
                         </div>
 
@@ -196,7 +196,7 @@
                         <div class="flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2.5 pt-1 sm:gap-3">
                             <a href="{{ route('manga.show', $slide['id']) }}"
                                class="hero-mobile-btn-primary flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#172a37] shadow-lg transition hover:bg-[#f97316] hover:text-white sm:gap-2 sm:text-sm">
-                                <span class="material-symbols-rounded text-[18px] sm:text-xl">menu_book</span> Read Now
+                                <span class="text-[18px] sm:text-xl" data-lucide="book-open"></span> Read Now
                             </a>
                             <a href="{{ route('manga.index', ['category' => 'trending']) }}"
                                class="flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-white/40 bg-black/40 sm:bg-black/20 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:text-sm">

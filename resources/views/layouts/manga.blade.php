@@ -264,7 +264,7 @@
                                 @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]': !scrolled && !historyModalOpen @endif
                             }"
                             aria-label="History">
-                        <span class="material-symbols-rounded text-[20px] leading-none">history</span>
+                        <span class="text-[20px] leading-none" data-lucide="history"></span>
                         <span class="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#0f766e] px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white"
                               x-show="visibleHistory.length > 0" x-text="visibleHistory.length"></span>
                     </button>
@@ -277,7 +277,7 @@
                                 @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#fb923c]': !scrolled && !favModalOpen @endif
                             }"
                             aria-label="Favorites">
-                        <span class="material-symbols-rounded text-[20px] leading-none">bookmark</span>
+                        <span class="text-[20px] leading-none" data-lucide="bookmark"></span>
                         <span class="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#ea580c] px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white"
                               x-show="favorites.length > 0" x-text="favorites.length"></span>
                     </button>
@@ -338,7 +338,7 @@
                    class="inline-flex h-9 items-center gap-1 rounded-xl border border-[#dcd2bd] bg-white/80 px-2.5 text-xs font-bold text-[#4c5b54] transition hover:text-[#0f766e] flex-shrink-0"
                    @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]' : ''" @endif
                    title="Trending">
-                    <span class="material-symbols-rounded text-[18px] text-[#f97316]">local_fire_department</span>
+                    <span class="text-[18px] text-[#f97316]" data-lucide="flame"></span>
                     <span class="text-[11px] font-bold">Trending</span>
                 </a>
             </div>

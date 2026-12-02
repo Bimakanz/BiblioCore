@@ -150,7 +150,7 @@
                         <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end items-center text-center sm:items-start sm:text-left px-4 sm:px-6 lg:px-7 pt-20 pb-[92px] sm:pb-16 lg:pb-16 z-30">
                             <div class="w-full max-w-2xl space-y-2 sm:space-y-4">
                                 <div class="inline-flex w-fit mx-auto sm:mx-0 items-center gap-1 rounded-full bg-[#f97316] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:gap-1.5 sm:px-3.5 sm:py-1 sm:text-[11px] shadow-sm">
-                                    <span class="material-symbols-rounded text-[13px] sm:text-sm">local_fire_department</span>
+                                    <span class="text-[13px] sm:text-sm" data-lucide="flame"></span>
                                     Trending #{{ $i + 1 }}
                                 </div>
 
@@ -161,7 +161,7 @@
                                 <div class="flex flex-nowrap sm:flex-wrap items-center justify-center sm:justify-start gap-1.5 text-[11px] font-semibold text-white/90 sm:gap-2 sm:text-xs overflow-hidden">
                                     @if($slide['score'])
                                         <span class="flex-shrink-0 inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 sm:px-2.5 backdrop-blur-md">
-                                            <span class="material-symbols-rounded text-xs sm:text-sm text-[#fbbf24]">star</span>{{ $slide['score'] }}
+                                            <span class="text-xs sm:text-sm text-[#fbbf24]" data-lucide="star"></span>{{ $slide['score'] }}
                                         </span>
                                     @endif
                                     @if($slide['year'])
@@ -183,7 +183,7 @@
                                 <div class="flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2.5 pt-1 sm:gap-3">
                                     <a href="{{ route('anime.show', ['id' => $slide['id']]) }}"
                                        class="hero-mobile-btn-primary flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#172a37] shadow-lg transition hover:bg-[#f97316] hover:text-white sm:gap-2 sm:text-sm">
-                                        <span class="material-symbols-rounded text-[18px] sm:text-xl">play_circle</span> Watch Now
+                                        <span class="text-[18px] sm:text-xl" data-lucide="circle-play"></span> Watch Now
                                     </a>
                                     <a href="{{ route('anime.index', ['category' => 'trending']) }}"
                                        class="flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-white/40 bg-black/40 sm:bg-black/20 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:text-sm">
@@ -285,11 +285,11 @@
                 <div class="group/rail relative">
                     <button type="button" x-show="canLeft" x-cloak @click="scrollRail(-1)" aria-label="Scroll left"
                             class="hidden md:grid absolute -left-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
-                        <span class="material-symbols-rounded text-lg">chevron_left</span>
+                        <span class="text-lg" data-lucide="chevron-left"></span>
                     </button>
                     <button type="button" x-show="canRight" x-cloak @click="scrollRail(1)" aria-label="Scroll right"
                             class="hidden md:grid absolute -right-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
-                        <span class="material-symbols-rounded text-lg">chevron_right</span>
+                        <span class="text-lg" data-lucide="chevron-right"></span>
                     </button>
 
                     <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar !pb-1">
@@ -312,7 +312,7 @@
                                 {{-- Subtle centered frosted play cue on hover --}}
                                 <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
                                     <span class="grid h-12 w-12 scale-90 place-items-center rounded-full bg-white/20 text-white opacity-0 ring-1 ring-white/35 backdrop-blur-md transition duration-200 group-hover:scale-100 group-hover:opacity-100">
-                                        <span class="material-symbols-rounded translate-x-0.5 text-[24px]">play_arrow</span>
+                                        <span class="translate-x-0.5 text-[22px]" data-lucide="play"></span>
                                     </span>
                                 </div>
 
@@ -884,9 +884,9 @@
                     <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
                         <button type="button" @click="open = !open"
                                 class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:bg-white">
-                            <span class="material-symbols-rounded text-[16px] text-[#0f766e]">theater_comedy</span>
+                            <span class="text-sm text-[#0f766e]" data-lucide="tag"></span>
                             <span>{{ $currentGenre ?: 'All Genres' }}</span>
-                            <span class="material-symbols-rounded text-[16px] transition-transform duration-200" :class="open ? 'rotate-180' : ''">expand_more</span>
+                            <span class="text-sm transition-transform duration-200" data-lucide="chevron-down" :class="open ? 'rotate-180' : ''"></span>
                         </button>
                         <div x-show="open" x-cloak @click.outside="open = false"
                              class="absolute left-0 sm:left-auto sm:right-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
@@ -894,13 +894,13 @@
                                 <a href="{{ route('anime.index', request()->except(['genre', 'page'])) }}"
                                    class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$currentGenre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                     All Genres
-                                    @if(!$currentGenre)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                    @if(!$currentGenre)<span class="text-sm" data-lucide="check"></span>@endif
                                 </a>
                                 @foreach($genres as $genre)
                                     <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['genre' => $genre])) }}"
                                        class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $currentGenre === $genre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                         {{ $genre }}
-                                        @if($currentGenre === $genre)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                        @if($currentGenre === $genre)<span class="text-sm" data-lucide="check"></span>@endif
                                     </a>
                                 @endforeach
                             </div>
@@ -911,22 +911,22 @@
                     <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
                         <button type="button" @click="open = !open"
                                 class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:bg-white">
-                            <span class="material-symbols-rounded text-[16px] text-[#0f766e]">movie</span>
+                            <span class="text-sm text-[#0f766e]" data-lucide="tv"></span>
                             <span>{{ $formatLabels[$activeFormat] ?? 'All Types' }}</span>
-                            <span class="material-symbols-rounded text-[16px] transition-transform duration-200" :class="open ? 'rotate-180' : ''">expand_more</span>
+                            <span class="text-sm transition-transform duration-200" data-lucide="chevron-down" :class="open ? 'rotate-180' : ''"></span>
                         </button>
                         <div x-show="open" x-cloak @click.outside="open = false"
                              class="absolute left-0 sm:left-auto sm:right-0 z-30 mt-2 w-48 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
                             <a href="{{ route('anime.index', request()->except(['format', 'page'])) }}"
                                class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$activeFormat ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                 All Types
-                                @if(!$activeFormat)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                @if(!$activeFormat)<span class="text-sm" data-lucide="check"></span>@endif
                             </a>
                             @foreach($formatLabels as $fKey => $fLabel)
                                 <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['format' => $fKey])) }}"
                                    class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $activeFormat === $fKey ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                     {{ $fLabel }}
-                                    @if($activeFormat === $fKey)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                    @if($activeFormat === $fKey)<span class="text-sm" data-lucide="check"></span>@endif
                                 </a>
                             @endforeach
                         </div>
@@ -936,22 +936,22 @@
                     <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
                         <button type="button" @click="open = !open"
                                 class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:bg-white">
-                            <span class="material-symbols-rounded text-[16px] text-[#0f766e]">swap_vert</span>
+                            <span class="text-sm text-[#0f766e]" data-lucide="arrow-up-down"></span>
                             <span>{{ $sortLabels[$activeSort] ?? ($search !== '' ? 'Relevance' : 'Default') }}</span>
-                            <span class="material-symbols-rounded text-[16px] transition-transform duration-200" :class="open ? 'rotate-180' : ''">expand_more</span>
+                            <span class="text-sm transition-transform duration-200" data-lucide="chevron-down" :class="open ? 'rotate-180' : ''"></span>
                         </button>
                         <div x-show="open" x-cloak @click.outside="open = false"
                              class="absolute left-0 sm:left-auto sm:right-0 z-30 mt-2 w-48 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
                             <a href="{{ route('anime.index', request()->except(['sort', 'page'])) }}"
                                class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$activeSort ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                 {{ $search !== '' ? 'Relevance' : 'Default' }}
-                                @if(!$activeSort)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                @if(!$activeSort)<span class="text-sm" data-lucide="check"></span>@endif
                             </a>
                             @foreach($sortLabels as $sKey => $sLabel)
                                 <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['sort' => $sKey])) }}"
                                    class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $activeSort === $sKey ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                     {{ $sLabel }}
-                                    @if($activeSort === $sKey)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                    @if($activeSort === $sKey)<span class="text-sm" data-lucide="check"></span>@endif
                                 </a>
                             @endforeach
                         </div>
@@ -960,7 +960,7 @@
                     @if($currentGenre || $activeFormat || $activeSort || $search !== '')
                         <a href="{{ route('anime.index', ['category' => $currentCategory]) }}"
                            class="inline-flex h-8 items-center gap-1 rounded-full border border-[#dcd2bd] px-3 text-xs font-semibold text-[#6f7e75] transition hover:border-[#f97316]/50 hover:text-[#f97316]">
-                            <span class="material-symbols-rounded text-[15px]">close</span>
+                            <span class="text-xs" data-lucide="x"></span>
                             Reset
                         </a>
                     @endif
@@ -971,13 +971,13 @@
                                 title="Grid view"
                                 class="inline-flex h-7 w-8 items-center justify-center rounded-full transition"
                                 :class="viewMode === 'grid' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#6f7e75] hover:text-[#172a37]'">
-                            <span class="material-symbols-rounded text-[17px]">grid_view</span>
+                            <span class="text-[15px]" data-lucide="layout-grid"></span>
                         </button>
                         <button type="button" @click="setView('list')" :aria-pressed="viewMode === 'list'"
                                 title="Detailed list view"
                                 class="inline-flex h-7 w-8 items-center justify-center rounded-full transition"
                                 :class="viewMode === 'list' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#6f7e75] hover:text-[#172a37]'">
-                            <span class="material-symbols-rounded text-[17px]">view_list</span>
+                            <span class="text-[15px]" data-lucide="list"></span>
                         </button>
                     </div>
                 </div>
