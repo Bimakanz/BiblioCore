@@ -134,7 +134,7 @@
         }
     </style>
 </head>
-<body class="relative min-h-screen bg-[#f6f1e8] text-[#24323f] antialiased selection:bg-[#0f766e] selection:text-white"
+<body class="relative min-h-screen bg-[#f6f1e8] text-[#24323f] antialiased selection:bg-[#0f766e] selection:text-white overflow-x-hidden"
       style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif;"
       x-data="biblioShell({{ request()->is('anime') || request()->is('anime/*') ? 'true' : 'false' }})"
       @keydown.escape.window="closeAllModals()">
@@ -174,11 +174,13 @@
                     @scroll.window="scrolled = (window.pageYOffset || document.documentElement.scrollTop) > 50"
                     x-init="scrolled = (window.pageYOffset || document.documentElement.scrollTop) > 50"
                     class="fixed top-0 inset-x-0 z-40 transition-all duration-300"
+                    style="padding-top: env(safe-area-inset-top, 0px);"
                     :class="scrolled ? 'is-scrolled border-b border-[#e0d9c8]/85 bg-[#f6f1e8]/95 backdrop-blur-md shadow-sm' : 'nav-transparent border-b border-transparent bg-transparent'"
                 @else
                     class="sticky top-0 z-40 border-b border-[#e0d9c8]/85 bg-[#f6f1e8]/95 backdrop-blur-sm"
+                    style="padding-top: env(safe-area-inset-top, 0px);"
                 @endif>
-            <div class="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-4 px-4 sm:px-6 lg:h-16 lg:gap-6 lg:px-7">
+            <div class="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-2 px-3 sm:px-6 lg:h-16 lg:gap-6 lg:px-7">
                 <!-- Pure text brand wordmark -->
                 <a href="{{ $homeRoute }}" class="group flex flex-shrink-0 items-baseline select-none" title="BiblioCore">
                     <span class="text-xl font-extrabold tracking-tight transition-colors lg:text-[23px] {{ $hasHero ? '' : 'text-[#0f766e]' }}"
@@ -186,7 +188,7 @@
                           @if($hasHero) :class="!scrolled ? 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]' : 'text-[#172a37]'" @endif>Core</span><span class="ml-0.5 text-xl font-black text-[#f97316] lg:text-[23px]">.</span>
                 </a>
 
-                <!-- Desktop text nav links -->
+                <!-- Desktop text nav links (Manga, Anime, Trending, More) -->
                 <nav class="hidden items-center gap-6 lg:flex" aria-label="Main navigation">
                     <a href="{{ route('manga.index') }}"
                        class="relative py-1 text-sm font-bold transition {{ !$isAnimeMode && request('category') !== 'trending' ? 'text-[#0f766e]' : 'text-[#4c5b54] hover:text-[#172a37]' }}"
@@ -249,11 +251,38 @@
                 </nav>
 
                 <!-- Right cluster: Search + Icon-label actions (History, Favorites, Settings) -->
-                <div class="ml-auto flex flex-1 items-center justify-end gap-4 lg:gap-5">
+                <div class="ml-auto flex items-center gap-1.5 sm:gap-3 lg:gap-5">
                     <div class="hidden min-w-0 flex-1 justify-end md:flex">
                         @include('partials.live-search', ['variant' => 'topbar', 'hasHero' => $hasHero])
                     </div>
 
+                    <!-- Mobile/tablet History button -->
+                    <button type="button" @click="openHistory()"
+                            class="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
+                            :class="{
+                                'text-[#0f766e]': historyModalOpen,
+                                @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]': !scrolled && !historyModalOpen @endif
+                            }"
+                            aria-label="History">
+                        <span class="material-symbols-rounded text-[20px] leading-none">history</span>
+                        <span class="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#0f766e] px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white"
+                              x-show="visibleHistory.length > 0" x-text="visibleHistory.length"></span>
+                    </button>
+
+                    <!-- Mobile/tablet Favorites button -->
+                    <button type="button" @click="favModalOpen = true"
+                            class="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#ea580c] lg:hidden"
+                            :class="{
+                                'text-[#ea580c]': favModalOpen,
+                                @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#fb923c]': !scrolled && !favModalOpen @endif
+                            }"
+                            aria-label="Favorites">
+                        <span class="material-symbols-rounded text-[20px] leading-none">bookmark</span>
+                        <span class="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#ea580c] px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white"
+                              x-show="favorites.length > 0" x-text="favorites.length"></span>
+                    </button>
+
+                    <!-- Mobile/tablet Settings button -->
                     <button type="button" @click="settingsModalOpen = true"
                             class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
                             @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md' : ''" @endif
@@ -261,6 +290,7 @@
                         <span class="text-[20px]" data-lucide="settings"></span>
                     </button>
 
+                    <!-- Desktop actions: History, Favorites, Settings (with text labels) -->
                     <div class="hidden flex-shrink-0 items-center gap-4 lg:flex">
                         <button type="button" @click="openHistory()"
                                 class="relative flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#0f766e]"
@@ -299,9 +329,18 @@
                 </div>
             </div>
 
-            <!-- Mobile search row: always visible -->
-            <div class="px-4 pb-2.5 sm:px-6 md:hidden">
-                @include('partials.live-search', ['variant' => 'mobile', 'hasHero' => $hasHero])
+            <!-- Mobile search & shortcut row: always visible on mobile, hidden on tablet+ -->
+            <div class="flex items-center gap-2 px-3 pb-2.5 sm:px-6 md:hidden">
+                <div class="min-w-0 flex-1">
+                    @include('partials.live-search', ['variant' => 'mobile', 'hasHero' => $hasHero])
+                </div>
+                <a href="{{ $isAnimeMode ? route('anime.index', ['category' => 'trending']) : route('manga.index', ['category' => 'trending']) }}"
+                   class="inline-flex h-9 items-center gap-1 rounded-xl border border-[#dcd2bd] bg-white/80 px-2.5 text-xs font-bold text-[#4c5b54] transition hover:text-[#0f766e] flex-shrink-0"
+                   @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]' : ''" @endif
+                   title="Trending">
+                    <span class="material-symbols-rounded text-[18px] text-[#f97316]">local_fire_department</span>
+                    <span class="text-[11px] font-bold">Trending</span>
+                </a>
             </div>
         </header>
 

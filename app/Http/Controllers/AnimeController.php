@@ -63,17 +63,21 @@ class AnimeController extends Controller
         $search = trim((string) $request->input('q', ''));
         $category = $request->input('category', 'popular');
         $genre = $request->input('genre', '');
+        $format = strtoupper(trim((string) $request->input('format', '')));
+        $sort = strtolower(trim((string) $request->input('sort', '')));
         $page = max(1, (int) $request->input('page', 1));
         $limit = 24;
 
         $categoryFilter = in_array($category, ['popular', 'trending', 'season', 'top', 'ongoing', 'completed', 'upcoming'], true) ? $category : 'popular';
         $genreFilter = $genre !== '' ? $genre : null;
-        $isBrowse = $search !== '' || $request->has('category') || $request->has('genre') || $page > 1;
+        $formatFilter = array_key_exists($format, AnimeService::FORMAT_MAP) ? $format : null;
+        $sortFilter = in_array($sort, ['year_desc', 'year_asc', 'score_desc', 'popularity_desc'], true) ? $sort : null;
+        $isBrowse = $search !== '' || $request->has('category') || $request->has('genre') || $formatFilter !== null || $sortFilter !== null || $page > 1;
 
         if ($isBrowse) {
             $result = $search !== ''
-                ? $this->animeService->search($search, $page, $limit, $genreFilter)
-                : $this->animeService->getPopular($page, $limit, $categoryFilter, $genreFilter);
+                ? $this->animeService->search($search, $page, $limit, $genreFilter, $formatFilter, $sortFilter)
+                : $this->animeService->getPopular($page, $limit, $categoryFilter, $genreFilter, $formatFilter, $sortFilter);
 
             return response()->view('anime.index', [
                 'mode' => 'browse',
@@ -84,6 +88,8 @@ class AnimeController extends Controller
                 'search' => $search,
                 'currentCategory' => $categoryFilter,
                 'currentGenre' => $genre,
+                'currentFormat' => $formatFilter ?? '',
+                'currentSort' => $sortFilter ?? '',
                 'genres' => $this->animeService->getGenres(),
                 'seasonInfo' => $this->animeService->currentSeason(),
             ])->header('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400');
@@ -105,6 +111,8 @@ class AnimeController extends Controller
             'search' => '',
             'currentCategory' => 'popular',
             'currentGenre' => '',
+            'currentFormat' => '',
+            'currentSort' => '',
         ])->header('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400');
     }
 

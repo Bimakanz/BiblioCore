@@ -41,8 +41,8 @@
                 </div>
 
                 <div class="flex flex-col gap-6 sm:flex-row sm:items-end sm:gap-8">
-                    {{-- Vertical Cover --}}
-                    <div class="mx-auto w-36 sm:w-44 lg:w-52 flex-shrink-0 overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-white/20 bg-[#1c2834] shadow-2xl">
+                    {{-- Vertical Cover (40-50% width on mobile, centered) --}}
+                    <div class="mx-auto w-[46%] max-w-[190px] flex-shrink-0 overflow-hidden rounded-2xl sm:rounded-3xl border-2 border-white/20 bg-[#1c2834] shadow-2xl sm:mx-0 sm:w-44 lg:w-52">
                         <div class="relative aspect-[3/4] w-full">
                             <img src="{{ $anime['coverUrl'] }}" alt="{{ $anime['title'] }}" referrerpolicy="no-referrer"
                                  class="h-full w-full object-cover" />
@@ -62,12 +62,12 @@
                             @endif
                         </div>
 
-                        <h1 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl drop-shadow-sm">
+                        <h1 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl drop-shadow-sm break-words">
                             {{ $anime['title'] }}
                         </h1>
 
                         @if(!empty($anime['altTitles']))
-                            <p class="text-xs text-white/70 line-clamp-1">Also known as: {{ implode(', ', array_slice($anime['altTitles'], 0, 3)) }}</p>
+                            <p class="text-xs text-white/70 line-clamp-1 break-words">Also known as: {{ implode(', ', array_slice($anime['altTitles'], 0, 3)) }}</p>
                         @endif
 
                         <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs font-semibold">

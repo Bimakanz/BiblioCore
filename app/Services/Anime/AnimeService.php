@@ -70,16 +70,29 @@ class AnimeService
         return ['season' => 'FALL', 'year' => $year];
     }
 
+    public const FORMAT_MAP = [
+        'TV' => ['TV', 'TV_SHORT'],
+        'MOVIE' => ['MOVIE'],
+        'OVA' => ['OVA'],
+        'ONA' => ['ONA'],
+        'SPECIAL' => ['SPECIAL'],
+    ];
+
     /**
      * Paginated catalogue. Categories:
      * popular | trending | season (terbaru musim ini) | top | ongoing | completed | upcoming
      */
-    public function getPopular(int $page = 1, int $limit = 24, ?string $category = 'popular', ?string $genre = null): array
+    public function getPopular(int $page = 1, int $limit = 24, ?string $category = 'popular', ?string $genre = null, ?string $format = null, ?string $sort = null): array
     {
         $category = in_array($category, ['popular', 'trending', 'season', 'top', 'ongoing', 'completed', 'upcoming'], true) ? $category : 'popular';
-        $cacheKey = "anilist_anime_catalog_v2_{$category}_{$page}_{$limit}_" . md5((string) $genre);
+        $formatKey = $format ? strtoupper($format) : null;
+        if ($formatKey && !isset(self::FORMAT_MAP[$formatKey])) {
+            $formatKey = null;
+        }
+        $sortKey = $sort ? strtolower($sort) : null;
+        $cacheKey = "anilist_anime_catalog_v3_{$category}_{$page}_{$limit}_" . md5("{$genre}|{$formatKey}|{$sortKey}");
 
-        return Cache::remember($cacheKey, 21600, function () use ($page, $limit, $category, $genre) {
+        $result = Cache::remember($cacheKey, 21600, function () use ($page, $limit, $category, $genre, $formatKey, $sortKey) {
             $variables = ['page' => $page, 'perPage' => $limit, 'type' => 'ANIME'];
 
             switch ($category) {
@@ -111,38 +124,91 @@ class AnimeService
                     $variables['sort'] = ['POPULARITY_DESC'];
             }
 
+            if ($sortKey) {
+                $variables['sort'] = match ($sortKey) {
+                    'year_desc' => ['START_DATE_DESC'],
+                    'year_asc' => ['START_DATE'],
+                    'score_desc' => ['SCORE_DESC'],
+                    'popularity_desc' => ['POPULARITY_DESC'],
+                    default => $variables['sort'],
+                };
+            }
+
             if ($genre) {
                 $variables['genre'] = $genre;
+            }
+            if ($formatKey && isset(self::FORMAT_MAP[$formatKey])) {
+                $variables['format_in'] = self::FORMAT_MAP[$formatKey];
             }
 
             return $this->fetchPage($variables);
         });
+
         $result['data'] = $this->filterPlayable($result['data'] ?? []);
+        if ($sortKey === 'year_desc' || $sortKey === 'year_asc') {
+            $result['data'] = $this->sortByYearNullsLast($result['data'], $sortKey === 'year_desc');
+        }
 
         return $result;
     }
 
-    public function search(string $query, int $page = 1, int $limit = 24, ?string $genre = null): array
+    public function search(string $query, int $page = 1, int $limit = 24, ?string $genre = null, ?string $format = null, ?string $sort = null): array
     {
-        $cacheKey = 'anilist_anime_search_v2_' . md5("{$query}_{$page}_{$limit}_{$genre}");
+        $formatKey = $format ? strtoupper($format) : null;
+        if ($formatKey && !isset(self::FORMAT_MAP[$formatKey])) {
+            $formatKey = null;
+        }
+        $sortKey = $sort ? strtolower($sort) : null;
+        $cacheKey = 'anilist_anime_search_v3_' . md5("{$query}_{$page}_{$limit}_{$genre}_{$formatKey}_{$sortKey}");
 
-        $result = Cache::remember($cacheKey, 3600, function () use ($query, $page, $limit, $genre) {
+        $result = Cache::remember($cacheKey, 3600, function () use ($query, $page, $limit, $genre, $formatKey, $sortKey) {
             $variables = [
                 'page' => $page,
                 'perPage' => $limit,
                 'search' => $query,
                 'type' => 'ANIME',
-                'sort' => ['SEARCH_MATCH'],
+                'sort' => match ($sortKey) {
+                    'year_desc' => ['START_DATE_DESC'],
+                    'year_asc' => ['START_DATE'],
+                    'score_desc' => ['SCORE_DESC'],
+                    'popularity_desc' => ['POPULARITY_DESC'],
+                    default => ['SEARCH_MATCH'],
+                },
             ];
             if ($genre) {
                 $variables['genre'] = $genre;
+            }
+            if ($formatKey && isset(self::FORMAT_MAP[$formatKey])) {
+                $variables['format_in'] = self::FORMAT_MAP[$formatKey];
             }
             return $this->fetchPage($variables);
         });
 
         $result['data'] = $this->filterPlayable($result['data'] ?? []);
+        if ($sortKey === 'year_desc' || $sortKey === 'year_asc') {
+            $result['data'] = $this->sortByYearNullsLast($result['data'], $sortKey === 'year_desc');
+        }
 
         return $result;
+    }
+
+    protected function sortByYearNullsLast(array $cards, bool $desc = true): array
+    {
+        usort($cards, function ($a, $b) use ($desc) {
+            $ya = isset($a['year']) && $a['year'] ? (int) $a['year'] : null;
+            $yb = isset($b['year']) && $b['year'] ? (int) $b['year'] : null;
+            if ($ya === $yb) {
+                return 0;
+            }
+            if ($ya === null) {
+                return 1;
+            }
+            if ($yb === null) {
+                return -1;
+            }
+            return $desc ? ($yb <=> $ya) : ($ya <=> $yb);
+        });
+        return $cards;
     }
 
     /**
@@ -161,11 +227,15 @@ class AnimeService
         $limit = $variables['perPage'] ?? 24;
         $empty = ['data' => [], 'total' => 0, 'page' => $page, 'limit' => $limit, 'totalPages' => 1];
 
+        if (!isset($variables['format_in'])) {
+            $variables['format_in'] = ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA'];
+        }
+
         $gql = '
-        query ($page: Int, $perPage: Int, $type: MediaType, $sort: [MediaSort], $status: MediaStatus, $genre: String, $season: MediaSeason, $seasonYear: Int, $search: String) {
+        query ($page: Int, $perPage: Int, $type: MediaType, $sort: [MediaSort], $status: MediaStatus, $genre: String, $format_in: [MediaFormat], $season: MediaSeason, $seasonYear: Int, $search: String) {
           Page(page: $page, perPage: $perPage) {
             pageInfo { total perPage currentPage lastPage hasNextPage }
-            media(type: $type, sort: $sort, status: $status, genre: $genre, season: $season, seasonYear: $seasonYear, search: $search, isAdult: false) {
+            media(type: $type, sort: $sort, status: $status, genre: $genre, format_in: $format_in, season: $season, seasonYear: $seasonYear, search: $search, isAdult: false) {
               id
               idMal
               format
@@ -197,8 +267,27 @@ class AnimeService
         }
 
         $list = array_map([$this, 'formatAnimeCard'], $pageData['media']);
-        $total = $pageData['pageInfo']['total'] ?? count($list);
-        $totalPages = $pageData['pageInfo']['lastPage'] ?? (int) ceil($total / max(1, $limit));
+        $pageInfo = $pageData['pageInfo'] ?? [];
+        $hasNextPage = (bool) ($pageInfo['hasNextPage'] ?? false);
+        $rawTotal = (int) ($pageInfo['total'] ?? count($list));
+        $rawLastPage = (int) ($pageInfo['lastPage'] ?? ceil($rawTotal / max(1, $limit)));
+
+        if (!$hasNextPage) {
+            $totalPages = max(1, $page);
+            $total = (($page - 1) * $limit) + count($list);
+        } elseif (($rawTotal >= 4900 || $rawLastPage >= 200) && $page <= 9) {
+            $probed = $this->probeExactTotal($variables, $limit);
+            if ($probed !== null) {
+                $total = $probed['total'];
+                $totalPages = max($page, $probed['totalPages']);
+            } else {
+                $total = $rawTotal;
+                $totalPages = max(1, $rawLastPage);
+            }
+        } else {
+            $total = $rawTotal;
+            $totalPages = max(1, $rawLastPage);
+        }
 
         return [
             'data' => $list,
@@ -206,6 +295,51 @@ class AnimeService
             'page' => $page,
             'limit' => $limit,
             'totalPages' => max(1, $totalPages),
+        ];
+    }
+
+    /**
+     * AniList frequently returns an approximate 5000 total / 208 lastPage on
+     * search and filtered queries even when there are only 2-3 pages of data.
+     * Probe up to 200 items (4 lightweight ID-only pages of 50) in one call.
+     */
+    protected function probeExactTotal(array $variables, int $limit): ?array
+    {
+        $probeVars = $variables;
+        unset($probeVars['page'], $probeVars['perPage']);
+
+        $gql = '
+        query ($type: MediaType, $sort: [MediaSort], $status: MediaStatus, $genre: String, $format_in: [MediaFormat], $season: MediaSeason, $seasonYear: Int, $search: String) {
+          p1: Page(page: 1, perPage: 50) { pageInfo { hasNextPage } media(type: $type, sort: $sort, status: $status, genre: $genre, format_in: $format_in, season: $season, seasonYear: $seasonYear, search: $search, isAdult: false) { id } }
+          p2: Page(page: 2, perPage: 50) { pageInfo { hasNextPage } media(type: $type, sort: $sort, status: $status, genre: $genre, format_in: $format_in, season: $season, seasonYear: $seasonYear, search: $search, isAdult: false) { id } }
+          p3: Page(page: 3, perPage: 50) { pageInfo { hasNextPage } media(type: $type, sort: $sort, status: $status, genre: $genre, format_in: $format_in, season: $season, seasonYear: $seasonYear, search: $search, isAdult: false) { id } }
+          p4: Page(page: 4, perPage: 50) { pageInfo { hasNextPage } media(type: $type, sort: $sort, status: $status, genre: $genre, format_in: $format_in, season: $season, seasonYear: $seasonYear, search: $search, isAdult: false) { id } }
+        }';
+
+        $response = $this->query($gql, $probeVars);
+        $d = $response['data'] ?? null;
+        if (!is_array($d) || empty($d['p1'])) {
+            return null;
+        }
+
+        $total = null;
+        if (!($d['p1']['pageInfo']['hasNextPage'] ?? true)) {
+            $total = count($d['p1']['media'] ?? []);
+        } elseif (!($d['p2']['pageInfo']['hasNextPage'] ?? true)) {
+            $total = 50 + count($d['p2']['media'] ?? []);
+        } elseif (!($d['p3']['pageInfo']['hasNextPage'] ?? true)) {
+            $total = 100 + count($d['p3']['media'] ?? []);
+        } elseif (!($d['p4']['pageInfo']['hasNextPage'] ?? true)) {
+            $total = 150 + count($d['p4']['media'] ?? []);
+        }
+
+        if ($total === null) {
+            return null;
+        }
+
+        return [
+            'total' => $total,
+            'totalPages' => max(1, (int) ceil($total / max(1, $limit))),
         ];
     }
 

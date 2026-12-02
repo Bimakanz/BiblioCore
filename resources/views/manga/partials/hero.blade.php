@@ -31,12 +31,37 @@
             isReducedMotion() {
                 return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
             },
+            touchStartX: 0,
+            touchEndX: 0,
             next() {
                 this.active = (this.active + 1) % this.total;
+            },
+            prev() {
+                this.active = (this.active - 1 + this.total) % this.total;
             },
             goTo(i) {
                 this.active = i;
                 this.stop();
+                this.start();
+            },
+            handleTouchStart(e) {
+                this.stop();
+                if (e.changedTouches && e.changedTouches[0]) {
+                    this.touchStartX = e.changedTouches[0].screenX;
+                }
+            },
+            handleTouchEnd(e) {
+                if (e.changedTouches && e.changedTouches[0]) {
+                    this.touchEndX = e.changedTouches[0].screenX;
+                    const diff = this.touchStartX - this.touchEndX;
+                    if (Math.abs(diff) > 40) {
+                        if (diff > 0) {
+                            this.next();
+                        } else {
+                            this.prev();
+                        }
+                    }
+                }
                 this.start();
             },
             start() {
@@ -101,73 +126,80 @@
         }"
         @mouseenter="stop()"
         @mouseleave="start()"
-        @touchstart.passive="stop()"
-        @touchend.passive="start()"
-        @touchcancel.passive="start()"
-        class="relative w-full h-[520px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent">
+        @touchstart.passive="handleTouchStart($event)"
+        @touchend.passive="handleTouchEnd($event)"
+        class="relative w-full h-[70svh] min-h-[460px] max-h-[620px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent select-none">
 
         @foreach($heroSlides as $i => $slide)
             @php
-                $heroArt = $slide['bannerUrl'] ?? null;
+                $desktopArt = $slide['bannerUrl'] ?? null;
+                $mobileArt = !empty($slide['coverUrl']) ? $slide['coverUrl'] : $desktopArt;
             @endphp
             <div class="absolute inset-0 transition-opacity duration-700 ease-in-out"
                  :class="active === {{ $i }} ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'">
-                
-                {{-- 1. Backdrop image & overlays with bottom mask fade (fades to transparent at bottom 30%) --}}
+
+                {{-- Backdrop: mobile loads vertical cover via <picture>; desktop loads landscape banner --}}
                 <div class="absolute inset-0 hero-backdrop-mask">
-                    @if($heroArt)
-                        <img src="{{ $heroArt }}" alt="{{ $slide['title'] }} banner"
-                             @if($i > 0) loading="lazy" @else fetchpriority="high" @endif
-                             decoding="async" referrerpolicy="no-referrer"
-                             class="absolute inset-0 h-full w-full object-cover object-center" />
+                    @if($desktopArt || $mobileArt)
+                        <picture>
+                            @if($mobileArt)
+                                <source media="(max-width: 639px)" srcset="{{ $mobileArt }}">
+                            @endif
+                            <img src="{{ $desktopArt ?: $mobileArt }}" alt="{{ $slide['title'] }}"
+                                 @if($i > 0) loading="lazy" @else fetchpriority="high" @endif
+                                 decoding="async" referrerpolicy="no-referrer"
+                                 class="absolute inset-0 h-full w-full object-cover object-top sm:object-center" />
+                        </picture>
                     @else
                         <div class="absolute inset-0 bg-gradient-to-br from-[#172a37] via-[#111e28] to-[#0e1419]"></div>
                     @endif
 
                     {{-- Top dark gradient for transparent navbar legibility --}}
-                    <div class="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/80 via-black/40 to-transparent z-10"></div>
+                    <div class="absolute inset-x-0 top-0 h-32 sm:h-36 bg-gradient-to-b from-black/75 via-black/35 to-transparent sm:from-black/85 sm:via-black/40 z-10"></div>
 
-                    {{-- Left dark gradient for text block legibility --}}
-                    <div class="absolute inset-0 bg-gradient-to-r from-[#0b141a]/95 via-[#0b141a]/65 via-45% to-transparent z-10"></div>
+                    {{-- Mobile bottom dark gradient (~42% height, transparent to 85-90% dark navy) --}}
+                    <div class="sm:hidden absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-[#0b141a]/90 via-[#0b141a]/65 via-55% to-transparent z-10"></div>
+
+                    {{-- Desktop/tablet left dark gradient --}}
+                    <div class="hidden sm:block absolute inset-0 bg-gradient-to-r from-[#0b141a]/95 via-[#0b141a]/65 via-45% to-transparent z-10"></div>
                 </div>
 
-                {{-- 2. Bottom fade for light mode --}}
-                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-28 sm:h-32 hero-bottom-fade z-20"></div>
-
-                {{-- 3. Text content block on the left (bottom-aligned, z-index paling atas) --}}
-                <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end px-4 sm:px-6 lg:px-7 pt-20 pb-14 sm:pb-16 lg:pb-16 z-30">
-                    <div class="max-w-2xl space-y-3 sm:space-y-4">
-                        <div class="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#f97316] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:px-3.5 sm:text-[11px] shadow-sm">
-                            <span class="text-sm" data-lucide="flame"></span>
+                {{-- Text content block: mobile centered over bottom ~35%; desktop bottom-left --}}
+                <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end items-center text-center sm:items-start sm:text-left px-4 sm:px-6 lg:px-7 pt-20 pb-[92px] sm:pb-16 lg:pb-16 z-30">
+                    <div class="w-full max-w-2xl space-y-2 sm:space-y-4">
+                        <div class="inline-flex w-fit mx-auto sm:mx-0 items-center gap-1 rounded-full bg-[#f97316] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:gap-1.5 sm:px-3.5 sm:py-1 sm:text-[11px] shadow-sm">
+                            <span class="material-symbols-rounded text-[13px] sm:text-sm">local_fire_department</span>
                             Trending #{{ $i + 1 }}
                         </div>
 
-                        <h1 class="line-clamp-2 text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md sm:text-4xl xl:text-5xl">
+                        <h1 class="line-clamp-2 text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md sm:text-4xl xl:text-5xl break-words">
                             {{ $slide['title'] }}
                         </h1>
 
-                        <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-white/90 sm:gap-2 sm:text-xs">
+                        <div class="flex flex-nowrap sm:flex-wrap items-center justify-center sm:justify-start gap-1.5 text-[11px] font-semibold text-white/90 sm:gap-2 sm:text-xs overflow-hidden">
                             @if(!empty($slide['year']))
-                                <span class="rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['year'] }}</span>
+                                <span class="flex-shrink-0 rounded-full bg-white/20 px-2 py-0.5 sm:px-2.5 backdrop-blur-md">{{ $slide['year'] }}</span>
                             @endif
-                            <span class="rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['format'] ?? 'MANGA' }}</span>
+                            <span class="hidden sm:inline-flex flex-shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['format'] ?? 'MANGA' }}</span>
                             @if(!empty($slide['contentRating']))
-                                <span class="rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['contentRating'] }}</span>
+                                <span class="flex-shrink-0 rounded-full bg-white/20 px-2 py-0.5 sm:px-2.5 backdrop-blur-md">{{ $slide['contentRating'] }}</span>
                             @endif
-                            <span class="rounded-full bg-[#0f766e] px-2.5 py-0.5 text-white shadow-sm">{{ $slide['status'] ?? 'Ongoing' }}</span>
+                            <span class="flex-shrink-0 rounded-full bg-[#0f766e] px-2 py-0.5 sm:px-2.5 text-white shadow-sm">{{ $slide['status'] ?? 'Ongoing' }}</span>
                         </div>
 
-                        <p class="text-xs leading-relaxed text-white/80 line-clamp-2 drop-shadow-sm sm:text-sm">
-                            {{ \Illuminate\Support\Str::limit(strip_tags($slide['description'] ?? ''), 240) }}
-                        </p>
+                        <div class="hidden sm:block">
+                            <p class="text-xs leading-relaxed text-white/80 line-clamp-2 drop-shadow-sm sm:text-sm">
+                                {{ \Illuminate\Support\Str::limit(strip_tags($slide['description'] ?? ''), 240) }}
+                            </p>
+                        </div>
 
-                        <div class="flex flex-wrap items-center gap-2.5 pt-1 sm:gap-3">
+                        <div class="flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2.5 pt-1 sm:gap-3">
                             <a href="{{ route('manga.show', $slide['id']) }}"
-                               class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-lg transition hover:bg-[#f97316] hover:text-white sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm">
-                                <span class="text-[18px] sm:text-xl" data-lucide="book-open"></span> Read Now
+                               class="hero-mobile-btn-primary flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#172a37] shadow-lg transition hover:bg-[#f97316] hover:text-white sm:gap-2 sm:text-sm">
+                                <span class="material-symbols-rounded text-[18px] sm:text-xl">menu_book</span> Read Now
                             </a>
                             <a href="{{ route('manga.index', ['category' => 'trending']) }}"
-                               class="inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-black/20 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm">
+                               class="flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-white/40 bg-black/40 sm:bg-black/20 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:text-sm">
                                 All Trending
                             </a>
                         </div>
@@ -176,13 +208,16 @@
             </div>
         @endforeach
 
-        {{-- Dot Indicators at bottom-right, aligned with buttons, inside hero, above fade --}}
-        <div class="absolute right-6 lg:right-12 bottom-[60px] sm:bottom-[70px] lg:bottom-[72px] z-40 flex items-center gap-1.5">
-            @foreach($heroSlides as $i => $slide)
+        {{-- Dot Indicators: mobile centered above fade zone; desktop bottom-right --}}
+        <div class="absolute inset-x-0 bottom-[52px] justify-center gap-0.5 sm:gap-0 sm:inset-x-auto sm:right-6 lg:right-12 sm:bottom-6 lg:bottom-7 z-40 flex items-center">
+            @foreach(array_slice($heroSlides, 0, 6) as $i => $slide)
                 <button type="button" @click="goTo({{ $i }})"
                         :aria-label="'Go to slide {{ $i + 1 }}'"
-                        class="h-1.5 rounded-full transition-all duration-300"
-                        :class="active === {{ $i }} ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'"></button>
+                        class="group flex min-w-[32px] h-11 sm:w-11 items-center justify-center focus:outline-none"
+                        :class="active === {{ $i }} ? '-mx-1 sm:mx-0' : '-mx-2.5 sm:mx-0'">
+                    <span class="block h-1.5 rounded-full drop-shadow-sm transition-all duration-300"
+                          :class="active === {{ $i }} ? 'w-5 bg-white sm:w-6' : 'w-1.5 bg-white/50 sm:bg-white/40 group-hover:bg-white/70'"></span>
+                </button>
             @endforeach
         </div>
     </section>

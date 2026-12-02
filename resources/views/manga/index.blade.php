@@ -7,7 +7,7 @@
         @include('manga.partials.hero')
     @endif
 
-    <div class="{{ $isMangaHome ? 'mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 space-y-9 pt-3 sm:pt-4 relative z-20' : 'space-y-9' }}">
+    <div class="{{ $isMangaHome ? 'mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 space-y-9 pt-5 sm:pt-4 relative z-20' : 'space-y-9' }}">
 
         @if($isMangaHome)
             {{-- ===== CONTINUE READING (manga history only) ===== --}}
@@ -45,7 +45,7 @@
                 <div class="rail-x no-scrollbar">
                     <template x-for="item in items.slice(0, 10)" :key="item.id + '-' + (item.chapterId || '')">
                         <a :href="continueHref(item)"
-                           class="group flex w-[280px] items-center gap-3 rounded-2xl border border-[#e0d9c8] bg-white/80 p-2.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md sm:w-[320px]">
+                           class="group flex w-[calc(100vw-32px)] xs:w-[280px] sm:w-[320px] max-w-[340px] flex-shrink-0 items-center gap-3 rounded-2xl border border-[#e0d9c8] bg-white/80 p-2.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md">
                             <img :src="item.coverUrl || 'https://via.placeholder.com/60x84?text=No+Cover'" alt="" loading="lazy" decoding="async"
                                  class="h-[84px] w-[58px] flex-shrink-0 rounded-lg object-cover" />
                             <div class="min-w-0 flex-1">
@@ -67,7 +67,7 @@
         {{-- ===== FILTERS ===== --}}
         <section class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Manga categories">
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full sm:flex-wrap" role="tablist" aria-label="Manga categories">
                     @php
                         $categories = ['popular' => 'Popular', 'trending' => 'Trending', 'ongoing' => 'Ongoing', 'completed' => 'Completed'];
                     @endphp
@@ -75,7 +75,7 @@
                         <a href="{{ route('manga.index', array_merge(request()->except(['category', 'page']), ['category' => $key])) }}"
                            role="tab"
                            @if($currentCategory === $key) aria-selected="true" @endif
-                           class="inline-flex h-8 items-center rounded-full px-3.5 text-xs font-bold transition {{ $currentCategory === $key ? 'bg-[#0f766e] text-white shadow-sm' : 'border border-[#dcd2bd] bg-white/70 text-[#4c5b54] hover:border-[#0f766e]/40 hover:text-[#0f766e]' }}">
+                           class="inline-flex h-8 items-center rounded-full px-3.5 text-xs font-bold transition flex-shrink-0 {{ $currentCategory === $key ? 'bg-[#0f766e] text-white shadow-sm' : 'border border-[#dcd2bd] bg-white/70 text-[#4c5b54] hover:border-[#0f766e]/40 hover:text-[#0f766e]' }}">
                             {{ $label }}
                         </a>
                     @endforeach
@@ -156,7 +156,7 @@
                     <a href="{{ route('manga.index') }}" class="mt-4 inline-flex h-9 items-center rounded-xl bg-[#0f766e] px-5 text-xs font-bold text-white">Back to catalog</a>
                 </div>
             @else
-                <div class="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6">
+                <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6 lg:gap-5">
                     @foreach($mangas as $item)
                         @include('manga.partials.card', ['item' => $item])
                     @endforeach

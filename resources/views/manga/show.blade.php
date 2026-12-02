@@ -244,8 +244,8 @@
                 </div>
 
                 <div class="flex flex-col gap-6 sm:flex-row sm:items-end sm:gap-8">
-                    {{-- Vertical Cover --}}
-                    <div class="mx-auto w-36 flex-shrink-0 overflow-hidden rounded-2xl border-2 border-white/20 bg-[#1c2834] shadow-2xl sm:mx-0 sm:w-44 lg:w-52">
+                    {{-- Vertical Cover (40-50% width on mobile, centered) --}}
+                    <div class="mx-auto w-[46%] max-w-[190px] flex-shrink-0 overflow-hidden rounded-2xl border-2 border-white/20 bg-[#1c2834] shadow-2xl sm:mx-0 sm:w-44 lg:w-52">
                         <div class="relative aspect-[2/3] w-full">
                             @if(!empty($manga['coverUrl']))
                                 <img src="{{ $manga['coverUrl'] }}" alt="{{ $manga['title'] }}" referrerpolicy="no-referrer"
@@ -280,12 +280,12 @@
                             @endif
                         </div>
 
-                        <h1 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl drop-shadow-sm">
+                        <h1 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl drop-shadow-sm break-words">
                             {{ $manga['title'] }}
                         </h1>
 
                         @if(!empty($manga['altTitles']))
-                            <p class="line-clamp-2 text-xs italic text-white/70">
+                            <p class="line-clamp-2 text-xs italic text-white/70 break-words">
                                 {{ implode('  ', array_slice($manga['altTitles'], 0, 2)) }}
                             </p>
                         @endif

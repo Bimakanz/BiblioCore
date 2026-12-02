@@ -12,12 +12,37 @@
                     isReducedMotion() {
                         return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
                     },
+                    touchStartX: 0,
+                    touchEndX: 0,
                     next() {
                         this.active = (this.active + 1) % this.total;
+                    },
+                    prev() {
+                        this.active = (this.active - 1 + this.total) % this.total;
                     },
                     goTo(i) {
                         this.active = i;
                         this.stop();
+                        this.start();
+                    },
+                    handleTouchStart(e) {
+                        this.stop();
+                        if (e.changedTouches && e.changedTouches[0]) {
+                            this.touchStartX = e.changedTouches[0].screenX;
+                        }
+                    },
+                    handleTouchEnd(e) {
+                        if (e.changedTouches && e.changedTouches[0]) {
+                            this.touchEndX = e.changedTouches[0].screenX;
+                            const diff = this.touchStartX - this.touchEndX;
+                            if (Math.abs(diff) > 40) {
+                                if (diff > 0) {
+                                    this.next();
+                                } else {
+                                    this.prev();
+                                }
+                            }
+                        }
                         this.start();
                     },
                     start() {
@@ -82,76 +107,86 @@
                 }"
                 @mouseenter="stop()"
                 @mouseleave="start()"
-                @touchstart.passive="stop()"
-                @touchend.passive="start()"
-                @touchcancel.passive="start()"
-                class="relative w-full h-[520px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent">
+                @touchstart.passive="handleTouchStart($event)"
+                @touchend.passive="handleTouchEnd($event)"
+                class="relative w-full h-[70svh] min-h-[460px] max-h-[620px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent select-none">
 
                 @foreach($hero as $i => $slide)
+                    @php
+                        $desktopArt = $slide['heroUrl'] ?: ($slide['bannerUrl'] ?? null);
+                        $mobileArt = !empty($slide['coverUrl']) ? $slide['coverUrl'] : $desktopArt;
+                    @endphp
                     <div class="absolute inset-0 transition-opacity duration-700 ease-in-out"
                          :class="active === {{ $i }} ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'">
-                        {{-- 1. Backdrop image & overlays with bottom mask fade (fades to transparent at bottom 30%) --}}
+                        {{-- Backdrop: mobile loads vertical cover via <picture>; desktop loads landscape banner --}}
                         <div class="absolute inset-0 hero-backdrop-mask">
-                            @if($slide['heroUrl'] || $slide['bannerUrl'])
-                                <img src="{{ $slide['heroUrl'] ?: $slide['bannerUrl'] }}"
-                                     alt="{{ $slide['title'] }}"
-                                     @if($i > 0) loading="lazy" @else fetchpriority="high" @endif
-                                     decoding="async"
-                                     referrerpolicy="no-referrer"
-                                     class="absolute inset-0 h-full w-full object-cover object-center" />
+                            @if($desktopArt || $mobileArt)
+                                <picture>
+                                    @if($mobileArt)
+                                        <source media="(max-width: 639px)" srcset="{{ $mobileArt }}">
+                                    @endif
+                                    <img src="{{ $desktopArt ?: $mobileArt }}"
+                                         alt="{{ $slide['title'] }}"
+                                         @if($i > 0) loading="lazy" @else fetchpriority="high" @endif
+                                         decoding="async"
+                                         referrerpolicy="no-referrer"
+                                         class="absolute inset-0 h-full w-full object-cover object-top sm:object-center" />
+                                </picture>
                             @else
                                 <div class="absolute inset-0 bg-gradient-to-br from-[#172a37] via-[#111e28] to-[#0e1419]"></div>
                             @endif
 
                             {{-- Top dark gradient for transparent navbar legibility --}}
-                            <div class="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/80 via-black/40 to-transparent z-10"></div>
+                            <div class="absolute inset-x-0 top-0 h-32 sm:h-36 bg-gradient-to-b from-black/75 via-black/35 to-transparent sm:from-black/85 sm:via-black/40 z-10"></div>
 
-                            {{-- Left dark gradient for text block legibility --}}
-                            <div class="absolute inset-0 bg-gradient-to-r from-[#0b141a]/95 via-[#0b141a]/65 via-45% to-transparent z-10"></div>
+                            {{-- Mobile bottom dark gradient (~42% height, transparent to 85-90% dark navy) --}}
+                            <div class="sm:hidden absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-[#0b141a]/90 via-[#0b141a]/65 via-55% to-transparent z-10"></div>
+
+                            {{-- Desktop/tablet left dark gradient --}}
+                            <div class="hidden sm:block absolute inset-0 bg-gradient-to-r from-[#0b141a]/95 via-[#0b141a]/65 via-45% to-transparent z-10"></div>
                         </div>
 
-                        {{-- 2. Bottom fade for light mode --}}
-                        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-28 sm:h-32 hero-bottom-fade z-20"></div>
-
-                        {{-- 3. Text content block on the left (bottom-aligned, z-index paling atas) --}}
-                        <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end px-4 sm:px-6 lg:px-7 pt-20 pb-14 sm:pb-16 lg:pb-16 z-30">
-                            <div class="max-w-2xl space-y-3 sm:space-y-4">
-                                <div class="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#f97316] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:px-3.5 sm:text-[11px] shadow-sm">
-                                    <span class="text-sm" data-lucide="flame"></span>
+                        {{-- Text content block: mobile centered over bottom ~35%; desktop bottom-left --}}
+                        <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end items-center text-center sm:items-start sm:text-left px-4 sm:px-6 lg:px-7 pt-20 pb-[92px] sm:pb-16 lg:pb-16 z-30">
+                            <div class="w-full max-w-2xl space-y-2 sm:space-y-4">
+                                <div class="inline-flex w-fit mx-auto sm:mx-0 items-center gap-1 rounded-full bg-[#f97316] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:gap-1.5 sm:px-3.5 sm:py-1 sm:text-[11px] shadow-sm">
+                                    <span class="material-symbols-rounded text-[13px] sm:text-sm">local_fire_department</span>
                                     Trending #{{ $i + 1 }}
                                 </div>
 
-                                <h1 class="line-clamp-2 text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md sm:text-4xl xl:text-5xl">
+                                <h1 class="line-clamp-2 text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md sm:text-4xl xl:text-5xl break-words">
                                     {{ $slide['title'] }}
                                 </h1>
 
-                                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-white/90 sm:gap-2 sm:text-xs">
+                                <div class="flex flex-nowrap sm:flex-wrap items-center justify-center sm:justify-start gap-1.5 text-[11px] font-semibold text-white/90 sm:gap-2 sm:text-xs overflow-hidden">
                                     @if($slide['score'])
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">
-                                            <span class="text-sm text-[#fbbf24]" data-lucide="star"></span>{{ $slide['score'] }}
+                                        <span class="flex-shrink-0 inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 sm:px-2.5 backdrop-blur-md">
+                                            <span class="material-symbols-rounded text-xs sm:text-sm text-[#fbbf24]">star</span>{{ $slide['score'] }}
                                         </span>
                                     @endif
                                     @if($slide['year'])
-                                        <span class="rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['year'] }}</span>
+                                        <span class="flex-shrink-0 rounded-full bg-white/20 px-2 py-0.5 sm:px-2.5 backdrop-blur-md">{{ $slide['year'] }}</span>
                                     @endif
-                                    <span class="rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['format'] }}</span>
+                                    <span class="hidden sm:inline-flex flex-shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['format'] }}</span>
                                     @if($slide['episodes'])
-                                        <span class="rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['episodes'] }} EP</span>
+                                        <span class="hidden sm:inline-flex flex-shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">{{ $slide['episodes'] }} EP</span>
                                     @endif
-                                    <span class="rounded-full bg-[#0f766e] px-2.5 py-0.5 text-white shadow-sm">{{ $slide['status'] }}</span>
+                                    <span class="flex-shrink-0 rounded-full bg-[#0f766e] px-2 py-0.5 sm:px-2.5 text-white shadow-sm">{{ $slide['status'] }}</span>
                                 </div>
 
-                                <p class="text-xs leading-relaxed text-white/80 line-clamp-2 drop-shadow-sm sm:text-sm">
-                                    {{ $slide['description'] }}
-                                </p>
+                                <div class="hidden sm:block">
+                                    <p class="text-xs leading-relaxed text-white/80 line-clamp-2 drop-shadow-sm sm:text-sm">
+                                        {{ $slide['description'] }}
+                                    </p>
+                                </div>
 
-                                <div class="flex flex-wrap items-center gap-2.5 pt-1 sm:gap-3">
+                                <div class="flex w-full sm:w-auto items-center justify-center sm:justify-start gap-2.5 pt-1 sm:gap-3">
                                     <a href="{{ route('anime.show', ['id' => $slide['id']]) }}"
-                                       class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-lg transition hover:bg-[#f97316] hover:text-white sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm">
-                                        <span class="text-[18px] sm:text-xl" data-lucide="circle-play"></span> Watch Now
+                                       class="hero-mobile-btn-primary flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#172a37] shadow-lg transition hover:bg-[#f97316] hover:text-white sm:gap-2 sm:text-sm">
+                                        <span class="material-symbols-rounded text-[18px] sm:text-xl">play_circle</span> Watch Now
                                     </a>
                                     <a href="{{ route('anime.index', ['category' => 'trending']) }}"
-                                       class="inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-black/20 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm">
+                                       class="flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-white/40 bg-black/40 sm:bg-black/20 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:text-sm">
                                         All Trending
                                     </a>
                                 </div>
@@ -160,20 +195,23 @@
                     </div>
                 @endforeach
 
-                {{-- Dot Indicators at bottom-right, aligned with buttons, inside hero, above fade --}}
-                <div class="absolute right-6 lg:right-12 bottom-[60px] sm:bottom-[70px] lg:bottom-[72px] z-40 flex items-center gap-1.5">
-                    @foreach($hero as $i => $slide)
+                {{-- Dot Indicators: mobile centered above fade zone; desktop bottom-right --}}
+                <div class="absolute inset-x-0 bottom-[52px] justify-center gap-0.5 sm:gap-0 sm:inset-x-auto sm:right-6 lg:right-12 sm:bottom-6 lg:bottom-7 z-40 flex items-center">
+                    @foreach(array_slice($hero, 0, 6) as $i => $slide)
                         <button type="button" @click="goTo({{ $i }})"
                                 :aria-label="'Go to slide {{ $i + 1 }}'"
-                                class="h-1.5 rounded-full transition-all duration-300"
-                                :class="active === {{ $i }} ? 'w-6 bg-white' : 'w-1.5 bg-white/40 hover:bg-white/70'"></button>
+                                class="group flex min-w-[32px] h-11 sm:w-11 items-center justify-center focus:outline-none"
+                                :class="active === {{ $i }} ? '-mx-1 sm:mx-0' : '-mx-2.5 sm:mx-0'">
+                            <span class="block h-1.5 rounded-full drop-shadow-sm transition-all duration-300"
+                                  :class="active === {{ $i }} ? 'w-5 bg-white sm:w-6' : 'w-1.5 bg-white/50 sm:bg-white/40 group-hover:bg-white/70'"></span>
+                        </button>
                     @endforeach
                 </div>
             </section>
         @endif
 
         {{-- ===== MAIN HOME CONTENT ===== --}}
-        <div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 space-y-9 pt-3 sm:pt-4 relative z-20">
+        <div class="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 space-y-9 pt-5 sm:pt-4 relative z-20">
 
             {{-- ===== CONTINUE WATCHING (cinematic wide resume cards, deduplicated per anime) ===== --}}
             <section x-data="{
@@ -247,11 +285,11 @@
                 <div class="group/rail relative">
                     <button type="button" x-show="canLeft" x-cloak @click="scrollRail(-1)" aria-label="Scroll left"
                             class="hidden md:grid absolute -left-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
-                        <span class="text-lg" data-lucide="chevron-left"></span>
+                        <span class="material-symbols-rounded text-lg">chevron_left</span>
                     </button>
                     <button type="button" x-show="canRight" x-cloak @click="scrollRail(1)" aria-label="Scroll right"
                             class="hidden md:grid absolute -right-3 top-1/2 z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100">
-                        <span class="text-lg" data-lucide="chevron-right"></span>
+                        <span class="material-symbols-rounded text-lg">chevron_right</span>
                     </button>
 
                     <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar !pb-1">
@@ -274,7 +312,7 @@
                                 {{-- Subtle centered frosted play cue on hover --}}
                                 <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
                                     <span class="grid h-12 w-12 scale-90 place-items-center rounded-full bg-white/20 text-white opacity-0 ring-1 ring-white/35 backdrop-blur-md transition duration-200 group-hover:scale-100 group-hover:opacity-100">
-                                        <span class="translate-x-0.5 text-[22px]" data-lucide="play"></span>
+                                        <span class="material-symbols-rounded translate-x-0.5 text-[24px]">play_arrow</span>
                                     </span>
                                 </div>
 
@@ -313,7 +351,7 @@
                         </div>
                         <x-section-link :href="route('anime.index', ['category' => 'season'])">View all</x-section-link>
                     </div>
-                    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6 lg:gap-5">
                         @foreach($nowAiring as $anime)
                             @include('anime.partials.card-poster', ['anime' => $anime, 'showCountdown' => true])
                         @endforeach
@@ -332,7 +370,7 @@
                         </div>
                         <x-section-link :href="route('anime.index', ['category' => 'season'])">View all</x-section-link>
                     </div>
-                    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6 lg:gap-5">
                         @foreach($popularThisSeason as $anime)
                             @include('anime.partials.card-poster', ['anime' => $anime])
                         @endforeach
@@ -819,53 +857,110 @@
                 </div>
             </div>
 
+            @php
+                $catLabels = ['popular' => 'Popular', 'trending' => 'Trending', 'season' => 'This Season', 'top' => 'Highest Rated', 'ongoing' => 'Ongoing', 'completed' => 'Finished', 'upcoming' => 'Coming Soon'];
+                $formatLabels = ['TV' => 'Series (TV)', 'MOVIE' => 'Movie', 'OVA' => 'OVA', 'ONA' => 'ONA', 'SPECIAL' => 'Special'];
+                $sortLabels = ['year_desc' => 'Year: Newest', 'year_asc' => 'Year: Oldest', 'score_desc' => 'Highest Rated', 'popularity_desc' => 'Most Popular'];
+                $activeFormat = $currentFormat ?? '';
+                $activeSort = $currentSort ?? '';
+            @endphp
             {{-- Unified Filter & View Toolbar --}}
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0d9c8] bg-white/90 p-2.5 shadow-sm sm:px-3.5">
                 {{-- Category chips --}}
-                <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Anime categories">
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full sm:flex-wrap" role="tablist" aria-label="Anime categories">
                     @foreach($catLabels as $key => $label)
                         <a href="{{ route('anime.index', array_merge(request()->except(['category', 'page', 'q']), ['category' => $key])) }}"
                            role="tab"
                            @if($currentCategory === $key && $search === '') aria-selected="true" @endif
-                           class="inline-flex h-8 items-center rounded-full px-3.5 text-xs font-bold transition {{ $currentCategory === $key && $search === '' ? 'bg-[#0f766e] text-white shadow-sm' : 'border border-transparent bg-[#f6f1e8]/80 text-[#4c5b54] hover:border-[#0f766e]/35 hover:text-[#0f766e]' }}">
+                           class="inline-flex h-8 items-center rounded-full px-3.5 text-xs font-bold transition flex-shrink-0 {{ $currentCategory === $key && $search === '' ? 'bg-[#0f766e] text-white shadow-sm' : 'border border-transparent bg-[#f6f1e8]/80 text-[#4c5b54] hover:border-[#0f766e]/35 hover:text-[#0f766e]' }}">
                             {{ $label }}
                         </a>
                     @endforeach
                 </div>
 
-                {{-- Right controls: Genre + Reset + View Switcher --}}
+                {{-- Right controls: Genre + Type + Sort + Reset + View Switcher --}}
                 <div class="flex flex-wrap items-center gap-2">
                     {{-- Genre dropdown --}}
                     <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
                         <button type="button" @click="open = !open"
                                 class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:bg-white">
-                            <span class="text-sm text-[#0f766e]" data-lucide="tag"></span>
+                            <span class="material-symbols-rounded text-[16px] text-[#0f766e]">theater_comedy</span>
                             <span>{{ $currentGenre ?: 'All Genres' }}</span>
-                            <span class="text-sm transition-transform duration-200" data-lucide="chevron-down" :class="open ? 'rotate-180' : ''"></span>
+                            <span class="material-symbols-rounded text-[16px] transition-transform duration-200" :class="open ? 'rotate-180' : ''">expand_more</span>
                         </button>
                         <div x-show="open" x-cloak @click.outside="open = false"
-                             class="absolute right-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
+                             class="absolute left-0 sm:left-auto sm:right-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
                             <div class="custom-scroll max-h-72 overflow-y-auto">
-                                <a href="{{ route('anime.index', array_merge(request()->except(['genre', 'page']), [])) }}"
+                                <a href="{{ route('anime.index', request()->except(['genre', 'page'])) }}"
                                    class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$currentGenre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                     All Genres
-                                    @if(!$currentGenre)<span class="text-sm" data-lucide="check"></span>@endif
+                                    @if(!$currentGenre)<span class="material-symbols-rounded text-sm">check</span>@endif
                                 </a>
                                 @foreach($genres as $genre)
                                     <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['genre' => $genre])) }}"
                                        class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $currentGenre === $genre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                         {{ $genre }}
-                                        @if($currentGenre === $genre)<span class="text-sm" data-lucide="check"></span>@endif
+                                        @if($currentGenre === $genre)<span class="material-symbols-rounded text-sm">check</span>@endif
                                     </a>
                                 @endforeach
                             </div>
                         </div>
                     </div>
 
-                    @if($currentGenre || $search !== '')
+                    {{-- Format dropdown (Series/TV, Movie, OVA, ONA, Special) --}}
+                    <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
+                        <button type="button" @click="open = !open"
+                                class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:bg-white">
+                            <span class="material-symbols-rounded text-[16px] text-[#0f766e]">movie</span>
+                            <span>{{ $formatLabels[$activeFormat] ?? 'All Types' }}</span>
+                            <span class="material-symbols-rounded text-[16px] transition-transform duration-200" :class="open ? 'rotate-180' : ''">expand_more</span>
+                        </button>
+                        <div x-show="open" x-cloak @click.outside="open = false"
+                             class="absolute left-0 sm:left-auto sm:right-0 z-30 mt-2 w-48 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
+                            <a href="{{ route('anime.index', request()->except(['format', 'page'])) }}"
+                               class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$activeFormat ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
+                                All Types
+                                @if(!$activeFormat)<span class="material-symbols-rounded text-sm">check</span>@endif
+                            </a>
+                            @foreach($formatLabels as $fKey => $fLabel)
+                                <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['format' => $fKey])) }}"
+                                   class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $activeFormat === $fKey ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
+                                    {{ $fLabel }}
+                                    @if($activeFormat === $fKey)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    {{-- Sort / Year order dropdown --}}
+                    <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
+                        <button type="button" @click="open = !open"
+                                class="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:bg-white">
+                            <span class="material-symbols-rounded text-[16px] text-[#0f766e]">swap_vert</span>
+                            <span>{{ $sortLabels[$activeSort] ?? ($search !== '' ? 'Relevance' : 'Default') }}</span>
+                            <span class="material-symbols-rounded text-[16px] transition-transform duration-200" :class="open ? 'rotate-180' : ''">expand_more</span>
+                        </button>
+                        <div x-show="open" x-cloak @click.outside="open = false"
+                             class="absolute left-0 sm:left-auto sm:right-0 z-30 mt-2 w-48 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
+                            <a href="{{ route('anime.index', request()->except(['sort', 'page'])) }}"
+                               class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$activeSort ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
+                                {{ $search !== '' ? 'Relevance' : 'Default' }}
+                                @if(!$activeSort)<span class="material-symbols-rounded text-sm">check</span>@endif
+                            </a>
+                            @foreach($sortLabels as $sKey => $sLabel)
+                                <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['sort' => $sKey])) }}"
+                                   class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $activeSort === $sKey ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
+                                    {{ $sLabel }}
+                                    @if($activeSort === $sKey)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    @if($currentGenre || $activeFormat || $activeSort || $search !== '')
                         <a href="{{ route('anime.index', ['category' => $currentCategory]) }}"
                            class="inline-flex h-8 items-center gap-1 rounded-full border border-[#dcd2bd] px-3 text-xs font-semibold text-[#6f7e75] transition hover:border-[#f97316]/50 hover:text-[#f97316]">
-                            <span class="text-xs" data-lucide="x"></span>
+                            <span class="material-symbols-rounded text-[15px]">close</span>
                             Reset
                         </a>
                     @endif
@@ -876,13 +971,13 @@
                                 title="Grid view"
                                 class="inline-flex h-7 w-8 items-center justify-center rounded-full transition"
                                 :class="viewMode === 'grid' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#6f7e75] hover:text-[#172a37]'">
-                            <span class="text-[15px]" data-lucide="layout-grid"></span>
+                            <span class="material-symbols-rounded text-[17px]">grid_view</span>
                         </button>
                         <button type="button" @click="setView('list')" :aria-pressed="viewMode === 'list'"
                                 title="Detailed list view"
                                 class="inline-flex h-7 w-8 items-center justify-center rounded-full transition"
                                 :class="viewMode === 'list' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#6f7e75] hover:text-[#172a37]'">
-                            <span class="text-[15px]" data-lucide="list"></span>
+                            <span class="material-symbols-rounded text-[17px]">view_list</span>
                         </button>
                     </div>
                 </div>
@@ -910,7 +1005,7 @@
                             @endforeach
                         </div>
                     @else
-                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                        <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6 lg:gap-5">
                             @foreach($animes as $anime)
                                 @include('anime.partials.card-poster', ['anime' => $anime, 'showCountdown' => $showAiringBadges])
                             @endforeach
