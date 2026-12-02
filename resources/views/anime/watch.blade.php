@@ -16,11 +16,31 @@
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
             {{-- ===== PLAYER COLUMN ===== --}}
             <div class="min-w-0 space-y-4">
-                <div id="playerWrap" class="relative overflow-hidden rounded-2xl sm:rounded-[1.75rem] bg-black shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] group">
-                    <video id="player" class="aspect-video w-full bg-black" crossorigin="anonymous" playsinline controls
+                <div id="playerWrap" class="relative overflow-hidden rounded-2xl sm:rounded-[1.75rem] bg-black shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] select-none group">
+                    <video id="player" class="aspect-video w-full bg-black block" crossorigin="anonymous" playsinline
                            poster="{{ $anime['bannerUrl'] ?: $anime['coverUrl'] }}"></video>
 
-                    <div id="playerLoading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 text-white backdrop-blur-[2px] z-40">
+                    {{-- Custom HTML Subtitle Overlay (crisp anime typography, zero browser black box) --}}
+                    <div id="subOverlay" class="sub-overlay sub-style-clean sub-size-md" aria-live="polite" aria-atomic="true"></div>
+
+                    {{-- Click / Double-tap / Gesture hit layer --}}
+                    <div id="playerHitLayer" class="absolute inset-0 z-10 cursor-pointer"></div>
+
+                    {{-- Center momentary action feedback (Play/Pause, -10s/+10s, Volume) --}}
+                    <div id="playerFeedback" class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0 transition-opacity duration-200">
+                        <div class="flex items-center gap-1.5 rounded-full bg-black/65 px-4 py-2.5 text-white backdrop-blur-md shadow-2xl">
+                            <span id="playerFeedbackIcon" class="material-symbols-rounded text-[28px] leading-none">play_arrow</span>
+                            <span id="playerFeedbackText" class="hidden text-sm font-bold tabular-nums"></span>
+                        </div>
+                    </div>
+
+                    {{-- Mid-playback buffering spinner --}}
+                    <div id="playerBuffering" class="pointer-events-none absolute inset-0 z-20 hidden items-center justify-center">
+                        <div class="h-11 w-11 animate-spin rounded-full border-[3px] border-white/20 border-t-[#2dd4bf]"></div>
+                    </div>
+
+                    {{-- Initial stream loader --}}
+                    <div id="playerLoading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/65 text-white backdrop-blur-[2px] z-40">
                         <div class="relative h-14 w-14 overflow-hidden rounded-2xl">
                             <img src="{{ asset('images/loading/loading-1.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-1">
                             <img src="{{ asset('images/loading/loading-2.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-2">
@@ -29,6 +49,7 @@
                         <p class="text-xs text-white/60">Direct source, no ads</p>
                     </div>
 
+                    {{-- Stream error overlay --}}
                     <div id="playerError" class="absolute inset-0 hidden flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center text-white z-40">
                         <span class="material-symbols-rounded text-4xl text-[#f97316]">error</span>
                         <p id="playerErrorText" class="max-w-md text-sm font-medium">Stream is not available for this episode.</p>
@@ -40,19 +61,113 @@
                         </a>
                     </div>
 
-
-                    <div id="skipBtns" class="absolute bottom-32 right-4 z-30 flex flex-col items-end gap-2">
-                        <button type="button" id="skipIntroBtn" class="hidden rounded-full bg-[#0f766e] px-3.5 py-1.5 text-xs font-bold text-white shadow-lg transition hover:bg-[#115e59]">
+                    {{-- Skip OP / ED & Next Episode overlays --}}
+                    <div id="skipBtns" class="absolute bottom-20 right-4 z-30 flex flex-col items-end gap-2 transition-all duration-200">
+                        <button type="button" id="skipIntroBtn" class="hidden rounded-full bg-[#0f766e]/95 px-4 py-2 text-xs font-bold text-white backdrop-blur-md shadow-lg transition hover:bg-[#115e59] active:scale-95">
                             Skip Opening &raquo;
                         </button>
-                        <button type="button" id="skipOutroBtn" class="hidden rounded-full bg-[#0f766e] px-3.5 py-1.5 text-xs font-bold text-white shadow-lg transition hover:bg-[#115e59]">
+                        <button type="button" id="skipOutroBtn" class="hidden rounded-full bg-[#0f766e]/95 px-4 py-2 text-xs font-bold text-white backdrop-blur-md shadow-lg transition hover:bg-[#115e59] active:scale-95">
                             Skip Outro &raquo;
                         </button>
                     </div>
 
-                    <a id="nextEpOverlay" href="#" class="absolute bottom-32 left-4 hidden items-center gap-2 rounded-full bg-[#f97316] px-4 py-2 text-xs font-bold text-white shadow-lg transition hover:bg-[#ea580c] z-30">
+                    <a id="nextEpOverlay" href="#" class="absolute bottom-20 left-4 hidden items-center gap-2 rounded-full bg-[#f97316] px-4 py-2 text-xs font-bold text-white shadow-lg transition hover:bg-[#ea580c] z-30">
                         Next Episode <span class="material-symbols-rounded text-base">skip_next</span>
                     </a>
+
+                    {{-- Custom Cinema HUD (Top title scrim + Bottom interactive controls) --}}
+                    <div id="playerHud" class="player-hud pointer-events-none absolute inset-0 z-[25] flex flex-col justify-between transition-opacity duration-200">
+                        {{-- Top scrim (title + episode badge) --}}
+                        <div class="bg-gradient-to-b from-black/75 via-black/25 to-transparent px-4 pt-3 pb-7">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="truncate text-xs font-bold text-white/95 sm:text-sm drop-shadow">{{ $anime['title'] }}</p>
+                                    <p class="text-[11px] font-semibold text-white/65">Episode {{ $episodeNumber }}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- Bottom scrim + Scrubber + Controls --}}
+                        <div class="pointer-events-auto bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pt-8 pb-2.5 sm:px-4 sm:pb-3">
+                            {{-- Interactive Scrubber --}}
+                            <div id="scrubberWrap" class="group/scrub relative flex h-5 cursor-pointer items-center touch-none" role="slider" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+                                <div id="scrubberTooltip" class="pointer-events-none absolute -top-8 hidden -translate-x-1/2 rounded-lg bg-black/90 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums shadow-lg ring-1 ring-white/15">0:00</div>
+                                <div class="relative h-1 w-full rounded-full bg-white/25 transition-all duration-150 group-hover/scrub:h-1.5">
+                                    <div id="scrubBuffered" class="absolute inset-y-0 left-0 rounded-full bg-white/35" style="width: 0%"></div>
+                                    <div id="scrubIntroMark" class="absolute inset-y-0 hidden rounded-full bg-[#f97316]/85" title="Opening"></div>
+                                    <div id="scrubOutroMark" class="absolute inset-y-0 hidden rounded-full bg-[#f97316]/85" title="Ending"></div>
+                                    <div id="scrubPlayed" class="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#0f766e] to-[#2dd4bf]" style="width: 0%"></div>
+                                    <div id="scrubThumb" class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-[#2dd4bf] shadow-[0_0_10px_rgba(45,212,191,0.85)] ring-2 ring-white transition-transform duration-150 group-hover/scrub:scale-100" style="left: 0%"></div>
+                                </div>
+                            </div>
+
+                            {{-- Control Row --}}
+                            <div class="mt-1 flex items-center justify-between gap-2 text-white">
+                                {{-- Left cluster --}}
+                                <div class="flex items-center gap-1 sm:gap-1.5">
+                                    <button type="button" id="ctlPlayBtn" class="ctl-btn" aria-label="Play or pause" title="Play / Pause (Space)">
+                                        <span id="ctlPlayIcon" class="material-symbols-rounded text-[24px] leading-none">play_arrow</span>
+                                    </button>
+                                    <button type="button" id="ctlBack10Btn" class="ctl-btn hidden sm:inline-flex" aria-label="Rewind 10 seconds" title="Rewind 10s (J)">
+                                        <span class="material-symbols-rounded text-[20px] leading-none">replay_10</span>
+                                    </button>
+                                    <button type="button" id="ctlFwd10Btn" class="ctl-btn hidden sm:inline-flex" aria-label="Forward 10 seconds" title="Forward 10s (L)">
+                                        <span class="material-symbols-rounded text-[20px] leading-none">forward_10</span>
+                                    </button>
+
+                                    {{-- Volume cluster --}}
+                                    <div class="group/vol flex items-center">
+                                        <button type="button" id="ctlMuteBtn" class="ctl-btn" aria-label="Mute or unmute" title="Mute (M)">
+                                            <span id="ctlVolIcon" class="material-symbols-rounded text-[21px] leading-none">volume_up</span>
+                                        </button>
+                                        <div class="hidden w-0 overflow-hidden transition-all duration-200 group-hover/vol:w-20 group-focus-within/vol:w-20 sm:flex items-center">
+                                            <input type="range" id="ctlVolSlider" min="0" max="1" step="0.02" value="1" aria-label="Volume"
+                                                   class="ctl-vol-slider mx-1.5 w-16 cursor-pointer accent-[#2dd4bf]">
+                                        </div>
+                                    </div>
+
+                                    {{-- Time display --}}
+                                    <div class="ml-1 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white/90 sm:text-xs">
+                                        <span id="ctlCurTime">0:00</span>
+                                        <span class="text-white/40">/</span>
+                                        <span id="ctlDurTime" class="text-white/65">0:00</span>
+                                    </div>
+                                </div>
+
+                                {{-- Right cluster --}}
+                                <div class="flex items-center gap-1 sm:gap-1.5">
+                                    {{-- Playback speed --}}
+                                    <div class="relative">
+                                        <button type="button" id="ctlSpeedBtn" class="ctl-btn px-2 text-[11px] font-bold tabular-nums" aria-label="Playback speed" title="Playback speed">
+                                            <span id="ctlSpeedLabel">1x</span>
+                                        </button>
+                                        <div id="ctlSpeedMenu" class="absolute bottom-full right-0 mb-2 hidden w-24 rounded-2xl border border-white/15 bg-[#0e1419]/95 p-1 shadow-2xl backdrop-blur-md">
+                                            @foreach(['0.5', '0.75', '1', '1.25', '1.5', '2'] as $spd)
+                                                <button type="button" class="ctl-speed-opt flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-bold text-white/80 transition hover:bg-white/10 hover:text-white {{ $spd === '1' ? 'is-active text-[#2dd4bf]' : '' }}" data-speed="{{ $spd }}">
+                                                    <span>{{ $spd }}x</span>
+                                                </button>
+                                            @endforeach
+                                        </div>
+                                    </div>
+
+                                    {{-- Quick CC toggle --}}
+                                    <button type="button" id="ctlCcBtn" class="ctl-btn" aria-label="Toggle subtitles" title="Subtitles (C)">
+                                        <span class="material-symbols-rounded text-[21px] leading-none">closed_caption</span>
+                                    </button>
+
+                                    {{-- Picture-in-Picture --}}
+                                    <button type="button" id="ctlPipBtn" class="ctl-btn hidden sm:inline-flex" aria-label="Picture in Picture" title="Picture in Picture">
+                                        <span class="material-symbols-rounded text-[20px] leading-none">picture_in_picture_alt</span>
+                                    </button>
+
+                                    {{-- Fullscreen --}}
+                                    <button type="button" id="ctlFsBtn" class="ctl-btn" aria-label="Toggle fullscreen" title="Fullscreen (F)">
+                                        <span id="ctlFsIcon" class="material-symbols-rounded text-[22px] leading-none">fullscreen</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 {{-- Episode navigation: dedicated row under the player --}}
@@ -233,7 +348,7 @@
     </div>
 
     <style>
-        /* Remove distracting white browser focus ring when clicking video or pressing Space */
+        /* Zero browser focus border on player / video / iframe */
         #player,
         #player:focus,
         #player:focus-visible,
@@ -245,52 +360,147 @@
             box-shadow: none !important;
         }
 
-        /* Anime-grade WebVTT subtitle styling (works in both normal & native fullscreen) */
-        #player::cue {
+        /* Custom HUD icon buttons */
+        .ctl-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 34px;
+            min-width: 34px;
+            border-radius: 9999px;
+            color: rgba(255, 255, 255, 0.92);
+            transition: background-color 0.15s, color 0.15s, transform 0.12s;
+            cursor: pointer;
+        }
+        .ctl-btn:hover { background-color: rgba(255, 255, 255, 0.14); color: #ffffff; }
+        .ctl-btn:active { transform: scale(0.92); }
+        .ctl-btn:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+        .ctl-btn.is-on { color: #2dd4bf; }
+        .ctl-speed-opt.is-active { background-color: rgba(45, 212, 191, 0.16); color: #2dd4bf; }
+
+        /* Volume range input styling */
+        .ctl-vol-slider {
+            height: 4px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.28);
+        }
+
+        /* ===== Custom HTML Subtitle Overlay (Netflix / Crunchyroll grade) ===== */
+        .sub-overlay {
+            position: absolute;
+            left: 5%;
+            right: 5%;
+            bottom: 76px;
+            z-index: 15;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            text-align: center;
+            transition: bottom 0.22s ease;
+        }
+        #playerWrap.hide-ui .sub-overlay {
+            bottom: 24px;
+        }
+        #playerWrap:fullscreen .sub-overlay {
+            bottom: 92px;
+        }
+        #playerWrap:fullscreen.hide-ui .sub-overlay {
+            bottom: 36px;
+        }
+        .sub-overlay:empty { display: none; }
+
+        .sub-line {
+            display: inline-block;
+            max-width: 92%;
             font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
             font-weight: 700;
-            line-height: 1.35;
+            line-height: 1.38;
             letter-spacing: 0.01em;
+            white-space: pre-wrap;
+            word-break: break-word;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Preset 1: Anime Clean (sharp multi-layer outline, zero black box) */
+        .sub-overlay.sub-style-clean .sub-line {
             color: #ffffff;
-            background-color: transparent;
+            background: transparent;
+            padding: 1px 6px;
             text-shadow:
-                0 0 3px rgba(0, 0, 0, 0.95),
-                1.5px 1.5px 0 #000000,
-                -1.5px -1.5px 0 #000000,
-                1.5px -1.5px 0 #000000,
-                -1.5px 1.5px 0 #000000,
-                0 2px 6px rgba(0, 0, 0, 0.9);
+                0 0 2px #000000,
+                1.5px 0 0 #000000,
+                -1.5px 0 0 #000000,
+                0 1.5px 0 #000000,
+                0 -1.5px 0 #000000,
+                1.2px 1.2px 0 #000000,
+                -1.2px -1.2px 0 #000000,
+                1.2px -1.2px 0 #000000,
+                -1.2px 1.2px 0 #000000,
+                0 3px 8px rgba(0, 0, 0, 0.92);
         }
-        #player.sub-style-clean::cue {
-            color: #ffffff;
-            background-color: transparent;
-        }
-        #player.sub-style-yellow::cue {
+
+        /* Preset 2: Classic Yellow */
+        .sub-overlay.sub-style-yellow .sub-line {
             color: #fde047;
-            background-color: transparent;
+            background: transparent;
+            padding: 1px 6px;
+            text-shadow:
+                0 0 2px #000000,
+                1.5px 0 0 #000000,
+                -1.5px 0 0 #000000,
+                0 1.5px 0 #000000,
+                0 -1.5px 0 #000000,
+                1.2px 1.2px 0 #000000,
+                -1.2px -1.2px 0 #000000,
+                1.2px -1.2px 0 #000000,
+                -1.2px 1.2px 0 #000000,
+                0 3px 8px rgba(0, 0, 0, 0.92);
         }
-        #player.sub-style-box::cue {
+
+        /* Preset 3: Soft Cinema Box */
+        .sub-overlay.sub-style-box .sub-line {
             color: #ffffff;
-            background-color: rgba(10, 14, 18, 0.72);
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+            background: rgba(10, 14, 18, 0.74);
+            backdrop-filter: blur(4px);
+            border-radius: 10px;
+            padding: 4px 13px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
         }
-        #player.sub-size-sm::cue { font-size: clamp(0.9rem, 1.75vw, 1.25rem); }
-        #player.sub-size-md::cue { font-size: clamp(1.05rem, 2.15vw, 1.55rem); }
-        #player.sub-size-lg::cue { font-size: clamp(1.25rem, 2.65vw, 1.95rem); }
-        #player:fullscreen.sub-size-sm::cue,
-        #playerWrap:fullscreen #player.sub-size-sm::cue { font-size: clamp(1.25rem, 2.2vw, 1.9rem); }
-        #player:fullscreen.sub-size-md::cue,
-        #playerWrap:fullscreen #player.sub-size-md::cue { font-size: clamp(1.55rem, 2.8vw, 2.45rem); }
-        #player:fullscreen.sub-size-lg::cue,
-        #playerWrap:fullscreen #player.sub-size-lg::cue { font-size: clamp(1.85rem, 3.4vw, 3rem); }
+
+        /* Responsive Subtitle Sizes */
+        .sub-overlay.sub-size-sm .sub-line { font-size: clamp(0.85rem, 1.55vw, 1.15rem); }
+        .sub-overlay.sub-size-md .sub-line { font-size: clamp(1rem, 2vw, 1.45rem); }
+        .sub-overlay.sub-size-lg .sub-line { font-size: clamp(1.18rem, 2.45vw, 1.8rem); }
+        #playerWrap:fullscreen .sub-overlay.sub-size-sm .sub-line { font-size: clamp(1.2rem, 2.1vw, 1.85rem); }
+        #playerWrap:fullscreen .sub-overlay.sub-size-md .sub-line { font-size: clamp(1.5rem, 2.7vw, 2.4rem); }
+        #playerWrap:fullscreen .sub-overlay.sub-size-lg .sub-line { font-size: clamp(1.85rem, 3.3vw, 2.95rem); }
 
         #playerWrap:fullscreen { border-radius: 0; }
+        #playerWrap:fullscreen video { width: 100%; height: 100%; object-fit: contain; }
+
+        /* HUD auto-hide when playing & idle */
+        #playerWrap.hide-ui { cursor: none; }
+        #playerWrap.hide-ui #playerHitLayer { cursor: none; }
+        #playerWrap.hide-ui #playerHud { opacity: 0; pointer-events: none; }
+        #playerWrap.hide-ui #playerHud * { pointer-events: none; }
+        #playerWrap.hide-ui #skipBtns,
+        #playerWrap.hide-ui #nextEpOverlay { bottom: 24px; }
+
+        /* Embed mode: hide custom HUD & subtitle overlay so iframe is 100% unobstructed */
+        #playerWrap.is-embed #playerHud,
+        #playerWrap.is-embed #playerHitLayer,
+        #playerWrap.is-embed #subOverlay,
+        #playerWrap.is-embed #playerBuffering { display: none !important; }
+
         /* Custom two-image crossfade loader (watch page only) */
         .loader-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; animation: loaderCross 3.2s ease-in-out infinite; }
         .loader-img-2 { animation-delay: -1.6s; }
         @keyframes loaderCross { 0% { opacity: 0.55; } 35% { opacity: 0.55; } 50% { opacity: 0; } 85% { opacity: 0; } 100% { opacity: 0.55; } }
         @media (prefers-reduced-motion: reduce) { .loader-img { animation: none; } .loader-img-1 { opacity: 0.55; } .loader-img-2 { opacity: 0; } }
-        #playerWrap:fullscreen video { width: 100%; height: 100%; }
+
         /* Custom pill dropdowns (button + own menu panel, no native select) */
         .pill-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; border-radius: 9999px; border: 1px solid #dcd2bd; background-color: #fbf9f4; padding: 4px 10px 4px 12px; font-size: 11px; font-weight: 700; color: #172a37; cursor: pointer; transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
         .pill-btn:hover { border-color: rgba(15, 118, 110, 0.55); background-color: #ffffff; }
@@ -302,14 +512,6 @@
         .pill-option.is-active { background-color: #0f766e; color: #ffffff; }
         .pill-option.is-active::after { content: 'check'; font-family: 'Material Symbols Rounded'; font-size: 15px; line-height: 1; }
         @media (max-width: 640px) { .pill-menu-right { left: auto; right: 0; } }
-        #playerWrap.hide-ui { cursor: none; }
-        /* Idle state in fullscreen: also get the native control bar and our
-           own overlays out of the picture, not just the cursor. */
-        #playerWrap.hide-ui video::-webkit-media-controls-panel,
-        #playerWrap.hide-ui video::-webkit-media-controls { opacity: 0; transition: opacity 0.3s; }
-        #playerWrap.hide-ui #skipBtns,
-        #playerWrap.hide-ui #nextEpOverlay,
-        #playerWrap.hide-ui #embedFrame { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 
         /* Skip buttons glow */
         #skipBtns button { box-shadow: 0 0 15px rgba(15, 118, 110, 0.35); }
@@ -507,8 +709,12 @@
             } catch (e) {}
 
             function paintSubAppearance() {
-                video.classList.remove('sub-style-clean', 'sub-style-yellow', 'sub-style-box', 'sub-size-sm', 'sub-size-md', 'sub-size-lg');
-                video.classList.add('sub-style-' + subStyle, 'sub-size-' + subSize);
+                const subOverlayEl = document.getElementById('subOverlay');
+                [video, subOverlayEl].forEach(function (target) {
+                    if (!target) return;
+                    target.classList.remove('sub-style-clean', 'sub-style-yellow', 'sub-style-box', 'sub-size-sm', 'sub-size-md', 'sub-size-lg');
+                    target.classList.add('sub-style-' + subStyle, 'sub-size-' + subSize);
+                });
                 const lbl = document.getElementById('subStyleBtnLabel');
                 if (lbl) lbl.textContent = STYLE_LABELS[subStyle] || 'Clean';
                 document.querySelectorAll('#subStyleMenu .sub-size-btn').forEach(function (btn) {
@@ -851,8 +1057,62 @@
             return en;
         }
 
+        const subOverlay = document.getElementById('subOverlay');
+
+        function sanitizeCueText(raw) {
+            const escaped = String(raw || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            // Preserve safe inline emphasis tags commonly used in anime subtitles (thoughts, signs, lyrics)
+            return escaped
+                .replace(/&lt;(\/?)(i|b|u)&gt;/gi, '<$1$2>')
+                .replace(/\r?\n/g, '<br>');
+        }
+
+        function renderActiveSubtitles() {
+            if (!subOverlay) return;
+            if (playMode !== 'hls' || currentSubIdx < 0) {
+                subOverlay.innerHTML = '';
+                return;
+            }
+            const tracks = video.querySelectorAll('track');
+            const activeEl = tracks[currentSubIdx];
+            const activeTrack = activeEl && activeEl.track;
+            if (!activeTrack || activeTrack.mode === 'disabled') {
+                subOverlay.innerHTML = '';
+                return;
+            }
+            const activeCues = activeTrack.activeCues;
+            if (!activeCues || activeCues.length === 0) {
+                subOverlay.innerHTML = '';
+                return;
+            }
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < activeCues.length; i++) {
+                const text = activeCues[i].text;
+                if (!text || !String(text).trim()) continue;
+                const span = document.createElement('span');
+                span.className = 'sub-line';
+                span.innerHTML = sanitizeCueText(text);
+                frag.appendChild(span);
+            }
+            subOverlay.innerHTML = '';
+            subOverlay.appendChild(frag);
+        }
+
+        function syncCcButtonState() {
+            const ccBtn = document.getElementById('ctlCcBtn');
+            if (!ccBtn) return;
+            const hasTracks = currentSubtitles && currentSubtitles.length > 0;
+            ccBtn.classList.toggle('is-on', hasTracks && currentSubIdx >= 0);
+            ccBtn.style.opacity = hasTracks ? '' : '0.45';
+            ccBtn.disabled = !hasTracks;
+        }
+
         function buildSubtitleOptions(subtitles) {
             video.querySelectorAll('track').forEach(t => t.remove());
+            if (subOverlay) subOverlay.innerHTML = '';
             const menu = subtitleDropdown.menu;
             menu.innerHTML = '';
             const offBtn = document.createElement('button');
@@ -867,27 +1127,14 @@
                 track.label = sub.label;
                 track.srclang = subtitleLanguage(sub, i);
                 track.src = sub.url;
-                // Keep the cue text above the floating control bar instead
-                // of pinning it to the very bottom of the video element.
-                const liftCues = function () {
-                    const cues = track.track && track.track.cues;
-                    if (!cues) return;
-                    for (let c = 0; c < cues.length; c++) {
-                        try {
-                            cues[c].snapToLines = false;
-                            cues[c].line = 86;
-                            cues[c].lineAlign = 'end';
-                        } catch (e) {}
-                    }
-                };
                 track.addEventListener('load', function () {
-                    liftCues();
-                    // Cues may finish parsing long after the offset was set:
-                    // re-apply it to every track as soon as this one loads.
                     applySubOffset();
+                    renderActiveSubtitles();
                 });
-                track.addEventListener('cuechange', liftCues);
                 video.appendChild(track);
+                if (track.track) {
+                    track.track.addEventListener('cuechange', renderActiveSubtitles);
+                }
                 const opt = document.createElement('button');
                 opt.type = 'button';
                 opt.className = 'pill-option';
@@ -895,33 +1142,24 @@
                 opt.textContent = sub.label;
                 menu.appendChild(opt);
             });
-            // Default on load is ALWAYS English (the server guarantees an
-            // English track via "English (Auto)" when the provider has
-            // none). A previous "CC off" choice never suppresses the
-            // default: only the viewer's current-session click can.
             const def = preferredSubtitleIndex(subtitles);
             currentSubtitles = subtitles;
             currentSubIdx = def;
             subtitleDropdown.setActive(def);
-            // Automatic selection must not overwrite the viewer's saved CC
-            // preference.
             applySubtitle(def, false);
         }
 
-        // Map through the <track> elements themselves: the order of
-        // video.textTracks is NOT guaranteed to match DOM/source order
-        // (Chrome re-sorts by browser language), while trackEl.track is
-        // always the exact track for that element. `persist` is false for
-        // automatic re-application, true for explicit viewer choices.
         function applySubtitle(idx, persist) {
             if (persist === undefined) persist = true;
             currentSubIdx = idx;
             video.querySelectorAll('track').forEach((el, i) => {
-                el.track.mode = (i === idx) ? 'showing' : 'disabled';
+                // Use 'hidden' (not 'showing') so the browser loads & tracks activeCues
+                // while our custom HTML #subOverlay renders crisp anime typography.
+                el.track.mode = (i === idx) ? 'hidden' : 'disabled';
             });
-            // Browsers reset cue timings when a track is re-shown; re-apply
-            // the viewer's offset so sync survives channel switching.
             applySubOffset();
+            renderActiveSubtitles();
+            syncCcButtonState();
             if (!persist) return;
             if (idx >= 0 && currentSubtitles[idx]) {
                 localStorage.setItem('biblioanime_sub_lang', subtitleLanguage(currentSubtitles[idx], idx));
@@ -931,29 +1169,24 @@
             }
         }
 
-        // 'C' hotkey: toggle closed captions. Turning CC back on always
-        // starts from the English track when the episode has one, so the
-        // hotkey never lands on an unexpected language.
         function toggleCC() {
             const tracks = video.querySelectorAll('track');
             if (!tracks.length) return;
-            let showing = -1;
-            tracks.forEach((el, i) => { if (el.track.mode === 'showing') showing = i; });
-            if (showing >= 0) {
+            if (currentSubIdx >= 0) {
                 subtitleDropdown.setActive(-1);
                 applySubtitle(-1);
+                showHudFeedback('subtitles_off', 'Subtitles Off');
                 return;
             }
             const target = preferredSubtitleIndex(currentSubtitles);
             if (target === -1) {
-                // No English/Indonesian track available: stay off instead of
-                // choosing an arbitrary language.
                 subtitleDropdown.setActive(-1);
                 applySubtitle(-1);
                 return;
             }
             subtitleDropdown.setActive(target);
             applySubtitle(target);
+            showHudFeedback('closed_caption', (currentSubtitles[target] && currentSubtitles[target].label) || 'Subtitles On');
         }
 
         // ===== Subtitle sync =====
@@ -1026,6 +1259,7 @@
             } catch (e) {}
             paintSubOffset();
             applySubOffset();
+            renderActiveSubtitles();
         }
 
         function nudgeSubtitles(delta) {
@@ -1108,6 +1342,7 @@
                 const data = await res.json();
                 intro = data.intro || intro;
                 outro = data.outro || null;
+                paintTimelineMarkers();
             } catch (e) {}
         }
 
@@ -1143,6 +1378,8 @@
         function attachSource(src) {
             if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
             playMode = 'hls';
+            const wrapEl = document.getElementById('playerWrap');
+            if (wrapEl) wrapEl.classList.remove('is-embed');
             setEmbedWarning(false);
             stopEmbedClock();
             const oldFrame = document.getElementById('embedFrame');
@@ -1236,6 +1473,8 @@
         function attachFile(src, lang) {
             if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
             playMode = 'mp4';
+            const wrapEl = document.getElementById('playerWrap');
+            if (wrapEl) wrapEl.classList.remove('is-embed');
             stopEmbedClock();
             const oldFrame = document.getElementById('embedFrame');
             if (oldFrame) oldFrame.remove();
@@ -1329,39 +1568,16 @@
             maybeAutoNext(false);
         });
         video.addEventListener('pause', () => saveProgress(false));
-        video.addEventListener('seeked', updateSkipButtons);
+        video.addEventListener('seeked', function () {
+            updateSkipButtons();
+            renderActiveSubtitles();
+        });
         video.addEventListener('ended', function () { saveProgress(true); maybeAutoNext(true); });
         document.addEventListener('visibilitychange', function () { if (document.hidden) saveProgress(false); });
         window.addEventListener('pagehide', () => saveProgress(false));
         skipIntroBtn.addEventListener('click', function () { if (intro) video.currentTime = intro.end; });
         skipOutroBtn.addEventListener('click', function () { if (outro) video.currentTime = outro.end; });
 
-        // Keyboard controls: F = fullscreen, Left/Right arrows = seek -/+ 5s.
-        // Holding an arrow key repeats natively, so seeking is spammable.
-        document.addEventListener('keydown', function (e) {
-            const tag = (e.target && e.target.tagName) || '';
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                if (!video.duration || isNaN(video.duration)) return;
-                e.preventDefault();
-                const delta = e.key === 'ArrowRight' ? 5 : -5;
-                video.currentTime = Math.min(Math.max(0, video.currentTime + delta), Math.max(0, video.duration - 0.5));
-                return;
-            }
-            if (e.key === 'c' || e.key === 'C') {
-                e.preventDefault();
-                toggleCC();
-                return;
-            }
-            if (e.key !== 'f' && e.key !== 'F') return;
-            const wrap = document.getElementById('playerWrap');
-            if (!wrap) return;
-            if (document.fullscreenElement) {
-                document.exitFullscreen().catch(function () {});
-            } else if (wrap.requestFullscreen) {
-                wrap.requestFullscreen().catch(function () {});
-            }
-        });
         document.getElementById('retryBtn').addEventListener('click', loadStream);
 
         const embedWarningEl = document.getElementById('embedWarning');
@@ -1399,6 +1615,7 @@
             try { video.pause(); } catch (e) {}
             video.style.visibility = 'hidden';
             playMode = 'embed';
+            wrap.classList.add('is-embed');
             setEmbedWarning(true);
             startEmbedClock();
             saveProgress(false);
@@ -1455,46 +1672,444 @@
             }
         })();
 
-        // Fullscreen idle-hide: when the mouse stays still in fullscreen,
-        // hide the cursor and the native video controls so nothing covers
-        // the picture; any mouse movement brings them back.
-        (function () {
-            const wrap = document.getElementById('playerWrap');
-            if (!wrap) return;
-            let idleTimer = null;
-            function inFullscreen() {
-                const fs = document.fullscreenElement || document.webkitFullscreenElement;
-                return !!fs && (fs === wrap || fs === video || wrap.contains(fs));
-            }
-            function clearHide() {
-                wrap.classList.remove('hide-ui');
-                if (idleTimer) clearTimeout(idleTimer);
-                idleTimer = null;
-            }
-            function armIdleHide() {
-                clearHide();
-                // Paused playback keeps the native bar up on purpose: that is
-                // when the user is actually reaching for it.
-                if (inFullscreen() && !video.paused) {
-                    idleTimer = setTimeout(function () { wrap.classList.add('hide-ui'); }, 2500);
+        // ===== Custom Cinema Video Player Controls Engine =====
+        const playerWrap = document.getElementById('playerWrap');
+        const playerHitLayer = document.getElementById('playerHitLayer');
+        const playerHud = document.getElementById('playerHud');
+        const playerBuffering = document.getElementById('playerBuffering');
+        const feedbackWrap = document.getElementById('playerFeedback');
+        const feedbackIcon = document.getElementById('playerFeedbackIcon');
+        const feedbackText = document.getElementById('playerFeedbackText');
+        const scrubberWrap = document.getElementById('scrubberWrap');
+        const scrubberTooltip = document.getElementById('scrubberTooltip');
+        const scrubBuffered = document.getElementById('scrubBuffered');
+        const scrubPlayed = document.getElementById('scrubPlayed');
+        const scrubThumb = document.getElementById('scrubThumb');
+        const scrubIntroMark = document.getElementById('scrubIntroMark');
+        const scrubOutroMark = document.getElementById('scrubOutroMark');
+        const ctlPlayBtn = document.getElementById('ctlPlayBtn');
+        const ctlPlayIcon = document.getElementById('ctlPlayIcon');
+        const ctlBack10Btn = document.getElementById('ctlBack10Btn');
+        const ctlFwd10Btn = document.getElementById('ctlFwd10Btn');
+        const ctlMuteBtn = document.getElementById('ctlMuteBtn');
+        const ctlVolIcon = document.getElementById('ctlVolIcon');
+        const ctlVolSlider = document.getElementById('ctlVolSlider');
+        const ctlCurTime = document.getElementById('ctlCurTime');
+        const ctlDurTime = document.getElementById('ctlDurTime');
+        const ctlSpeedBtn = document.getElementById('ctlSpeedBtn');
+        const ctlSpeedLabel = document.getElementById('ctlSpeedLabel');
+        const ctlSpeedMenu = document.getElementById('ctlSpeedMenu');
+        const ctlCcBtn = document.getElementById('ctlCcBtn');
+        const ctlPipBtn = document.getElementById('ctlPipBtn');
+        const ctlFsBtn = document.getElementById('ctlFsBtn');
+        const ctlFsIcon = document.getElementById('ctlFsIcon');
+
+        let feedbackTimer = null;
+        let idleTimer = null;
+        let isScrubbing = false;
+
+        function fmtClock(sec) {
+            if (!isFinite(sec) || sec < 0) sec = 0;
+            sec = Math.floor(sec);
+            const h = Math.floor(sec / 3600);
+            const m = Math.floor((sec % 3600) / 60);
+            const s = sec % 60;
+            const ss = String(s).padStart(2, '0');
+            return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss;
+        }
+
+        function showHudFeedback(icon, text) {
+            if (!feedbackWrap || !feedbackIcon) return;
+            feedbackIcon.textContent = icon;
+            if (feedbackText) {
+                if (text) {
+                    feedbackText.textContent = text;
+                    feedbackText.classList.remove('hidden');
+                } else {
+                    feedbackText.classList.add('hidden');
                 }
             }
-            wrap.addEventListener('mousemove', armIdleHide);
-            wrap.addEventListener('touchstart', armIdleHide, { passive: true });
-            video.addEventListener('play', armIdleHide);
-            video.addEventListener('pause', clearHide);
-            document.addEventListener('fullscreenchange', function () {
-                if (inFullscreen()) {
-                    armIdleHide();
+            feedbackWrap.style.opacity = '1';
+            clearTimeout(feedbackTimer);
+            feedbackTimer = setTimeout(function () {
+                feedbackWrap.style.opacity = '0';
+            }, 650);
+        }
+
+        function paintTimelineMarkers() {
+            const dur = video.duration;
+            if (!dur || !isFinite(dur) || dur <= 0) return;
+            if (scrubIntroMark) {
+                if (intro && intro.end > intro.start) {
+                    scrubIntroMark.style.left = Math.max(0, (intro.start / dur) * 100) + '%';
+                    scrubIntroMark.style.width = Math.min(100, ((intro.end - intro.start) / dur) * 100) + '%';
+                    scrubIntroMark.classList.remove('hidden');
                 } else {
-                    clearHide();
+                    scrubIntroMark.classList.add('hidden');
+                }
+            }
+            if (scrubOutroMark) {
+                if (outro && outro.end > outro.start) {
+                    scrubOutroMark.style.left = Math.max(0, (outro.start / dur) * 100) + '%';
+                    scrubOutroMark.style.width = Math.min(100, ((outro.end - outro.start) / dur) * 100) + '%';
+                    scrubOutroMark.classList.remove('hidden');
+                } else {
+                    scrubOutroMark.classList.add('hidden');
+                }
+            }
+        }
+
+        function paintTimeline() {
+            const dur = video.duration;
+            const cur = video.currentTime || 0;
+            if (ctlCurTime) ctlCurTime.textContent = fmtClock(cur);
+            if (ctlDurTime) ctlDurTime.textContent = fmtClock(dur || 0);
+            if (!isScrubbing && dur && isFinite(dur) && dur > 0) {
+                const pct = Math.max(0, Math.min(100, (cur / dur) * 100));
+                if (scrubPlayed) scrubPlayed.style.width = pct + '%';
+                if (scrubThumb) scrubThumb.style.left = pct + '%';
+                if (scrubberWrap) scrubberWrap.setAttribute('aria-valuenow', String(Math.round(pct)));
+            }
+            if (scrubBuffered && dur && isFinite(dur) && dur > 0 && video.buffered && video.buffered.length > 0) {
+                let end = 0;
+                for (let i = 0; i < video.buffered.length; i++) {
+                    if (video.buffered.start(i) <= cur + 1 && video.buffered.end(i) > end) {
+                        end = video.buffered.end(i);
+                    }
+                }
+                scrubBuffered.style.width = Math.min(100, (end / dur) * 100) + '%';
+            }
+        }
+
+        function paintPlayIcon() {
+            if (!ctlPlayIcon) return;
+            ctlPlayIcon.textContent = (video.paused || video.ended) ? 'play_arrow' : 'pause';
+        }
+
+        function paintVolume() {
+            const muted = video.muted || video.volume === 0;
+            if (ctlVolIcon) {
+                ctlVolIcon.textContent = muted ? 'volume_off' : (video.volume < 0.5 ? 'volume_down' : 'volume_up');
+            }
+            if (ctlVolSlider) {
+                ctlVolSlider.value = muted ? '0' : String(video.volume);
+            }
+        }
+
+        function togglePlay(withFeedback) {
+            if (playMode === 'embed') return;
+            if (video.paused || video.ended) {
+                video.play().catch(function () {});
+                if (withFeedback) showHudFeedback('play_arrow', '');
+            } else {
+                video.pause();
+                if (withFeedback) showHudFeedback('pause', '');
+            }
+        }
+
+        function seekBy(delta) {
+            if (playMode === 'embed' || !video.duration || isNaN(video.duration)) return;
+            video.currentTime = Math.min(Math.max(0, video.currentTime + delta), Math.max(0, video.duration - 0.5));
+            paintTimeline();
+            showHudFeedback(delta < 0 ? 'replay_10' : 'forward_10', (delta > 0 ? '+' : '') + delta + 's');
+        }
+
+        function toggleFullscreen() {
+            if (!playerWrap) return;
+            const fs = document.fullscreenElement || document.webkitFullscreenElement;
+            if (fs) {
+                (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+            } else if (playerWrap.requestFullscreen) {
+                playerWrap.requestFullscreen().catch(function () {});
+            } else if (playerWrap.webkitRequestFullscreen) {
+                playerWrap.webkitRequestFullscreen();
+            } else if (video.webkitEnterFullscreen) {
+                video.webkitEnterFullscreen();
+            }
+        }
+
+        function paintFsIcon() {
+            if (!ctlFsIcon) return;
+            const fs = document.fullscreenElement || document.webkitFullscreenElement;
+            ctlFsIcon.textContent = fs ? 'fullscreen_exit' : 'fullscreen';
+        }
+
+        // HUD Auto-hide (works in both normal & fullscreen playback)
+        function showHud() {
+            if (!playerWrap) return;
+            playerWrap.classList.remove('hide-ui');
+            clearTimeout(idleTimer);
+            idleTimer = null;
+        }
+
+        function armIdleHide() {
+            showHud();
+            if (playMode === 'embed') return;
+            const speedOpen = ctlSpeedMenu && !ctlSpeedMenu.classList.contains('hidden');
+            if (!video.paused && !isScrubbing && !speedOpen) {
+                idleTimer = setTimeout(function () {
+                    if (!video.paused && !isScrubbing && (!ctlSpeedMenu || ctlSpeedMenu.classList.contains('hidden'))) {
+                        playerWrap.classList.add('hide-ui');
+                    }
+                }, 2600);
+            }
+        }
+
+        // Restore saved volume & speed
+        try {
+            const savedVol = parseFloat(localStorage.getItem('biblioanime_vol'));
+            if (isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) video.volume = savedVol;
+            if (localStorage.getItem('biblioanime_muted') === '1') video.muted = true;
+            const savedSpd = parseFloat(localStorage.getItem('biblioanime_speed'));
+            if (isFinite(savedSpd) && savedSpd >= 0.5 && savedSpd <= 2) {
+                video.playbackRate = savedSpd;
+                if (ctlSpeedLabel) ctlSpeedLabel.textContent = savedSpd + 'x';
+                document.querySelectorAll('.ctl-speed-opt').forEach(function (b) {
+                    b.classList.toggle('is-active', parseFloat(b.dataset.speed) === savedSpd);
+                });
+            }
+        } catch (e) {}
+        paintVolume();
+        paintPlayIcon();
+
+        // Wire buttons
+        if (ctlPlayBtn) ctlPlayBtn.addEventListener('click', function () { togglePlay(false); armIdleHide(); });
+        if (ctlBack10Btn) ctlBack10Btn.addEventListener('click', function () { seekBy(-10); armIdleHide(); });
+        if (ctlFwd10Btn) ctlFwd10Btn.addEventListener('click', function () { seekBy(10); armIdleHide(); });
+        if (ctlCcBtn) ctlCcBtn.addEventListener('click', function () { toggleCC(); armIdleHide(); });
+        if (ctlFsBtn) ctlFsBtn.addEventListener('click', function () { toggleFullscreen(); });
+
+        if (ctlMuteBtn) {
+            ctlMuteBtn.addEventListener('click', function () {
+                video.muted = !video.muted;
+                if (!video.muted && video.volume === 0) video.volume = 0.7;
+                try { localStorage.setItem('biblioanime_muted', video.muted ? '1' : '0'); } catch (e) {}
+                paintVolume();
+                armIdleHide();
+            });
+        }
+        if (ctlVolSlider) {
+            ctlVolSlider.addEventListener('input', function () {
+                const v = parseFloat(ctlVolSlider.value);
+                if (!isFinite(v)) return;
+                video.volume = Math.max(0, Math.min(1, v));
+                video.muted = video.volume === 0;
+                try {
+                    localStorage.setItem('biblioanime_vol', String(video.volume));
+                    localStorage.setItem('biblioanime_muted', video.muted ? '1' : '0');
+                } catch (e) {}
+                paintVolume();
+            });
+        }
+
+        // Playback speed menu
+        if (ctlSpeedBtn && ctlSpeedMenu) {
+            ctlSpeedBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                ctlSpeedMenu.classList.toggle('hidden');
+                showHud();
+            });
+            ctlSpeedMenu.addEventListener('click', function (e) {
+                const opt = e.target.closest('.ctl-speed-opt');
+                if (!opt) return;
+                const spd = parseFloat(opt.dataset.speed);
+                if (!isFinite(spd)) return;
+                video.playbackRate = spd;
+                if (ctlSpeedLabel) ctlSpeedLabel.textContent = spd + 'x';
+                ctlSpeedMenu.querySelectorAll('.ctl-speed-opt').forEach(function (b) {
+                    b.classList.toggle('is-active', b === opt);
+                });
+                try { localStorage.setItem('biblioanime_speed', String(spd)); } catch (err) {}
+                ctlSpeedMenu.classList.add('hidden');
+                showHudFeedback('speed', spd + 'x');
+                armIdleHide();
+            });
+            document.addEventListener('click', function (e) {
+                if (!ctlSpeedMenu.classList.contains('hidden') && !ctlSpeedMenu.contains(e.target) && e.target !== ctlSpeedBtn) {
+                    ctlSpeedMenu.classList.add('hidden');
                 }
             });
-            // Native controls fullscreen the <video>, which does not always
-            // fire a bubbling event; listen on the element too.
-            video.addEventListener('webkitbeginfullscreen', armIdleHide);
-            video.addEventListener('webkitendfullscreen', clearHide);
-        })();
+        }
+
+        // Picture-in-Picture
+        if (ctlPipBtn) {
+            if (!document.pictureInPictureEnabled) {
+                ctlPipBtn.style.display = 'none';
+            } else {
+                ctlPipBtn.addEventListener('click', function () {
+                    if (document.pictureInPictureElement) {
+                        document.exitPictureInPicture().catch(function () {});
+                    } else if (video.requestPictureInPicture) {
+                        video.requestPictureInPicture().catch(function () {});
+                    }
+                });
+            }
+        }
+
+        // Scrubber interaction (hover tooltip + smooth pointer drag)
+        if (scrubberWrap) {
+            function scrubFraction(clientX) {
+                const rect = scrubberWrap.getBoundingClientRect();
+                if (!rect.width) return 0;
+                return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+            }
+            function previewScrub(clientX) {
+                const dur = video.duration;
+                if (!dur || !isFinite(dur) || dur <= 0) return;
+                const frac = scrubFraction(clientX);
+                if (scrubberTooltip) {
+                    scrubberTooltip.textContent = fmtClock(frac * dur);
+                    scrubberTooltip.style.left = Math.max(6, Math.min(94, frac * 100)) + '%';
+                    scrubberTooltip.classList.remove('hidden');
+                }
+                if (isScrubbing) {
+                    if (scrubPlayed) scrubPlayed.style.width = (frac * 100) + '%';
+                    if (scrubThumb) scrubThumb.style.left = (frac * 100) + '%';
+                    if (ctlCurTime) ctlCurTime.textContent = fmtClock(frac * dur);
+                }
+            }
+            scrubberWrap.addEventListener('pointermove', function (e) { previewScrub(e.clientX); });
+            scrubberWrap.addEventListener('pointerleave', function () {
+                if (!isScrubbing && scrubberTooltip) scrubberTooltip.classList.add('hidden');
+            });
+            scrubberWrap.addEventListener('pointerdown', function (e) {
+                if (!video.duration || !isFinite(video.duration)) return;
+                isScrubbing = true;
+                scrubberWrap.setPointerCapture(e.pointerId);
+                previewScrub(e.clientX);
+                showHud();
+            });
+            scrubberWrap.addEventListener('pointerup', function (e) {
+                if (!isScrubbing) return;
+                isScrubbing = false;
+                const dur = video.duration;
+                if (dur && isFinite(dur) && dur > 0) {
+                    video.currentTime = scrubFraction(e.clientX) * dur;
+                }
+                if (scrubberTooltip) scrubberTooltip.classList.add('hidden');
+                paintTimeline();
+                armIdleHide();
+            });
+            scrubberWrap.addEventListener('pointercancel', function () {
+                isScrubbing = false;
+                if (scrubberTooltip) scrubberTooltip.classList.add('hidden');
+            });
+        }
+
+        // Click / Double-click / Touch double-tap on video hit layer
+        if (playerHitLayer) {
+            let lastTapTime = 0;
+            let singleTapTimer = null;
+
+            playerHitLayer.addEventListener('click', function (e) {
+                if (playMode === 'embed') return;
+                // Touch devices: first tap reveals HUD if hidden, double-tap left/right seeks 10s
+                if (e.pointerType === 'touch') return;
+                clearTimeout(singleTapTimer);
+                singleTapTimer = setTimeout(function () {
+                    togglePlay(true);
+                    armIdleHide();
+                }, 180);
+            });
+
+            playerHitLayer.addEventListener('dblclick', function (e) {
+                if (playMode === 'embed') return;
+                clearTimeout(singleTapTimer);
+                toggleFullscreen();
+            });
+
+            playerHitLayer.addEventListener('touchend', function (e) {
+                if (playMode === 'embed') return;
+                const now = Date.now();
+                const touch = e.changedTouches && e.changedTouches[0];
+                if (now - lastTapTime < 300 && touch) {
+                    lastTapTime = 0;
+                    clearTimeout(singleTapTimer);
+                    const rect = playerHitLayer.getBoundingClientRect();
+                    const relX = (touch.clientX - rect.left) / rect.width;
+                    if (relX < 0.35) seekBy(-10);
+                    else if (relX > 0.65) seekBy(10);
+                    else togglePlay(true);
+                    armIdleHide();
+                } else {
+                    lastTapTime = now;
+                    clearTimeout(singleTapTimer);
+                    singleTapTimer = setTimeout(function () {
+                        if (playerWrap.classList.contains('hide-ui')) armIdleHide();
+                        else if (!video.paused) playerWrap.classList.add('hide-ui');
+                    }, 300);
+                }
+            }, { passive: true });
+        }
+
+        // Video media events -> keep HUD & buffering spinner in sync
+        video.addEventListener('play', function () { paintPlayIcon(); armIdleHide(); });
+        video.addEventListener('pause', function () { paintPlayIcon(); showHud(); });
+        video.addEventListener('ended', function () { paintPlayIcon(); showHud(); });
+        video.addEventListener('timeupdate', function () { paintTimeline(); renderActiveSubtitles(); });
+        video.addEventListener('progress', paintTimeline);
+        video.addEventListener('loadedmetadata', function () { paintTimeline(); paintTimelineMarkers(); });
+        video.addEventListener('durationchange', function () { paintTimeline(); paintTimelineMarkers(); });
+        video.addEventListener('volumechange', paintVolume);
+        video.addEventListener('waiting', function () { if (playerBuffering && playMode !== 'embed') { playerBuffering.classList.remove('hidden'); playerBuffering.classList.add('flex'); } });
+        video.addEventListener('playing', function () { if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
+        video.addEventListener('canplay', function () { if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
+
+        if (playerWrap) {
+            playerWrap.addEventListener('mousemove', armIdleHide);
+            playerWrap.addEventListener('mouseleave', function () {
+                if (!video.paused && !isScrubbing && (!ctlSpeedMenu || ctlSpeedMenu.classList.contains('hidden'))) {
+                    playerWrap.classList.add('hide-ui');
+                }
+            });
+        }
+        document.addEventListener('fullscreenchange', function () { paintFsIcon(); armIdleHide(); });
+        document.addEventListener('webkitfullscreenchange', function () { paintFsIcon(); armIdleHide(); });
+
+        // Unified keyboard shortcuts (Space/K, Left/Right, J/L, Up/Down, M, C, F)
+        document.addEventListener('keydown', function (e) {
+            if (playMode === 'embed') return;
+            const target = e.target;
+            const tag = (target && target.tagName) || '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (target && target.closest && target.closest('[contenteditable="true"]')) return;
+
+            const key = e.key;
+            if (e.code === 'Space' || key === 'k' || key === 'K') {
+                if (e.repeat) return;
+                if (e.code === 'Space' && target && target.closest && target.closest('button, a')) return;
+                e.preventDefault();
+                togglePlay(true);
+                armIdleHide();
+                return;
+            }
+            if (key === 'ArrowRight') { e.preventDefault(); seekBy(5); armIdleHide(); return; }
+            if (key === 'ArrowLeft') { e.preventDefault(); seekBy(-5); armIdleHide(); return; }
+            if (key === 'l' || key === 'L') { e.preventDefault(); seekBy(10); armIdleHide(); return; }
+            if (key === 'j' || key === 'J') { e.preventDefault(); seekBy(-10); armIdleHide(); return; }
+            if (key === 'ArrowUp' || key === 'ArrowDown') {
+                e.preventDefault();
+                const step = key === 'ArrowUp' ? 0.1 : -0.1;
+                video.muted = false;
+                video.volume = Math.max(0, Math.min(1, Math.round((video.volume + step) * 10) / 10));
+                try { localStorage.setItem('biblioanime_vol', String(video.volume)); localStorage.setItem('biblioanime_muted', '0'); } catch (err) {}
+                paintVolume();
+                showHudFeedback(video.volume === 0 ? 'volume_off' : 'volume_up', Math.round(video.volume * 100) + '%');
+                armIdleHide();
+                return;
+            }
+            if (key === 'm' || key === 'M') {
+                e.preventDefault();
+                video.muted = !video.muted;
+                try { localStorage.setItem('biblioanime_muted', video.muted ? '1' : '0'); } catch (err) {}
+                paintVolume();
+                showHudFeedback(video.muted ? 'volume_off' : 'volume_up', video.muted ? 'Muted' : Math.round(video.volume * 100) + '%');
+                armIdleHide();
+                return;
+            }
+            if (key === 'c' || key === 'C') { e.preventDefault(); toggleCC(); armIdleHide(); return; }
+            if (key === 'f' || key === 'F') { e.preventDefault(); toggleFullscreen(); }
+        });
 
         // Recommendations: fetched lazily AFTER the stream starts loading so
         // it never competes with the video for bandwidth or server time.
@@ -1548,31 +2163,6 @@
                 recoEl.innerHTML = '<p class="py-4 text-center text-xs font-medium text-[#84948a]">Recommendations are unavailable right now.</p>';
             }
         }, 1200);
-
-        // Basic native player controls: the browser renders its own control bar,
-        // so only the helpers still used elsewhere on the page are kept here.
-        const playerWrap = document.getElementById('playerWrap');
-
-        function togglePlay() {
-            if (video.paused || video.ended) video.play().catch(function () {});
-            else video.pause();
-        }
-
-
-        // Keyboard shortcuts: C = subtitles, arrows = seek, F = fullscreen (existing listener above).
-        // Space = play/pause, but only when the native player is NOT focused:
-        // a focused <video controls> already handles Space itself, and doing
-        // both toggled twice (pause then instant play).
-        document.addEventListener('keydown', function (e) {
-            if (e.code !== 'Space' || e.repeat) return;
-            const target = e.target;
-            const tag = (target && target.tagName) || '';
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-            if (target && target.closest && target.closest('button, a, [contenteditable="true"]')) return;
-            if (document.activeElement === video) return;
-            e.preventDefault();
-            togglePlay();
-        });
 
         // Record the episode immediately so "Continue Watching" is populated
         // even if the viewer leaves before the first timeupdate, then keep
