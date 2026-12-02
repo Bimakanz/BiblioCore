@@ -64,6 +64,7 @@
     "SESSION_DRIVER": "cookie",
     "LOG_CHANNEL": "stderr",
     "DB_CONNECTION": "sqlite",
-    "DB_DATABASE": "/tmp/database.sqlite"
+    "DB_DATABASE": "/tmp/database.sqlite",
+    "KURAMANIME_WORKER_URL": "https://kumanime-worker.vercel.app"
   }
 }
