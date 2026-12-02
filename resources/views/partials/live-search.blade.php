@@ -40,7 +40,7 @@
             <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 transition {{ $hasHero ? '' : 'text-[#5f6b63]' }}"
                   @if($hasHero) :class="!scrolled ? 'text-white/75' : 'text-[#5f6b63]'" @endif
                   x-show="!loading">
-                <span class="material-symbols-rounded block text-[19px]">search</span>
+                <span class="block text-[19px]" data-lucide="search"></span>
             </span>
             <span class="absolute right-3 top-1/2 -translate-y-1/2" x-show="loading" x-cloak>
                 <span class="block h-4 w-4 animate-spin rounded-full border-2 border-[#0f766e] border-t-transparent"></span>
@@ -77,7 +77,7 @@
                         <span x-show="item.year" class="font-mono text-[10px] text-[#84948a]" x-text="item.year"></span>
                     </div>
                 </div>
-                <span class="material-symbols-rounded text-base text-[#84948a] transition group-hover:text-[#0f766e]">chevron_right</span>
+                <span class="text-base text-[#84948a] transition group-hover:text-[#0f766e]" data-lucide="chevron-right"></span>
             </a>
         </template>
 

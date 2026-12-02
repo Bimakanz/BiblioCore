@@ -1,4 +1,4 @@
-<x-manga-layout title="BiblioManga — Read Manga & Comics Online for Free">
+<x-manga-layout title="BiblioManga â€” Read Manga & Comics Online for Free">
     @php
         $isMangaHome = request()->routeIs('manga.index', 'landing') && !request()->hasAny(['category', 'genre', 'q', 'search', 'page']);
     @endphp
@@ -56,7 +56,7 @@
                                 </div>
                             </div>
                             <span class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#0f766e] text-white transition group-hover:bg-[#115e59]">
-                                <span class="material-symbols-rounded text-[18px]">menu_book</span>
+                                <span class="text-[18px]" data-lucide="book-open"></span>
                             </span>
                         </a>
                     </template>
@@ -84,9 +84,9 @@
                 <div class="relative" x-data="{ genreOpen: false }" @keydown.escape="genreOpen = false" @click.away="genreOpen = false">
                     <button type="button" @click="genreOpen = !genreOpen"
                             class="inline-flex h-9 items-center gap-2 rounded-full border border-[#dcd2bd] bg-white/80 px-4 text-xs font-bold text-[#172a37] shadow-sm transition hover:border-[#0f766e]/50">
-                        <span class="material-symbols-rounded text-base text-[#0f766e]">tune</span>
+                        <span class="text-base text-[#0f766e]" data-lucide="sliders-horizontal"></span>
                         Genre: <span class="text-[#0f766e]">{{ $currentGenre ?: 'All' }}</span>
-                        <span class="material-symbols-rounded text-base transition-transform" :class="genreOpen ? 'rotate-180' : ''">expand_more</span>
+                        <span class="text-base transition-transform" data-lucide="chevron-down" :class="genreOpen ? 'rotate-180' : ''"></span>
                     </button>
 
                     <div x-show="genreOpen" x-cloak
@@ -100,14 +100,14 @@
                         <a href="{{ route('manga.index', array_merge(request()->query(), ['genre' => null, 'page' => 1])) }}"
                            class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ empty($currentGenre) ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                             All genres
-                            @if(empty($currentGenre))<span class="material-symbols-rounded text-sm">check</span>@endif
+                            @if(empty($currentGenre))<span class="text-sm" data-lucide="check"></span>@endif
                         </a>
                         <div class="custom-scroll mt-1 grid max-h-64 grid-cols-2 gap-1 overflow-y-auto pr-1">
                             @foreach($genres as $g)
                                 <a href="{{ route('manga.index', array_merge(request()->query(), ['genre' => $g, 'page' => 1])) }}"
                                    class="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition {{ $currentGenre === $g ? 'bg-[#0f766e] text-white' : 'text-[#37474f] hover:bg-[#0f766e]/10 hover:text-[#0f766e]' }}">
                                     <span class="truncate">{{ $g }}</span>
-                                    @if($currentGenre === $g)<span class="material-symbols-rounded text-xs">check</span>@endif
+                                    @if($currentGenre === $g)<span class="text-xs" data-lucide="check"></span>@endif
                                 </a>
                             @endforeach
                         </div>
@@ -118,7 +118,7 @@
             @if($search !== '')
                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dcd2bd] bg-white/80 px-4 py-3">
                     <div class="flex items-center gap-2 text-sm text-[#263640]">
-                        <span class="material-symbols-rounded text-[#0f766e]">search</span>
+                        <span class="text-[#0f766e]" data-lucide="search"></span>
                         <span>Results for: <strong class="text-[#0f766e]">&ldquo;{{ $search }}&rdquo;</strong></span>
                     </div>
                     <a href="{{ route('manga.index') }}" class="text-xs font-bold uppercase tracking-wider text-[#ea580c] hover:underline">Reset</a>
@@ -150,7 +150,7 @@
 
             @if(empty($mangas))
                 <div class="rounded-3xl border border-[#dcd2bd] bg-white/70 px-6 py-16 text-center">
-                    <span class="material-symbols-rounded text-5xl text-[#c1cbbb]">menu_book</span>
+                    <span class="text-5xl text-[#c1cbbb]" data-lucide="book-open"></span>
                     <h3 class="mt-2 font-display text-lg font-bold text-[#172a37]">No results</h3>
                     <p class="mx-auto mt-1 max-w-md text-xs text-[#6f7e75]">Try another keyword or pick a different category.</p>
                     <a href="{{ route('manga.index') }}" class="mt-4 inline-flex h-9 items-center rounded-xl bg-[#0f766e] px-5 text-xs font-bold text-white">Back to catalog</a>

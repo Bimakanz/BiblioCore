@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-{{-- BUILD_MARKER: 2026-11-24-6 — bump this when only app/ or routes/ change, because Vercel skips those builds. --}}
+{{-- BUILD_MARKER: 2026-11-24-6 â€” bump this when only app/ or routes/ change, because Vercel skips those builds. --}}
 <html lang="en">
 <head>
     <meta charset="utf-8">
@@ -55,7 +55,6 @@
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     @endif
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:wght@400&display=swap" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -220,7 +219,7 @@
                                 class="inline-flex items-center gap-0.5 py-1 text-sm font-bold text-[#4c5b54] transition hover:text-[#172a37]"
                                 @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-white/80' : ''" @endif>
                             <span>More</span>
-                            <span class="material-symbols-rounded text-[18px] transition-transform" :class="moreMenuOpen ? 'rotate-180' : ''">arrow_drop_down</span>
+                            <span class="text-[18px] transition-transform" data-lucide="chevron-down" :class="moreMenuOpen ? 'rotate-180' : ''"></span>
                         </button>
                         <div x-show="moreMenuOpen" x-cloak
                              x-transition:enter="transition ease-out duration-120"
@@ -259,7 +258,7 @@
                             class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
                             @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md' : ''" @endif
                             aria-label="Settings">
-                        <span class="material-symbols-rounded text-[20px]">settings</span>
+                        <span class="text-[20px]" data-lucide="settings"></span>
                     </button>
 
                     <div class="hidden flex-shrink-0 items-center gap-4 lg:flex">
@@ -269,7 +268,7 @@
                                     'text-[#0f766e]': historyModalOpen,
                                     @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && !historyModalOpen @endif
                                 }">
-                            <span class="material-symbols-rounded text-[21px] leading-none">history</span>
+                            <span class="text-[21px] leading-none" data-lucide="history"></span>
                             <span class="text-[11px] font-semibold leading-none">History</span>
                             <span class="absolute -right-1.5 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#0f766e] px-1 text-[9px] font-bold leading-none text-white"
                                   x-show="visibleHistory.length > 0" x-text="visibleHistory.length"></span>
@@ -281,7 +280,7 @@
                                     'text-[#ea580c]': favModalOpen,
                                     @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#fb923c]': !scrolled && !favModalOpen @endif
                                 }">
-                            <span class="material-symbols-rounded text-[21px] leading-none">bookmark</span>
+                            <span class="text-[21px] leading-none" data-lucide="bookmark"></span>
                             <span class="text-[11px] font-semibold leading-none">Favorites</span>
                             <span class="absolute -right-1.5 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#ea580c] px-1 text-[9px] font-bold leading-none text-white"
                                   x-show="totalFavoritesCount > 0" x-text="totalFavoritesCount"></span>
@@ -293,7 +292,7 @@
                                     'text-[#0f766e]': settingsModalOpen,
                                     @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && !settingsModalOpen @endif
                                 }">
-                            <span class="material-symbols-rounded text-[21px] leading-none">settings</span>
+                            <span class="text-[21px] leading-none" data-lucide="settings"></span>
                             <span class="text-[11px] font-semibold leading-none">Settings</span>
                         </button>
                     </div>
@@ -323,7 +322,7 @@
                     <span class="absolute top-0 h-[2.5px] w-8 rounded-b-full bg-[#0f766e]"></span>
                 @endif
                 <span class="grid h-7 w-12 place-items-center rounded-full transition {{ !$isAnimeMode ? 'bg-[#0f766e]/12' : '' }}">
-                    <span class="material-symbols-rounded text-[21px] leading-none">menu_book</span>
+                    <span class="text-[21px] leading-none" data-lucide="book-open"></span>
                 </span>
                 <span>Manga</span>
             </a>
@@ -335,7 +334,7 @@
                     <span class="absolute top-0 h-[2.5px] w-8 rounded-b-full bg-[#0f766e]"></span>
                 @endif
                 <span class="grid h-7 w-12 place-items-center rounded-full transition {{ $isAnimeMode ? 'bg-[#0f766e]/12' : '' }}">
-                    <span class="material-symbols-rounded text-[21px] leading-none">smart_display</span>
+                    <span class="text-[21px] leading-none" data-lucide="tv"></span>
                 </span>
                 <span>Anime</span>
             </a>
@@ -346,7 +345,7 @@
                 <span x-show="historyModalOpen" x-cloak class="absolute top-0 h-[2.5px] w-8 rounded-b-full bg-[#0f766e]"></span>
                 <span class="relative grid h-7 w-12 place-items-center rounded-full transition"
                       :class="historyModalOpen ? 'bg-[#0f766e]/12' : ''">
-                    <span class="material-symbols-rounded text-[21px] leading-none">history</span>
+                    <span class="text-[21px] leading-none" data-lucide="history"></span>
                     <span class="absolute right-1.5 top-0 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#0f766e] px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[#faf7f0]"
                           x-show="visibleHistory.length > 0" x-text="visibleHistory.length"></span>
                 </span>
@@ -359,7 +358,7 @@
                 <span x-show="favModalOpen" x-cloak class="absolute top-0 h-[2.5px] w-8 rounded-b-full bg-[#ea580c]"></span>
                 <span class="relative grid h-7 w-12 place-items-center rounded-full transition"
                       :class="favModalOpen ? 'bg-[#ea580c]/12' : ''">
-                    <span class="material-symbols-rounded text-[21px] leading-none">bookmark</span>
+                    <span class="text-[21px] leading-none" data-lucide="bookmark"></span>
                     <span class="absolute right-1.5 top-0 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#ea580c] px-1 text-[9px] font-bold leading-none text-white ring-2 ring-[#faf7f0]"
                           x-show="totalFavoritesCount > 0" x-text="totalFavoritesCount"></span>
                 </span>
@@ -382,11 +381,11 @@
              @click.away="favModalOpen = false">
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
-                    <span class="material-symbols-rounded text-[#f97316]">bookmarks</span>
+                    <span class="text-[#f97316]" data-lucide="bookmark"></span>
                     <h3 id="favModalTitle" class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;">Your Favorites</h3>
                 </div>
                 <button type="button" @click="favModalOpen = false" aria-label="Close favorites" class="text-gray-400 hover:text-gray-600 transition">
-                    <span class="material-symbols-rounded">close</span>
+                    <span  data-lucide="x"></span>
                 </button>
             </div>
 
@@ -395,7 +394,7 @@
                 <button type="button" @click="favTab = 'manga'"
                         class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition"
                         :class="favTab === 'manga' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                    <span class="material-symbols-rounded text-[16px]">menu_book</span>
+                    <span class="text-[16px]" data-lucide="book-open"></span>
                     <span>Manga</span>
                     <span class="rounded-full px-1.5 py-0.5 text-[10px]"
                           :class="favTab === 'manga' ? 'bg-white/20 text-white' : 'bg-[#0f766e]/10 text-[#0f766e]'"
@@ -404,7 +403,7 @@
                 <button type="button" @click="favTab = 'anime'"
                         class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition"
                         :class="favTab === 'anime' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                    <span class="material-symbols-rounded text-[16px]">smart_display</span>
+                    <span class="text-[16px]" data-lucide="tv"></span>
                     <span>Anime</span>
                     <span class="rounded-full px-1.5 py-0.5 text-[10px]"
                           :class="favTab === 'anime' ? 'bg-white/20 text-white' : 'bg-[#0f766e]/10 text-[#0f766e]'"
@@ -416,7 +415,7 @@
             <div class="flex-1 overflow-y-auto space-y-3 custom-scroll pr-1">
                 <template x-if="visibleFavorites.length === 0">
                     <div class="py-12 text-center text-[#6f7e75]">
-                        <span class="material-symbols-rounded text-4xl text-[#c1cbbb]">bookmark_border</span>
+                        <span class="text-4xl text-[#c1cbbb]" data-lucide="bookmark"></span>
                         <p class="mt-2 text-sm font-medium" x-text="favTab === 'anime' ? 'No anime saved yet.' : 'No manga saved yet.'"></p>
                         <p class="text-xs text-[#9aa29a]" x-text="favTab === 'anime' ? 'Click &quot;Add to Favorites&quot; on any anime detail page!' : 'Click &quot;Add to Favorites&quot; on your favorite manga page!'"></p>
                     </div>
@@ -435,9 +434,7 @@
                             </div>
                         </a>
                         <button type="button" @click="removeVisibleFav(item)" class="btn-delete-uiverse" title="Remove from favorites" aria-label="Remove from favorites">
-                            <svg viewBox="0 0 448 512" class="delSvgIcon">
-                                <path d="M135.2 17.7L128 32H32C14.3 32 0 46.3 0 64S14.3 96 32 96H416c17.7 0 32-14.3 32-32s-14.3-32-32-32H320l-7.2-14.3C307.4 6.8 296.3 0 284.2 0H163.8c-12.1 0-23.2 6.8-28.6 17.7zM416 128H32L53.2 467c1.6 25.3 22.6 45 47.9 45H346.9c25.3 0 46.3-19.7 47.9-45L416 128z"/>
-                            </svg>
+                            <span data-lucide="trash-2" class="delSvgIcon text-[16px] text-white"></span>
                         </button>
                     </div>
                 </template>
@@ -459,11 +456,11 @@
              @click.away="historyModalOpen = false">
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
-                    <span class="material-symbols-rounded text-[#0f766e]">history</span>
+                    <span class="text-[#0f766e]" data-lucide="history"></span>
                     <h3 id="historyModalTitle" class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;" x-text="isAnimeMode ? 'Watch History' : 'Reading History'">Reading History</h3>
                 </div>
                 <button type="button" @click="historyModalOpen = false" aria-label="Close history" class="text-gray-400 hover:text-gray-600 transition">
-                    <span class="material-symbols-rounded">close</span>
+                    <span  data-lucide="x"></span>
                 </button>
             </div>
 
@@ -471,7 +468,7 @@
             <div class="flex-1 overflow-y-auto space-y-3 custom-scroll pr-1">
                 <template x-if="visibleHistory.length === 0">
                     <div class="py-12 text-center text-[#6f7e75]">
-                        <span class="material-symbols-rounded text-4xl text-[#c1cbbb]" x-text="isAnimeMode ? 'live_tv' : 'auto_stories'">auto_stories</span>
+                        <span class="text-4xl text-[#c1cbbb]" :data-lucide="isAnimeMode ? 'tv' : 'book-open'"></span>
                         <p class="mt-2 text-sm font-medium" x-text="isAnimeMode ? 'No watch history yet.' : 'No reading history yet.'">No reading history yet.</p>
                         <p class="text-xs text-[#9aa29a]" x-text="isAnimeMode ? 'Watch any anime episode and your history will be saved here!' : 'Open any manga chapter and your history will be saved here!'">Open any manga chapter and your history will be saved here!</p>
                     </div>
@@ -488,7 +485,7 @@
                                         <span class="text-xs font-semibold text-[#0f766e]">
                                             Chapter <span x-text="item.chapterNumber"></span>
                                         </span>
-                                        <span class="text-[10px] text-[#84948a]">•</span>
+                                        <span class="text-[10px] text-[#84948a]">â€¢</span>
                                         <span class="text-[10px] text-[#84948a]" x-text="item.readAt"></span>
                                     </div>
                                 </template>
@@ -498,7 +495,7 @@
                                             <span class="text-xs font-semibold text-[#0f766e]">
                                                 Episode <span x-text="item.episodeNumber"></span>
                                             </span>
-                                            <span class="text-[10px] text-[#84948a]">•</span>
+                                            <span class="text-[10px] text-[#84948a]">â€¢</span>
                                             <span class="text-[10px] text-[#84948a]" x-text="fmtTime(item.positionSec) + ' / ' + fmtTime(item.durationSec)"></span>
                                         </div>
                                         <div class="h-1.5 w-full max-w-[220px] rounded-full bg-[#eaddc2] overflow-hidden">
@@ -514,9 +511,7 @@
                                 Continue
                             </a>
                             <button type="button" @click="removeHistoryItem(item)" class="btn-delete-uiverse" title="Remove from history" aria-label="Remove from history">
-                                <svg viewBox="0 0 448 512" class="delSvgIcon">
-                                    <path d="M135.2 17.7L128 32H32C14.3 32 0 46.3 0 64S14.3 96 32 96H416c17.7 0 32-14.3 32-32s-14.3-32-32-32H320l-7.2-14.3C307.4 6.8 296.3 0 284.2 0H163.8c-12.1 0-23.2 6.8-28.6 17.7zM416 128H32L53.2 467c1.6 25.3 22.6 45 47.9 45H346.9c25.3 0 46.3-19.7 47.9-45L416 128z"/>
-                                </svg>
+                                <span data-lucide="trash-2" class="delSvgIcon text-[16px] text-white"></span>
                             </button>
                         </div>
                     </div>
@@ -546,11 +541,11 @@
              @click.away="settingsModalOpen = false">
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
-                    <span class="material-symbols-rounded text-[#0f766e]">settings</span>
+                    <span class="text-[#0f766e]" data-lucide="settings"></span>
                     <h3 id="settingsModalTitle" class="text-lg font-bold text-[#172a37]">Settings</h3>
                 </div>
                 <button type="button" @click="settingsModalOpen = false" aria-label="Close settings" class="text-gray-400 hover:text-gray-600 transition">
-                    <span class="material-symbols-rounded">close</span>
+                    <span  data-lucide="x"></span>
                 </button>
             </div>
 
@@ -565,19 +560,19 @@
                         <button type="button" @click="setTheme('light')"
                                 class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
                                 :class="themeMode === 'light' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                            <span class="material-symbols-rounded text-[15px]">light_mode</span>
+                            <span class="text-[15px]" data-lucide="sun"></span>
                             Light
                         </button>
                         <button type="button" @click="setTheme('dark')"
                                 class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
                                 :class="themeMode === 'dark' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                            <span class="material-symbols-rounded text-[15px]">dark_mode</span>
+                            <span class="text-[15px]" data-lucide="moon"></span>
                             Dark
                         </button>
                         <button type="button" @click="setTheme('system')"
                                 class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
                                 :class="themeMode === 'system' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                            <span class="material-symbols-rounded text-[15px]">contrast</span>
+                            <span class="text-[15px]" data-lucide="monitor"></span>
                             System
                         </button>
                     </div>
@@ -590,11 +585,11 @@
                     <div class="flex flex-wrap gap-2 pt-1">
                         <button type="button" @click="exportLocalData()"
                                 class="inline-flex items-center gap-1 rounded-xl bg-[#0f766e] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#115e59]">
-                            <span class="material-symbols-rounded text-[15px]">download</span>
+                            <span class="text-[15px]" data-lucide="download"></span>
                             Export Backup
                         </button>
                         <label class="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#dcd2bd] bg-white px-3 py-1.5 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e]">
-                            <span class="material-symbols-rounded text-[15px]">upload</span>
+                            <span class="text-[15px]" data-lucide="upload"></span>
                             Import Backup
                             <input type="file" accept="application/json,.json" class="hidden" @change="importLocalData($event)">
                         </label>

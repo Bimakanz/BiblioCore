@@ -1,4 +1,4 @@
-<x-manga-layout title="BiblioAnime — Watch Anime with English Subs for Free">
+<x-manga-layout title="BiblioAnime â€” Watch Anime with English Subs for Free">
     @if($mode === 'home')
         {{-- ===== HERO SLIDER: Full-bleed iQIYI-inspired layout ===== --}}
         @if(!empty($hero))
@@ -117,7 +117,7 @@
                         <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end px-4 sm:px-6 lg:px-7 pt-20 pb-14 sm:pb-16 lg:pb-16 z-30">
                             <div class="max-w-2xl space-y-3 sm:space-y-4">
                                 <div class="inline-flex w-fit items-center gap-1.5 rounded-full bg-[#f97316] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:px-3.5 sm:text-[11px] shadow-sm">
-                                    <span class="material-symbols-rounded text-sm">local_fire_department</span>
+                                    <span class="text-sm" data-lucide="flame"></span>
                                     Trending #{{ $i + 1 }}
                                 </div>
 
@@ -128,7 +128,7 @@
                                 <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-white/90 sm:gap-2 sm:text-xs">
                                     @if($slide['score'])
                                         <span class="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 backdrop-blur-md">
-                                            <span class="material-symbols-rounded text-sm text-[#fbbf24]">star</span>{{ $slide['score'] }}
+                                            <span class="text-sm text-[#fbbf24]" data-lucide="star"></span>{{ $slide['score'] }}
                                         </span>
                                     @endif
                                     @if($slide['year'])
@@ -148,7 +148,7 @@
                                 <div class="flex flex-wrap items-center gap-2.5 pt-1 sm:gap-3">
                                     <a href="{{ route('anime.show', ['id' => $slide['id']]) }}"
                                        class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-lg transition hover:bg-[#f97316] hover:text-white sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm">
-                                        <span class="material-symbols-rounded text-[18px] sm:text-xl">play_circle</span> Watch Now
+                                        <span class="text-[18px] sm:text-xl" data-lucide="circle-play"></span> Watch Now
                                     </a>
                                     <a href="{{ route('anime.index', ['category' => 'trending']) }}"
                                        class="inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-black/20 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm">
@@ -219,7 +219,7 @@
                                 </div>
                             </div>
                             <span class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#0f766e] text-white transition group-hover:bg-[#115e59]">
-                                <span class="material-symbols-rounded text-[18px]">play_arrow</span>
+                                <span class="text-[18px]" data-lucide="play"></span>
                             </span>
                         </a>
                     </template>
@@ -305,7 +305,7 @@
                                     </span>
                                     @if($anime['score'])
                                         <span class="inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-xs font-bold text-white tabular-nums">
-                                            <span class="material-symbols-rounded text-[13px] text-[#fbbf24]">star</span>{{ $anime['score'] }}
+                                            <span class="text-[13px] text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
                                         </span>
                                     @endif
                                 </div>
@@ -345,7 +345,7 @@
                                             </span>
                                             @if($anime['score'])
                                                 <span class="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
-                                                    <span class="material-symbols-rounded text-[11px] text-[#fbbf24]">star</span>{{ $anime['score'] }}
+                                                    <span class="text-[11px] text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
                                                 </span>
                                             @endif
                                         </div>
@@ -389,12 +389,12 @@
 
                             <div class="relative flex items-center justify-between gap-2">
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-[#fbbf24] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-[#172a37] shadow-sm">
-                                    <span class="material-symbols-rounded text-[15px]">workspace_premium</span>
+                                    <span class="text-[15px]" data-lucide="award"></span>
                                     #1 Highest Rated
                                 </span>
                                 @if($topPick['score'])
                                     <span class="inline-flex items-center gap-1 rounded-full bg-black/65 px-3 py-1 text-sm font-extrabold text-white tabular-nums">
-                                        <span class="material-symbols-rounded text-[15px] text-[#fbbf24]">star</span>{{ number_format((float) $topPick['score'], 1) }}
+                                        <span class="text-[15px] text-[#fbbf24]" data-lucide="star"></span>{{ number_format((float) $topPick['score'], 1) }}
                                     </span>
                                 @endif
                             </div>
@@ -415,7 +415,7 @@
                                 @endif
                                 <div class="pt-1">
                                     <span class="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-sm transition group-hover:bg-[#f97316] group-hover:text-white">
-                                        <span class="material-symbols-rounded text-[17px]">play_circle</span>
+                                        <span class="text-[17px]" data-lucide="circle-play"></span>
                                         Watch Now
                                     </span>
                                 </div>
@@ -442,7 +442,7 @@
                                     </div>
                                     @if($anime['score'])
                                         <span class="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-[#fef3c7] px-2.5 py-1 text-xs font-bold text-[#92400e] tabular-nums">
-                                            <span class="material-symbols-rounded text-[13px] text-[#f59e0b]">star</span>{{ number_format((float) $anime['score'], 1) }}
+                                            <span class="text-[13px] text-[#f59e0b]" data-lucide="star"></span>{{ number_format((float) $anime['score'], 1) }}
                                         </span>
                                     @endif
                                 </a>
@@ -503,20 +503,20 @@
                 {{-- Genre: single dropdown button --}}
                 <div class="relative" x-data="{ open: false }" @keydown.escape="open = false">
                     <button type="button" @click="open = !open" class="inline-flex items-center gap-2 rounded-full border border-[#dcd2bd] bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-sm transition hover:border-[#0f766e]/50">
-                        <span class="material-symbols-rounded text-base text-[#0f766e]">theater_comedy</span>
+                        <span class="text-base text-[#0f766e]" data-lucide="tag"></span>
                         Genre: <span class="text-[#0f766e]">{{ $currentGenre ?: 'All Genres' }}</span>
-                        <span class="material-symbols-rounded text-base transition-transform duration-200" :class="open ? 'rotate-180' : ''">expand_more</span>
+                        <span class="text-base transition-transform duration-200" data-lucide="chevron-down" :class="open ? 'rotate-180' : ''"></span>
                     </button>
                     <div x-show="open" x-cloak @click.outside="open = false" class="absolute left-0 z-30 mt-2 w-56 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white p-1.5 shadow-[0_20px_45px_-18px_rgba(23,42,55,0.45)]">
                         <div class="custom-scroll max-h-72 overflow-y-auto">
                             <a href="{{ route('anime.index', array_merge(request()->except(['genre', 'page']), [])) }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ !$currentGenre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                 All Genres
-                                @if(!$currentGenre)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                @if(!$currentGenre)<span class="text-sm" data-lucide="check"></span>@endif
                             </a>
                             @foreach($genres as $genre)
                                 <a href="{{ route('anime.index', array_merge(request()->except(['page']), ['genre' => $genre])) }}" class="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition {{ $currentGenre === $genre ? 'bg-[#0f766e] text-white' : 'text-[#4c5b54] hover:bg-[#f6f1e8]' }}">
                                     {{ $genre }}
-                                    @if($currentGenre === $genre)<span class="material-symbols-rounded text-sm">check</span>@endif
+                                    @if($currentGenre === $genre)<span class="text-sm" data-lucide="check"></span>@endif
                                 </a>
                             @endforeach
                         </div>
@@ -526,7 +526,7 @@
 
             @if(empty($animes))
                 <div class="rounded-3xl border border-[#dcd2bd] bg-white/70 py-16 text-center">
-                    <span class="material-symbols-rounded text-4xl text-[#c1cbbb]">search_off</span>
+                    <span class="text-4xl text-[#c1cbbb]" data-lucide="search-x"></span>
                     <p class="mt-2 text-sm font-medium text-[#6f7e75]">No matching anime found. Try another keyword or filter.</p>
                 </div>
             @else

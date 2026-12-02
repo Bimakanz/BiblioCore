@@ -10,11 +10,11 @@
 @if ($href)
     <a href="{{ $href }}" {{ $attributes->merge(['class' => $classes]) }}>
         {{ $slot }}
-        <span class="material-symbols-rounded text-[15px] leading-none transition-transform duration-200 group-hover:translate-x-0.5">arrow_forward</span>
+        <span class="text-[15px] leading-none transition-transform duration-200 group-hover:translate-x-0.5" data-lucide="arrow-right"></span>
     </a>
 @else
     <button type="button" {{ $attributes->merge(['class' => $classes]) }}>
         {{ $slot }}
-        <span class="material-symbols-rounded text-[15px] leading-none transition-transform duration-200 group-hover:translate-x-0.5">arrow_forward</span>
+        <span class="text-[15px] leading-none transition-transform duration-200 group-hover:translate-x-0.5" data-lucide="arrow-right"></span>
     </button>
 @endif

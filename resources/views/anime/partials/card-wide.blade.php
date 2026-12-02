@@ -7,11 +7,11 @@
         <span class="absolute left-3 top-3 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{{ $anime['format'] }}</span>
         @if($anime['score'])
             <span class="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-bold text-white">
-                <span class="material-symbols-rounded text-xs text-[#fbbf24]">star</span>{{ $anime['score'] }}
+                <span class="text-xs text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
             </span>
         @endif
         <span class="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#f97316] text-white opacity-0 shadow-lg transition group-hover:opacity-100">
-            <span class="material-symbols-rounded">play_arrow</span>
+            <span  data-lucide="play"></span>
         </span>
         <span class="absolute bottom-3 left-3 rounded-full bg-[#0f766e] px-2.5 py-0.5 text-[10px] font-bold text-white">{{ $anime['status'] }}</span>
     </div>

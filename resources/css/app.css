@@ -12,6 +12,22 @@ body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
+/* Lucide icon wrapper: inherits font-size (1em) so Tailwind text-* classes size icons consistently */
+[data-lucide] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+[data-lucide] > svg.lucide-svg {
+    width: 1em;
+    height: 1em;
+    display: block;
+}
+
 .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;

@@ -15,12 +15,12 @@
                  class="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105"
                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
             <div class="hidden h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#164e63] via-[#0f766e] to-[#134e4a] p-3 text-center text-white">
-                <span class="material-symbols-rounded mb-1 text-3xl text-[#fde68a]">auto_stories</span>
+                <span class="mb-1 text-3xl text-[#fde68a]" data-lucide="book-open"></span>
                 <span class="line-clamp-3 text-[11px] font-bold leading-snug">{{ $item['title'] }}</span>
             </div>
         @else
             <div class="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#164e63] via-[#0f766e] to-[#134e4a] p-3 text-center text-white">
-                <span class="material-symbols-rounded mb-1 text-3xl text-[#fde68a]">auto_stories</span>
+                <span class="mb-1 text-3xl text-[#fde68a]" data-lucide="book-open"></span>
                 <span class="line-clamp-3 text-[11px] font-bold leading-snug">{{ $item['title'] }}</span>
             </div>
         @endif
@@ -46,7 +46,7 @@
                 class="absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-full transition"
                 :class="isFav('{{ $item['id'] }}') ? 'bg-[#f97316] text-white shadow-md' : 'bg-[#0f172a]/70 text-white/95 hover:bg-[#0f172a]/85'"
                 aria-label="Save {{ $item['title'] }} to favorites">
-            <span class="material-symbols-rounded text-[17px]">bookmark</span>
+            <span class="text-[17px]" data-lucide="bookmark"></span>
         </button>
     </div>
 

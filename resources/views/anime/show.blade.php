@@ -1,5 +1,5 @@
 <x-manga-layout
-    :title="$anime['title'] . ' — BiblioAnime'"
+    :title="$anime['title'] . ' â€” BiblioAnime'"
     :description="$anime['description'] ?? ''"
     :ogImage="$anime['bannerUrl'] ?: ($anime['coverUrl'] ?? null)">
     <div class="w-full">
@@ -33,10 +33,10 @@
                 <div class="mb-6 flex flex-wrap items-center gap-2 text-xs">
                     <a href="{{ route('anime.index') }}"
                        class="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/25 px-3 py-1.5 font-semibold text-white/90 backdrop-blur-md transition hover:bg-black/40 hover:text-white">
-                        <span class="material-symbols-rounded text-[16px]">arrow_back</span>
+                        <span class="text-[16px]" data-lucide="arrow-left"></span>
                         <span>Back to Anime</span>
                     </a>
-                    <span class="material-symbols-rounded text-sm text-white/40">chevron_right</span>
+                    <span class="text-sm text-white/40" data-lucide="chevron-right"></span>
                     <span class="max-w-[60vw] truncate font-medium text-white/70">{{ $anime['title'] }}</span>
                 </div>
 
@@ -73,7 +73,7 @@
                         <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs font-semibold">
                             @if($anime['score'])
                                 <span class="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1 text-white backdrop-blur-sm">
-                                    <span class="material-symbols-rounded text-[15px] text-[#f59e0b]">star</span>
+                                    <span class="text-[15px] text-[#f59e0b]" data-lucide="star"></span>
                                     <span class="text-white/60">Score:</span>
                                     <strong class="font-bold text-white">{{ $anime['score'] }}/10</strong>
                                 </span>
@@ -120,7 +120,7 @@
                                 <template x-if="entry">
                                     <a :href="'/anime/{{ $anime['id'] }}/watch?ep=' + encodeURIComponent(entry.episodeId || '') + '&n=' + encodeURIComponent(entry.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((entry.positionSec || 0) - 5))"
                                        class="inline-flex flex-wrap items-center gap-2 rounded-full bg-[#f97316] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-[#ea580c]">
-                                        <span class="material-symbols-rounded">resume</span>
+                                        <span  data-lucide="play"></span>
                                         Resume Episode <span x-text="entry.episodeNumber"></span>
                                         <span class="text-[11px] font-semibold text-white/80" x-text="entry.durationSec > 0 ? fmt(entry.positionSec) + ' / ' + fmt(entry.durationSec) : ''"></span>
                                         <span class="text-[11px] font-semibold text-white/80" x-text="rel(entry.updatedAt || entry.watchedAt)"></span>
@@ -133,7 +133,7 @@
                                     @click="toggleAnimeFav({ id: @js($anime['id']), title: @js($anime['title']), coverUrl: @js($anime['coverUrl'] ?? ''), status: @js($anime['status'] ?? 'Ongoing'), format: @js($anime['format'] ?? 'TV') })"
                                     class="inline-flex items-center gap-1.5 rounded-full border px-4 py-2.5 text-xs font-bold backdrop-blur-md transition shadow-sm"
                                     :class="isAnimeFav(@js($anime['id'])) ? 'border-[#f97316] bg-[#f97316] text-white hover:bg-[#ea580c]' : 'border-white/25 bg-white/15 text-white hover:bg-white/25'">
-                                <span class="material-symbols-rounded text-[18px]" x-text="isAnimeFav(@js($anime['id'])) ? 'bookmark_added' : 'bookmark_add'"></span>
+                                <span class="text-[18px]" :data-lucide="isAnimeFav(@js($anime['id'])) ? 'bookmark-check' : 'bookmark-plus'"></span>
                                 <span x-text="isAnimeFav(@js($anime['id'])) ? 'Saved in Favorites' : 'Add to Favorites'"></span>
                             </button>
                         </div>
@@ -141,7 +141,7 @@
                         @if(!$available)
                         <div class="w-full max-w-2xl rounded-2xl border border-amber-500/30 bg-black/40 px-5 py-4 text-left backdrop-blur-sm">
                             <p class="flex items-center gap-2 text-sm font-bold text-amber-300">
-                                <span class="material-symbols-rounded text-base">info</span>
+                                <span class="text-base" data-lucide="info"></span>
                                 Not available to watch
                             </p>
                             <p class="mt-1 text-xs leading-relaxed text-amber-100/80">
@@ -260,7 +260,7 @@
                                 </p>
                             </div>
                             <div class="relative">
-                                <span class="material-symbols-rounded pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base text-[#84948a]">search</span>
+                                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base text-[#84948a]" data-lucide="search"></span>
                                 <input type="text" x-model="query" placeholder="Search episodes..."
                                        aria-label="Search episodes"
                                        class="h-9 w-44 rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] pl-9 pr-3 text-xs text-[#172a37] placeholder:text-[#9aa29a] focus:border-[#0f766e] focus:bg-white focus:outline-none sm:w-52" />
@@ -289,7 +289,7 @@
                             </div>
 
                             <div x-show="!loading && !failed && episodes.length === 0" x-cloak class="py-10 text-center">
-                                <span class="material-symbols-rounded text-4xl text-[#c1cbbb]">live_tv</span>
+                                <span class="text-4xl text-[#c1cbbb]" data-lucide="tv"></span>
                                 <p class="mt-2 text-sm font-medium text-[#6f7e75]">Episodes are not available from the streaming source for this title.</p>
                             </div>
 
@@ -298,7 +298,7 @@
                                     <a :href="'/anime/{{ $anime['id'] }}/watch?ep=' + encodeURIComponent(ep.id) + '&n=' + ep.number"
                                        class="group flex items-center gap-2.5 rounded-xl border border-[#eaddc2] bg-[#fbf9f4] px-3 py-2.5 transition hover:border-[#0f766e]/50 hover:bg-[#0f766e]/5">
                                         <span class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full bg-[#172a37] text-white transition group-hover:bg-[#f97316]">
-                                            <span class="material-symbols-rounded text-base">play_arrow</span>
+                                            <span class="text-base" data-lucide="play"></span>
                                         </span>
                                         <span class="min-w-0">
                                             <span class="block font-mono text-xs font-semibold text-[#172a37]">EP <span x-text="ep.number"></span></span>
@@ -311,13 +311,13 @@
                     </section>
                     @else
                     <section class="rounded-2xl border border-[#e0d9c8] bg-white/85 p-8 text-center shadow-sm">
-                        <span class="material-symbols-rounded text-4xl text-[#c1cbbb]">tv_off</span>
+                        <span class="text-4xl text-[#c1cbbb]" data-lucide="monitor-off"></span>
                         <p class="mt-2 text-sm font-bold text-[#172a37]">Episode list hidden</p>
                         <p class="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#6f7e75]">
                             This title has no video source on any provider. To avoid misleading you, the episode list and play buttons stay hidden until a digital release is available.
                         </p>
                         <a href="{{ route('anime.index') }}" class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#0f766e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#115e59]">
-                            <span class="material-symbols-rounded text-base">arrow_back</span>
+                            <span class="text-base" data-lucide="arrow-left"></span>
                             Back to anime catalog
                         </a>
                     </section>
@@ -377,7 +377,7 @@
                     @if($available)
                         <a href="#episode-list"
                            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0f766e] px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59]">
-                            <span class="material-symbols-rounded text-base">playlist_play</span>
+                            <span class="text-base" data-lucide="list-video"></span>
                             Choose episode
                         </a>
                     @endif

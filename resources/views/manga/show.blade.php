@@ -1,5 +1,5 @@
 <x-manga-layout
-    :title="$manga['title'] . ' — Read Manga Online on BiblioManga'"
+    :title="$manga['title'] . ' â€” Read Manga Online on BiblioManga'"
     :description="$manga['description'] ?? ''"
     :ogImage="$manga['coverUrl'] ?? null">
     <div class="w-full"
@@ -236,10 +236,10 @@
                 <div class="mb-6 flex flex-wrap items-center gap-2 text-xs">
                     <a href="{{ route('manga.index') }}"
                        class="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/25 px-3 py-1.5 font-semibold text-white/90 backdrop-blur-md transition hover:bg-black/40 hover:text-white">
-                        <span class="material-symbols-rounded text-[16px]">arrow_back</span>
+                        <span class="text-[16px]" data-lucide="arrow-left"></span>
                         <span>Back to Catalog</span>
                     </a>
-                    <span class="material-symbols-rounded text-sm text-white/40">chevron_right</span>
+                    <span class="text-sm text-white/40" data-lucide="chevron-right"></span>
                     <span class="max-w-[60vw] truncate font-medium text-white/70">{{ $manga['title'] }}</span>
                 </div>
 
@@ -252,12 +252,12 @@
                                      class="h-full w-full object-cover object-top"
                                      onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
                                 <div class="hidden h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#164e63] via-[#0f766e] to-[#134e4a] p-4 text-center text-white">
-                                    <span class="material-symbols-rounded mb-2 text-4xl text-[#fde68a]">auto_stories</span>
+                                    <span class="mb-2 text-4xl text-[#fde68a]" data-lucide="book-open"></span>
                                     <span class="text-xs font-bold leading-snug">{{ $manga['title'] }}</span>
                                 </div>
                             @else
                                 <div class="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#164e63] via-[#0f766e] to-[#134e4a] p-4 text-center text-white">
-                                    <span class="material-symbols-rounded mb-2 text-4xl text-[#fde68a]">auto_stories</span>
+                                    <span class="mb-2 text-4xl text-[#fde68a]" data-lucide="book-open"></span>
                                     <span class="text-xs font-bold leading-snug">{{ $manga['title'] }}</span>
                                 </div>
                             @endif
@@ -362,7 +362,7 @@
 
                     <div class="flex flex-wrap items-center gap-2 border-b border-[#e0d9c8] px-4 py-3">
                         <label class="flex h-9 min-w-[160px] flex-1 items-center gap-2 rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] px-3 focus-within:border-[#0f766e]">
-                            <span class="material-symbols-rounded text-base text-[#84948a]">search</span>
+                            <span class="text-base text-[#84948a]" data-lucide="search"></span>
                             <span class="sr-only">Search chapters</span>
                             <input type="search" x-model="chapterQuery" inputmode="numeric"
                                    placeholder="Search chapter number or title..."
@@ -370,7 +370,7 @@
                         </label>
                         <button type="button" @click="sortAsc = !sortAsc"
                                 class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] px-3 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:text-[#0f766e]">
-                            <span class="material-symbols-rounded text-base">swap_vert</span>
+                            <span class="text-base" data-lucide="arrow-up-down"></span>
                             <span class="font-mono text-[10px]" x-text="sortAsc ? 'ASC' : 'DESC'"></span>
                         </button>
                     </div>
@@ -391,11 +391,11 @@
                         </div>
 
                         <div x-show="!loading && loadError" x-cloak class="px-4 py-12 text-center">
-                            <span class="material-symbols-rounded text-4xl text-[#c1cbbb]">cloud_off</span>
+                            <span class="text-4xl text-[#c1cbbb]" data-lucide="cloud-off"></span>
                             <p class="mt-2 text-sm font-medium text-[#6f7e75]">Failed to load the chapter list.</p>
                             <button type="button" @click="fetchChapters()"
                                     class="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0f766e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#115e59]">
-                                <span class="material-symbols-rounded text-sm">refresh</span>
+                                <span class="text-sm" data-lucide="refresh-cw"></span>
                                 Try again
                             </button>
                         </div>
@@ -426,7 +426,7 @@
                                     <a :href="readUrl(chap)" :target="chap.externalUrl ? '_blank' : null"
                                        class="inline-flex flex-shrink-0 items-center gap-1 rounded-lg bg-[#0f766e]/10 px-3 py-1.5 text-[11px] font-bold text-[#0f766e] transition group-hover:bg-[#0f766e] group-hover:text-white">
                                         <span x-text="chap.externalUrl ? 'Open' : 'Read'"></span>
-                                        <span class="material-symbols-rounded text-sm" x-text="chap.externalUrl ? 'open_in_new' : 'arrow_forward'"></span>
+                                        <span class="text-sm" :data-lucide="chap.externalUrl ? 'external-link' : 'arrow-right'"></span>
                                     </a>
                                 </div>
                             </template>
@@ -435,7 +435,7 @@
                         <div x-show="!loading && !loadError && filteredCount > visibleLimit" x-cloak class="pt-2 text-center">
                             <button type="button" @click="visibleLimit += 100"
                                     class="inline-flex items-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] px-5 py-2 text-xs font-bold text-[#0f766e] transition hover:bg-[#0f766e]/10">
-                                <span class="material-symbols-rounded text-sm">expand_more</span>
+                                <span class="text-sm" data-lucide="chevron-down"></span>
                                 Load more
                             </button>
                         </div>
@@ -479,7 +479,7 @@
                         @click="toggleFav({ id: '{{ $manga['id'] }}', title: '{{ addslashes($manga['title']) }}', coverUrl: '{{ $manga['coverUrl'] }}', status: '{{ addslashes($manga['status']) }}' })"
                         class="flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition"
                         :class="isFav('{{ $manga['id'] }}') ? 'border-[#f97316] bg-[#f97316] text-white shadow-md' : 'border-[#f97316]/30 bg-[#f97316]/10 text-[#ea580c] hover:bg-[#f97316]/15'">
-                    <span class="material-symbols-rounded text-base" x-text="isFav('{{ $manga['id'] }}') ? 'bookmark_added' : 'bookmark_add'"></span>
+                    <span class="text-base" :data-lucide="isFav('{{ $manga['id'] }}') ? 'bookmark-check' : 'bookmark-plus'"></span>
                     <span x-text="isFav('{{ $manga['id'] }}') ? 'Saved to favorites' : 'Add to favorites'"></span>
                 </button>
 
@@ -488,14 +488,14 @@
                     <template x-if="chapterData.first">
                         <a :href="readUrl(chapterData.first)"
                            class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0f766e] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59]">
-                            <span class="material-symbols-rounded text-base">play_arrow</span>
+                            <span class="text-base" data-lucide="play"></span>
                             First chapter <span class="font-mono" x-text="chapterData.first.chapter"></span>
                         </a>
                     </template>
                     <template x-if="chapterData.latest && (!chapterData.first || chapterData.latest.id !== chapterData.first.id)">
                         <a :href="readUrl(chapterData.latest)"
                            class="flex w-full items-center justify-center gap-2 rounded-xl border border-[#dcd2bd] bg-white px-4 py-2.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:text-[#0f766e]">
-                            <span class="material-symbols-rounded text-base">skip_next</span>
+                            <span class="text-base" data-lucide="skip-forward"></span>
                             Latest chapter <span class="font-mono" x-text="chapterData.latest.chapter"></span>
                         </a>
                     </template>

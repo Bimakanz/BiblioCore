@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Ch. {{ $currentChapter['chapter'] }} — {{ $manga['title'] }} | BiblioManga</title>
+    <title>Ch. {{ $currentChapter['chapter'] }} â€” {{ $manga['title'] }} | BiblioManga</title>
 
     {{-- Animated site icon. The ICO is the static fallback for Safari. --}}
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
@@ -13,7 +13,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:wght@300;400;500;600&display=swap" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -321,7 +320,7 @@
             if (newUrl) {
                 window.history.pushState(null, '', newUrl);
             }
-            document.title = 'Ch. ' + this.currentChapter.chapter + ' — ' + this.mangaTitle + ' | BiblioManga';
+            document.title = 'Ch. ' + this.currentChapter.chapter + ' â€” ' + this.mangaTitle + ' | BiblioManga';
 
             this.saveHistory();
             window.scrollTo({ top: 0, behavior: 'instant' });
@@ -474,7 +473,7 @@
                 class="flex h-8 w-8 items-center justify-center rounded-xl transition"
                 :class="prevChapter ? 'bg-white/5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer' : 'text-white/20 cursor-not-allowed'"
                 :title="prevChapter ? ('Previous Chapter (Ch. ' + prevChapter.chapter + ')') : 'No previous chapter'">
-            <span class="material-symbols-rounded text-lg">chevron_left</span>
+            <span class="text-lg" data-lucide="chevron-left"></span>
         </button>
 
         <!-- Chapter Display -->
@@ -494,7 +493,7 @@
                 class="flex h-8 w-8 items-center justify-center rounded-xl transition"
                 :class="nextChapter ? 'bg-white/5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer' : 'text-white/20 cursor-not-allowed'"
                 :title="nextChapter ? ('Next Chapter (Ch. ' + nextChapter.chapter + ')') : 'No next chapter'">
-            <span class="material-symbols-rounded text-lg">chevron_right</span>
+            <span class="text-lg" data-lucide="chevron-right"></span>
         </button>
 
     </div>
@@ -515,7 +514,7 @@
            @click.stop
            class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition"
            title="Back to Home">
-            <span class="material-symbols-rounded text-2xl">home</span>
+            <span class="text-2xl" data-lucide="home"></span>
         </a>
 
         <!-- Tombol Reading Mode Toggle (Bentuk Buku Terbuka: Slide <=> Webtoon) -->
@@ -524,7 +523,7 @@
                 :title="mode === 'paged' ? 'Mode: Slide (Click to switch to Webtoon)' : 'Mode: Webtoon (Click to switch to Slide)'"
                 class="flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-white/15 relative"
                 :class="mode === 'paged' ? 'text-[#2dd4bf] bg-white/10' : 'text-white/80 hover:text-white'">
-            <span class="material-symbols-rounded text-2xl">menu_book</span>
+            <span class="text-2xl" data-lucide="book-open"></span>
             <span class="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full"
                   :class="mode === 'paged' ? 'bg-[#2dd4bf]' : 'bg-amber-400'"></span>
         </button>
@@ -536,7 +535,7 @@
                 :title="handMode === 'left' ? 'Left-Hand Mode Active (Tap left for Next)' : 'Right-Hand Mode Active (Tap right for Next)'"
                 class="flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-white/15 relative"
                 :class="handMode === 'left' ? 'text-amber-400 bg-white/10 ring-1 ring-amber-400/40' : 'text-white/80 hover:text-white'">
-            <span class="material-symbols-rounded text-2xl">pan_tool_alt</span>
+            <span class="text-2xl" data-lucide="hand"></span>
             <span class="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black uppercase text-white shadow"
                   :class="handMode === 'left' ? 'bg-amber-500' : 'bg-gray-600'">
                 <span x-text="handMode === 'left' ? 'L' : 'R'"></span>
@@ -548,7 +547,7 @@
                 @click.stop="showChapterList = true"
                 :title="'Chapter List (' + chapters.length + ')'"
                 class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition">
-            <span class="material-symbols-rounded text-2xl">toc</span>
+            <span class="text-2xl" data-lucide="list"></span>
         </button>
 
         <!-- Tombol Kembali ke Detail Manga / Chapter List -->
@@ -556,7 +555,7 @@
            @click.stop
            class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition"
            title="Manga Details & Chapter List">
-            <span class="material-symbols-rounded text-2xl">format_list_bulleted</span>
+            <span class="text-2xl" data-lucide="list"></span>
         </a>
 
         <!-- Tombol Fullscreen -->
@@ -564,7 +563,7 @@
                 @click.stop="toggleFullscreen()"
                 title="Fullscreen"
                 class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition">
-            <span class="material-symbols-rounded text-2xl" x-text="isFullscreen ? 'fullscreen_exit' : 'fullscreen'">fullscreen</span>
+            <span class="text-2xl" :data-lucide="isFullscreen ? 'minimize' : 'maximize'"></span>
         </button>
 
     </div>
@@ -590,7 +589,7 @@
                 <button type="button" @click="showChapterList = false"
                         class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/10 hover:text-white"
                         title="Close">
-                    <span class="material-symbols-rounded text-xl">close</span>
+                    <span class="text-xl" data-lucide="x"></span>
                 </button>
             </div>
             <div id="readerChapterList" class="flex-1 space-y-1.5 overflow-y-auto px-3 py-3"
@@ -675,7 +674,7 @@
                         <!-- Error fallback box -->
                         <div x-show="showError && !loaded"
                              class="absolute inset-0 flex flex-col items-center justify-center p-6 bg-[#1a1315] text-center space-y-2">
-                            <span class="material-symbols-rounded text-2xl text-amber-500">broken_image</span>
+                            <span class="text-2xl text-amber-500" data-lucide="image-off"></span>
                             <p class="text-xs text-white/80">Page <span x-text="p.page"></span> failed to load.</p>
                             <button type="button" @click.stop="retry()"
                                     class="rounded-full bg-[#0f766e] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#115e59]">
@@ -693,13 +692,13 @@
                         class="inline-flex items-center gap-2 rounded-full bg-[#0f766e] px-6 py-3 text-sm font-bold text-white shadow-lg transition hover:bg-[#115e59]">
                     Next Chapter
                     <span class="text-white/70">Ch. <span x-text="nextChapter ? nextChapter.chapter : ''"></span></span>
-                    <span class="material-symbols-rounded text-lg">arrow_forward</span>
+                    <span class="text-lg" data-lucide="arrow-right"></span>
                 </button>
                 <p x-show="!nextChapter && chapters.length > 0" class="text-sm font-semibold text-white/50">
                     You have reached the latest chapter.
                 </p>
                 <p x-show="!nextChapter && chapters.length === 0" class="text-sm font-semibold text-white/50">
-                    Loading chapter list…
+                    Loading chapter listâ€¦
                 </p>
                 <p x-show="nextChapter" class="mt-2 text-[11px] font-medium text-white/35">
                     Keep scrolling to continue automatically.
@@ -777,7 +776,7 @@
                         <!-- Error fallback in Slide mode -->
                         <div x-show="pShowError && !pLoaded"
                              class="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center space-y-3 z-30">
-                            <span class="material-symbols-rounded text-3xl text-amber-500">broken_image</span>
+                            <span class="text-3xl text-amber-500" data-lucide="image-off"></span>
                             <p class="text-xs text-white/80">Page <span x-text="p.page"></span> failed to load.</p>
                             <button type="button" @click.stop="retry()"
                                     class="rounded-full bg-[#0f766e] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#115e59]">
@@ -794,13 +793,13 @@
                         class="inline-flex items-center gap-2 rounded-full bg-[#0f766e] px-5 py-2.5 text-sm font-bold text-white shadow-xl transition hover:bg-[#115e59]">
                     Next Chapter
                     <span class="text-white/70">Ch. <span x-text="nextChapter ? nextChapter.chapter : ''"></span></span>
-                    <span class="material-symbols-rounded text-lg">arrow_forward</span>
+                    <span class="text-lg" data-lucide="arrow-right"></span>
                 </button>
                 <p x-show="!nextChapter && chapters.length > 0" class="rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white/70">
                     You have reached the latest chapter.
                 </p>
                 <p x-show="!nextChapter && chapters.length === 0" class="rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white/70">
-                    Loading chapter list…
+                    Loading chapter listâ€¦
                 </p>
             </div>
         </div>
@@ -813,7 +812,7 @@
             x-transition
             class="fixed bottom-6 right-6 z-40 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0f766e] text-white shadow-xl shadow-[#0f766e]/40 transition hover:scale-110 hover:bg-[#115e59]"
             title="Scroll to Top">
-        <span class="material-symbols-rounded text-xl">arrow_upward</span>
+        <span class="text-xl" data-lucide="arrow-up"></span>
     </button>
 
     @include('partials.animated-favicon')

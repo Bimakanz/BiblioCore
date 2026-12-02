@@ -1,0 +1,185 @@
+import {
+    createElement,
+    AlertCircle,
+    AlertTriangle,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    ArrowUpDown,
+    Award,
+    BookOpen,
+    Bookmark,
+    BookmarkCheck,
+    BookmarkPlus,
+    Captions,
+    CaptionsOff,
+    Check,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    CirclePlay,
+    CloudOff,
+    Compass,
+    Download,
+    ExternalLink,
+    Flame,
+    Gauge,
+    Globe,
+    Hand,
+    History,
+    Home,
+    ImageOff,
+    Info,
+    List,
+    ListVideo,
+    Lock,
+    Maximize,
+    Minimize,
+    Monitor,
+    MonitorOff,
+    Moon,
+    Pause,
+    PictureInPicture2,
+    Play,
+    RefreshCw,
+    RotateCcw,
+    RotateCw,
+    Search,
+    SearchX,
+    Settings,
+    SkipBack,
+    SkipForward,
+    SlidersHorizontal,
+    Star,
+    Sun,
+    Tag,
+    Trash2,
+    Tv,
+    Upload,
+    Volume1,
+    Volume2,
+    VolumeX,
+    X,
+} from 'lucide';
+
+const ICONS = {
+    'alert-circle': AlertCircle,
+    'alert-triangle': AlertTriangle,
+    'arrow-left': ArrowLeft,
+    'arrow-right': ArrowRight,
+    'arrow-up': ArrowUp,
+    'arrow-up-down': ArrowUpDown,
+    award: Award,
+    'book-open': BookOpen,
+    bookmark: Bookmark,
+    'bookmark-check': BookmarkCheck,
+    'bookmark-plus': BookmarkPlus,
+    captions: Captions,
+    'captions-off': CaptionsOff,
+    check: Check,
+    'chevron-down': ChevronDown,
+    'chevron-left': ChevronLeft,
+    'chevron-right': ChevronRight,
+    'circle-play': CirclePlay,
+    'cloud-off': CloudOff,
+    compass: Compass,
+    download: Download,
+    'external-link': ExternalLink,
+    flame: Flame,
+    gauge: Gauge,
+    globe: Globe,
+    hand: Hand,
+    history: History,
+    home: Home,
+    'image-off': ImageOff,
+    info: Info,
+    list: List,
+    'list-video': ListVideo,
+    lock: Lock,
+    maximize: Maximize,
+    minimize: Minimize,
+    monitor: Monitor,
+    'monitor-off': MonitorOff,
+    moon: Moon,
+    pause: Pause,
+    'picture-in-picture-2': PictureInPicture2,
+    play: Play,
+    'refresh-cw': RefreshCw,
+    'rotate-ccw': RotateCcw,
+    'rotate-cw': RotateCw,
+    search: Search,
+    'search-x': SearchX,
+    settings: Settings,
+    'skip-back': SkipBack,
+    'skip-forward': SkipForward,
+    'sliders-horizontal': SlidersHorizontal,
+    star: Star,
+    sun: Sun,
+    tag: Tag,
+    'trash-2': Trash2,
+    tv: Tv,
+    upload: Upload,
+    'volume-1': Volume1,
+    'volume-2': Volume2,
+    'volume-x': VolumeX,
+    x: X,
+};
+
+export function renderIconEl(el) {
+    if (!el || el.nodeType !== 1) return;
+    const name = el.getAttribute('data-lucide');
+    if (!name) return;
+    if (el.dataset.lucideRendered === name && el.firstElementChild?.tagName?.toLowerCase() === 'svg') {
+        return;
+    }
+    const iconNode = ICONS[name];
+    if (!iconNode) return;
+
+    const svg = createElement(iconNode, {
+        class: 'lucide-svg',
+        'stroke-width': el.getAttribute('data-stroke') || '2',
+        'aria-hidden': 'true',
+    });
+    el.innerHTML = '';
+    el.appendChild(svg);
+    el.dataset.lucideRendered = name;
+}
+
+export function renderLucideIcons(root = document) {
+    if (!root) return;
+    if (root.nodeType === 1 && root.hasAttribute?.('data-lucide')) {
+        renderIconEl(root);
+    }
+    root.querySelectorAll?.('[data-lucide]').forEach(renderIconEl);
+}
+
+export function setLucideIcon(el, name) {
+    if (!el || !name) return;
+    el.setAttribute('data-lucide', name);
+    renderIconEl(el);
+}
+
+export function initLucideIcons() {
+    renderLucideIcons(document);
+
+    const observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+            if (m.type === 'attributes' && m.attributeName === 'data-lucide') {
+                renderIconEl(m.target);
+            } else if (m.type === 'childList') {
+                for (const node of m.addedNodes) {
+                    if (node.nodeType === 1) {
+                        renderLucideIcons(node);
+                    }
+                }
+            }
+        }
+    });
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-lucide'],
+    });
+}

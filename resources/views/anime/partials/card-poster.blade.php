@@ -18,7 +18,7 @@
 
         @if($anime['score'])
             <span class="absolute right-2 top-2 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                <span class="material-symbols-rounded text-[11px] text-[#fbbf24]">star</span>{{ $anime['score'] }}
+                <span class="text-[11px] text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
             </span>
         @endif
 

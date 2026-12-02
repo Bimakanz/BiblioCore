@@ -40,12 +40,12 @@
             @if($page > 1)
                 <a href="{{ route($routeName, array_merge($baseQuery, ['page' => $page - 1])) }}"
                    class="inline-flex h-9 items-center gap-1 rounded-xl border border-[#dcd2bd] bg-white px-3 text-xs font-bold text-[#172a37] shadow-sm transition hover:border-[#0f766e]/50 hover:text-[#0f766e]">
-                    <span class="material-symbols-rounded text-base">chevron_left</span>
+                    <span class="text-base" data-lucide="chevron-left"></span>
                     <span class="hidden sm:inline">Prev</span>
                 </a>
             @else
                 <span class="inline-flex h-9 cursor-not-allowed items-center gap-1 rounded-xl border border-[#e6decb] bg-white/50 px-3 text-xs font-bold text-[#b0bab4]">
-                    <span class="material-symbols-rounded text-base">chevron_left</span>
+                    <span class="text-base" data-lucide="chevron-left"></span>
                     <span class="hidden sm:inline">Prev</span>
                 </span>
             @endif
@@ -70,12 +70,12 @@
                 <a href="{{ route($routeName, array_merge($baseQuery, ['page' => $page + 1])) }}"
                    class="inline-flex h-9 items-center gap-1 rounded-xl bg-[#0f766e] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59]">
                     <span class="hidden sm:inline">Next</span>
-                    <span class="material-symbols-rounded text-base">chevron_right</span>
+                    <span class="text-base" data-lucide="chevron-right"></span>
                 </a>
             @else
                 <span class="inline-flex h-9 cursor-not-allowed items-center gap-1 rounded-xl border border-[#e6decb] bg-white/50 px-3 text-xs font-bold text-[#b0bab4]">
                     <span class="hidden sm:inline">Next</span>
-                    <span class="material-symbols-rounded text-base">chevron_right</span>
+                    <span class="text-base" data-lucide="chevron-right"></span>
                 </span>
             @endif
         </div>

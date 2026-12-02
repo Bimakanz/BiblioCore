@@ -16,7 +16,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:wght@300;400;600&display=swap" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -33,7 +32,7 @@
             <div class="hidden flex-col justify-between rounded-[2.5rem] border border-[#dcd2bd] bg-[#fff7ec] p-10 md:flex">
                 <div class="space-y-6">
                     <span class="inline-flex items-center gap-2 rounded-full border border-[#f4bb7a] bg-white/80 px-4 py-1 text-xs font-semibold uppercase tracking-[0.35em] text-[#b95d23]">
-                        <span class="material-symbols-rounded text-sm">auto_stories</span>
+                        <span class="text-sm" data-lucide="book-open"></span>
                         BiblioManga
                     </span>
                     <h1 class="text-4xl font-semibold leading-tight text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;">
@@ -46,14 +45,14 @@
 
                 <div class="mt-10 space-y-5 text-sm text-[#4c5b54]">
                     <div class="flex items-start gap-3 rounded-[1.75rem] border border-[#f4bb7a]/40 bg-white/80 px-4 py-3">
-                        <span class="material-symbols-rounded text-base text-[#f97316]">public</span>
+                        <span class="text-base text-[#f97316]" data-lucide="globe"></span>
                         <div>
                             <p class="text-xs font-semibold uppercase tracking-[0.35em] text-[#b95d23]">Public Access</p>
                             <p class="mt-1">Browse and read chapters without registration, login, or fees.</p>
                         </div>
                     </div>
                     <div class="flex items-start gap-3 rounded-[1.75rem] border border-[#0f766e]/40 bg-[#0f766e]/10 px-4 py-3">
-                        <span class="material-symbols-rounded text-base text-[#0f766e]">bookmark_added</span>
+                        <span class="text-base text-[#0f766e]" data-lucide="bookmark-check"></span>
                         <div>
                             <p class="text-xs font-semibold uppercase tracking-[0.35em] text-[#0f766e]">For Readers</p>
                             <p class="mt-1">Save favorites and reading history directly on your device.</p>
@@ -65,7 +64,7 @@
             <div class="flex flex-col gap-6 rounded-[2.5rem] border border-[#dcd2bd] bg-white/90 p-8 shadow-[0_25px_70px_-45px_rgba(15,87,82,0.45)]">
                 <div class="flex items-center gap-3">
                     <span class="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0f766e]/10 text-[#0f766e]">
-                        <span class="material-symbols-rounded text-2xl">lock</span>
+                        <span class="text-2xl" data-lucide="lock"></span>
                     </span>
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.35em] text-[#6b766f]">Account Portal</p>
@@ -85,7 +84,7 @@
                 </div>
 
                 <p class="pt-6 text-center text-xs text-[#9aa29a]">
-                    &copy; {{ now()->year }} BiblioManga • Free Online Manga Reader
+                    &copy; {{ now()->year }} BiblioManga â€¢ Free Online Manga Reader
                 </p>
             </div>
         </div>
