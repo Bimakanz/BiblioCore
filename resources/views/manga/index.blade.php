@@ -1,4 +1,4 @@
-<x-manga-layout title="BiblioManga â€” Read Manga & Comics Online for Free">
+<x-manga-layout title="BiblioManga — Read Manga & Comics Online for Free">
     @php
         $isMangaHome = request()->routeIs('manga.index', 'landing') && !request()->hasAny(['category', 'genre', 'q', 'search', 'page']);
     @endphp

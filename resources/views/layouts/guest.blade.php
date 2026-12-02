@@ -84,7 +84,7 @@
                 </div>
 
                 <p class="pt-6 text-center text-xs text-[#9aa29a]">
-                    &copy; {{ now()->year }} BiblioManga â€¢ Free Online Manga Reader
+                    &copy; {{ now()->year }} BiblioManga • Free Online Manga Reader
                 </p>
             </div>
         </div>

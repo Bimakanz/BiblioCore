@@ -1,4 +1,4 @@
-<x-manga-layout title="BiblioAnime â€” Watch Anime with English Subs for Free">
+<x-manga-layout title="BiblioAnime — Watch Anime with English Subs for Free">
     @if($mode === 'home')
         {{-- ===== HERO SLIDER: Full-bleed iQIYI-inspired layout ===== --}}
         @if(!empty($hero))

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Ch. {{ $currentChapter['chapter'] }} â€” {{ $manga['title'] }} | BiblioManga</title>
+    <title>Ch. {{ $currentChapter['chapter'] }} — {{ $manga['title'] }} | BiblioManga</title>
 
     {{-- Animated site icon. The ICO is the static fallback for Safari. --}}
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
@@ -320,7 +320,7 @@
             if (newUrl) {
                 window.history.pushState(null, '', newUrl);
             }
-            document.title = 'Ch. ' + this.currentChapter.chapter + ' â€” ' + this.mangaTitle + ' | BiblioManga';
+            document.title = 'Ch. ' + this.currentChapter.chapter + ' — ' + this.mangaTitle + ' | BiblioManga';
 
             this.saveHistory();
             window.scrollTo({ top: 0, behavior: 'instant' });
@@ -698,7 +698,7 @@
                     You have reached the latest chapter.
                 </p>
                 <p x-show="!nextChapter && chapters.length === 0" class="text-sm font-semibold text-white/50">
-                    Loading chapter listâ€¦
+                    Loading chapter list…
                 </p>
                 <p x-show="nextChapter" class="mt-2 text-[11px] font-medium text-white/35">
                     Keep scrolling to continue automatically.
@@ -799,7 +799,7 @@
                     You have reached the latest chapter.
                 </p>
                 <p x-show="!nextChapter && chapters.length === 0" class="rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white/70">
-                    Loading chapter listâ€¦
+                    Loading chapter list…
                 </p>
             </div>
         </div>

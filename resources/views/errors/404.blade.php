@@ -1,4 +1,4 @@
-<x-manga-layout title="404 â€” Page Not Found | BiblioCore">
+<x-manga-layout title="404 — Page Not Found | BiblioCore">
     <div class="mx-auto flex min-h-[65vh] max-w-xl flex-col items-center justify-center px-4 text-center">
         <div class="mb-5 grid h-20 w-20 place-items-center rounded-3xl border border-[#e0d9c8] bg-white shadow-sm">
             <span class="text-4xl text-[#0f766e]" data-lucide="compass"></span>

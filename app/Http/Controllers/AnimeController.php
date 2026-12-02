@@ -543,38 +543,10 @@ class AnimeController extends Controller
             }
         }
 
-        // Always offer Indonesian (Auto) translated from the best English track
-        // when the provider does not already ship a native Indonesian track.
-        $hasIndo = false;
-        foreach ($subtitles as $sub) {
-            if ($this->subtitleLanguageFromLabel($sub['label'] ?? null) === 'id') {
-                $hasIndo = true;
-                break;
-            }
-        }
-        if (!$hasIndo && !empty($stream['subtitles'])) {
-            $indoSourceIdx = null;
-            foreach ($englishLabelIndexes as $i) {
-                if (isset($stream['subtitles'][$i]['url'])) {
-                    $indoSourceIdx = $i;
-                    break;
-                }
-            }
-            if ($indoSourceIdx === null) {
-                $indoSourceIdx = $this->pickTranslationSource($stream['subtitles']);
-            }
-            if ($indoSourceIdx !== null) {
-                $idToken = $this->signProxyPayload([
-                    'u' => $stream['subtitles'][$indoSourceIdx]['url'],
-                    'r' => $stream['referer'] ?? null,
-                ]);
-                $subtitles[] = [
-                    'lang' => 'id',
-                    'label' => 'Indonesian (Auto)',
-                    'url' => route('anime.subtitle.id', ['ep' => $episodeId, 't' => $idToken]),
-                ];
-            }
-        }
+        // Only expose real provider-supplied Indonesian subtitle tracks (no synthetic
+        // "Indonesian (Auto)" option that frequently fails/shows blank cues when
+        // upstream translation is rate-limited). Viewers can still pick native
+        // Indonesian tracks when available or switch to "Burned-in · ID" mode.
 
         $playlistToken = $this->signProxyPayload([
             'u' => $stream['sources'][0]['url'],

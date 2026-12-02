@@ -1,5 +1,5 @@
 <x-manga-layout
-    :title="$anime['title'] . ' Episode ' . $episodeNumber . ' â€” BiblioAnime'"
+    :title="$anime['title'] . ' Episode ' . $episodeNumber . ' — BiblioAnime'"
     :description="$anime['description'] ?? ''"
     :ogImage="$anime['bannerUrl'] ?: ($anime['coverUrl'] ?? null)">
     <div class="space-y-4">
@@ -181,11 +181,11 @@
                 </div>
 
                 <p id="audioNotice" class="hidden rounded-2xl border border-[#f5c99b] bg-[#fff7ed] px-4 py-2 text-xs font-semibold text-[#9a3412]">
-                    The dub for this episode is not available yet â€” playing the sub version.
+                    The dub for this episode is not available yet — playing the sub version.
                 </p>
 
                 <p id="modeNotice" class="hidden rounded-2xl border border-[#f5c99b] bg-[#fff7ed] px-4 py-2 text-xs font-semibold text-[#9a3412]">
-                    Burned-in subtitles are not available for this episode â€” playing the standard stream instead.
+                    Burned-in subtitles are not available for this episode — playing the standard stream instead.
                 </p>
 
                 <div id="embedWarning" class="hidden items-start gap-3 rounded-2xl border border-[#f59e0b]/45 bg-[#fffbeb] px-4 py-3 text-xs text-[#92400e] shadow-sm">
@@ -276,18 +276,18 @@
 
                     <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
 
-                    <div class="flex items-center gap-1.5" title="Subtitle sync: âˆ’ shows earlier, + shows later. Tap value to reset.">
+                    <div class="flex items-center gap-1.5" title="Subtitle sync: − shows earlier, + shows later. Tap value to reset.">
                         <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Sync</span>
                         <div class="inline-flex items-center rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5">
                             <button type="button" id="subMinus"
                                     class="rounded-full px-2 py-0.5 text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
-                                    title="Show subtitles 0.5s earlier â€” hold Shift for 0.1s">&minus;0.5s</button>
+                                    title="Show subtitles 0.5s earlier — hold Shift for 0.1s">&minus;0.5s</button>
                             <button type="button" id="subOffsetLabel"
                                     class="min-w-[34px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold text-[#0f766e] tabular-nums transition hover:bg-[#0f766e]/10"
-                                    title="Subtitle offset â€” tap to reset to 0s">0s</button>
+                                    title="Subtitle offset — tap to reset to 0s">0s</button>
                             <button type="button" id="subPlus"
                                     class="rounded-full px-2 py-0.5 text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
-                                    title="Show subtitles 0.5s later â€” hold Shift for 0.1s">+0.5s</button>
+                                    title="Show subtitles 0.5s later — hold Shift for 0.1s">+0.5s</button>
                         </div>
                     </div>
                 </div>
@@ -798,7 +798,7 @@
             if (!el) return;
             const name = lang === 'id' ? 'Indonesian' : 'English';
             let text = 'Burned-in ' + name
-                + ' subtitles are not available for this episode â€” playing the standard stream instead.';
+                + ' subtitles are not available for this episode — playing the standard stream instead.';
             if (debug && typeof debug === 'object') {
                 const parts = Object.entries(debug).map(function (kv) { return kv[0] + ':' + kv[1]; });
                 if (parts.length) {
@@ -816,8 +816,8 @@
         }
 
         function burnedInLabel(lang) {
-            if (lang === 'id') return 'Burned-in Â· ID';
-            if (lang === 'en') return 'Burned-in Â· EN';
+            if (lang === 'id') return 'Burned-in · ID';
+            if (lang === 'en') return 'Burned-in · EN';
             return 'Burned-in';
         }
 
@@ -2173,7 +2173,7 @@
                     img.decoding = 'async';
                     img.className = 'aspect-video w-28 flex-shrink-0 rounded-xl object-cover bg-[#172a37]';
                     const meta = [];
-                    if (item.score) meta.push('â˜… ' + item.score);
+                    if (item.score) meta.push('★ ' + item.score);
                     if (item.year) meta.push(item.year);
                     if (item.episodes) meta.push(item.episodes + ' Episode');
                     const body = document.createElement('div');
@@ -2183,13 +2183,13 @@
                     title.textContent = item.title;
                     const sub = document.createElement('p');
                     sub.className = 'mt-0.5 text-[11px] font-semibold text-[#84948a]';
-                    sub.textContent = meta.join(' Â· ');
+                    sub.textContent = meta.join(' · ');
                     body.appendChild(title);
                     body.appendChild(sub);
                     if (item.genres && item.genres.length) {
                         const g = document.createElement('p');
                         g.className = 'mt-0.5 truncate text-[11px] font-medium text-[#0f766e]';
-                        g.textContent = item.genres.join(' Â· ');
+                        g.textContent = item.genres.join(' · ');
                         body.appendChild(g);
                     }
                     a.appendChild(img);

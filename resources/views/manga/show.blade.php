@@ -1,5 +1,5 @@
 <x-manga-layout
-    :title="$manga['title'] . ' â€” Read Manga Online on BiblioManga'"
+    :title="$manga['title'] . ' — Read Manga Online on BiblioManga'"
     :description="$manga['description'] ?? ''"
     :ogImage="$manga['coverUrl'] ?? null">
     <div class="w-full"

@@ -1,5 +1,5 @@
 <x-manga-layout
-    :title="$anime['title'] . ' â€” BiblioAnime'"
+    :title="$anime['title'] . ' — BiblioAnime'"
     :description="$anime['description'] ?? ''"
     :ogImage="$anime['bannerUrl'] ?: ($anime['coverUrl'] ?? null)">
     <div class="w-full">

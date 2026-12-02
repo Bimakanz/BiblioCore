@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-{{-- BUILD_MARKER: 2026-11-24-6 â€” bump this when only app/ or routes/ change, because Vercel skips those builds. --}}
+{{-- BUILD_MARKER: 2026-11-24-6 — bump this when only app/ or routes/ change, because Vercel skips those builds. --}}
 <html lang="en">
 <head>
     <meta charset="utf-8">
@@ -485,7 +485,7 @@
                                         <span class="text-xs font-semibold text-[#0f766e]">
                                             Chapter <span x-text="item.chapterNumber"></span>
                                         </span>
-                                        <span class="text-[10px] text-[#84948a]">â€¢</span>
+                                        <span class="text-[10px] text-[#84948a]">•</span>
                                         <span class="text-[10px] text-[#84948a]" x-text="item.readAt"></span>
                                     </div>
                                 </template>
@@ -495,7 +495,7 @@
                                             <span class="text-xs font-semibold text-[#0f766e]">
                                                 Episode <span x-text="item.episodeNumber"></span>
                                             </span>
-                                            <span class="text-[10px] text-[#84948a]">â€¢</span>
+                                            <span class="text-[10px] text-[#84948a]">•</span>
                                             <span class="text-[10px] text-[#84948a]" x-text="fmtTime(item.positionSec) + ' / ' + fmtTime(item.durationSec)"></span>
                                         </div>
                                         <div class="h-1.5 w-full max-w-[220px] rounded-full bg-[#eaddc2] overflow-hidden">
