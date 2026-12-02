@@ -26,11 +26,11 @@
                     {{-- Click / Double-tap / Gesture hit layer --}}
                     <div id="playerHitLayer" class="absolute inset-0 z-10 cursor-pointer"></div>
 
-                    {{-- Center momentary action feedback (Play/Pause, -10s/+10s, Volume) --}}
-                    <div id="playerFeedback" class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0 transition-opacity duration-200">
-                        <div class="flex items-center gap-1.5 rounded-full bg-black/65 px-4 py-2.5 text-white backdrop-blur-md shadow-2xl">
-                            <span id="playerFeedbackIcon" class="material-symbols-rounded text-[28px] leading-none">play_arrow</span>
-                            <span id="playerFeedbackText" class="hidden text-sm font-bold tabular-nums"></span>
+                    {{-- Center momentary action feedback (pure large icon, no dark box) --}}
+                    <div id="playerFeedback" class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0 scale-90 transition-all duration-200">
+                        <div class="flex flex-col items-center justify-center gap-1 text-white" style="filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.65));">
+                            <span id="playerFeedbackIcon" class="material-symbols-rounded text-[64px] sm:text-[78px] leading-none">play_arrow</span>
+                            <span id="playerFeedbackText" class="hidden text-base sm:text-lg font-extrabold tracking-tight tabular-nums"></span>
                         </div>
                     </div>
 
@@ -141,9 +141,9 @@
                                         <button type="button" id="ctlSpeedBtn" class="ctl-btn px-2 text-[11px] font-bold tabular-nums" aria-label="Playback speed" title="Playback speed">
                                             <span id="ctlSpeedLabel">1x</span>
                                         </button>
-                                        <div id="ctlSpeedMenu" class="absolute bottom-full right-0 mb-2 hidden w-24 rounded-2xl border border-white/15 bg-[#0e1419]/95 p-1 shadow-2xl backdrop-blur-md">
+                                        <div id="ctlSpeedMenu" class="ctl-speed-menu absolute bottom-full right-0 mb-2.5 hidden w-24 rounded-2xl p-1.5">
                                             @foreach(['0.5', '0.75', '1', '1.25', '1.5', '2'] as $spd)
-                                                <button type="button" class="ctl-speed-opt flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-bold text-white/80 transition hover:bg-white/10 hover:text-white {{ $spd === '1' ? 'is-active text-[#2dd4bf]' : '' }}" data-speed="{{ $spd }}">
+                                                <button type="button" class="ctl-speed-opt flex w-full items-center justify-center rounded-xl px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-white/20 {{ $spd === '1' ? 'is-active' : '' }}" data-speed="{{ $spd }}">
                                                     <span>{{ $spd }}x</span>
                                                 </button>
                                             @endforeach
@@ -374,9 +374,27 @@
         }
         .ctl-btn:hover { background-color: rgba(255, 255, 255, 0.14); color: #ffffff; }
         .ctl-btn:active { transform: scale(0.92); }
-        .ctl-btn:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+        .ctl-btn:focus { outline: none; }
+        .ctl-btn:focus-visible { outline: 2px solid rgba(45, 212, 191, 0.75); outline-offset: 2px; }
         .ctl-btn.is-on { color: #2dd4bf; }
-        .ctl-speed-opt.is-active { background-color: rgba(45, 212, 191, 0.16); color: #2dd4bf; }
+
+        /* Frosted translucent glass popover for playback speed */
+        .ctl-speed-menu {
+            background: rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(18px) saturate(160%);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.35);
+        }
+        .ctl-speed-opt {
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+        }
+        .ctl-speed-opt.is-active {
+            background-color: rgba(15, 118, 110, 0.88);
+            color: #ffffff;
+            text-shadow: none;
+            box-shadow: 0 2px 8px rgba(15, 118, 110, 0.4);
+        }
 
         /* Volume range input styling */
         .ctl-vol-slider {
@@ -1730,10 +1748,12 @@
                 }
             }
             feedbackWrap.style.opacity = '1';
+            feedbackWrap.style.transform = 'scale(1)';
             clearTimeout(feedbackTimer);
             feedbackTimer = setTimeout(function () {
                 feedbackWrap.style.opacity = '0';
-            }, 650);
+                feedbackWrap.style.transform = 'scale(0.9)';
+            }, 600);
         }
 
         function paintTimelineMarkers() {
