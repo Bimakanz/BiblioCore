@@ -335,50 +335,7 @@
                 </div>
             </section>
 
-            @php
-                $nowAiring = array_slice($seasonPopular ?? [], 0, 6);
-                $popularThisSeason = count($seasonPopular ?? []) > 6 ? array_slice($seasonPopular, 6, 6) : ($seasonPopular ?? []);
-            @endphp
-
-            {{-- 1. NOW AIRING --}}
-            @if(!empty($nowAiring))
-                <section>
-                    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-                        <div>
-                            <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Season schedule</p>
-                            <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Now Airing</h2>
-                            <p class="mt-1 text-xs text-[#6f7e75]">{{ ucfirst(strtolower($seasonInfo['season'])) }} {{ $seasonInfo['year'] }} &middot; New episodes airing weekly</p>
-                        </div>
-                        <x-section-link :href="route('anime.index', ['category' => 'season'])">View all</x-section-link>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6 lg:gap-5">
-                        @foreach($nowAiring as $anime)
-                            @include('anime.partials.card-poster', ['anime' => $anime, 'showCountdown' => true])
-                        @endforeach
-                    </div>
-                </section>
-            @endif
-
-            {{-- 2. POPULAR THIS SEASON --}}
-            @if(!empty($popularThisSeason))
-                <section>
-                    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-                        <div>
-                            <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Season highlights</p>
-                            <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Popular This Season</h2>
-                            <p class="mt-1 text-xs text-[#6f7e75]">{{ ucfirst(strtolower($seasonInfo['season'])) }} {{ $seasonInfo['year'] }} &middot; Fan-favourite titles to watch</p>
-                        </div>
-                        <x-section-link :href="route('anime.index', ['category' => 'season'])">View all</x-section-link>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6 lg:gap-5">
-                        @foreach($popularThisSeason as $anime)
-                            @include('anime.partials.card-poster', ['anime' => $anime])
-                        @endforeach
-                    </div>
-                </section>
-            @endif
-
-            {{-- 3. TRENDING CHART / TOP 10 RIGHT NOW --}}
+            {{-- 1. TRENDING CHART / TOP 10 RIGHT NOW --}}
             @php
                 $top10 = array_slice($trending ?? [], 0, 10);
                 $podium = array_slice($top10, 0, 3);

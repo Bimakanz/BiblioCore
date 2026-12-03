@@ -99,13 +99,30 @@ class AnimeController extends Controller
         $sections = $this->animeService->homeSections();
         $hero = $this->animeService->enrichHeroImages($sections['trending'] ?? [], 6);
 
+        // Merge any unreleased seasonal titles into Coming Soon (deduplicated)
+        $upcomingMerged = [];
+        $seenUpcoming = [];
+        foreach (array_merge($sections['upcoming'] ?? [], $sections['season'] ?? []) as $item) {
+            $itemId = $item['id'] ?? null;
+            if (! $itemId || isset($seenUpcoming[$itemId])) {
+                continue;
+            }
+            $isUpcomingItem = ($item['statusRaw'] ?? '') === 'NOT_YET_RELEASED'
+                || ($item['status'] ?? '') === 'Coming Soon';
+            if (! $isUpcomingItem) {
+                continue;
+            }
+            $seenUpcoming[$itemId] = true;
+            $upcomingMerged[] = $item;
+        }
+
         return response()->view('anime.index', [
             'mode' => 'home',
             'hero' => $hero,
             'trending' => $sections['trending'] ?? [],
-            'seasonPopular' => array_slice($sections['season'] ?? [], 0, 12),
+            'seasonPopular' => [],
             'topRated' => $sections['top'] ?? [],
-            'upcoming' => $sections['upcoming'] ?? [],
+            'upcoming' => $upcomingMerged,
             'genres' => $this->animeService->getGenres(),
             'seasonInfo' => $season,
             'search' => '',
