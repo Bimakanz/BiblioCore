@@ -22,6 +22,8 @@
         .reader-scroll::-webkit-scrollbar { width: 5px; }
         .reader-scroll::-webkit-scrollbar-track { background: #16181d; }
         .reader-scroll::-webkit-scrollbar-thumb { background: #0f766e; border-radius: 9999px; }
+        .tap-zone { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        .reader-range { accent-color: #2dd4bf; }
     </style>
 </head>
 <body x-data="{
@@ -49,6 +51,9 @@
         progress: 0,
         showMenu: false,
         showChapterList: false,
+        chapterQuery: '',
+        chapterSortAsc: false,
+        chapterLoading: false,
         chapterLimit: 60,
         autoNextArmed: false,
         autoNextDone: false,
@@ -192,9 +197,70 @@
             localStorage.setItem('reader_mode', this.mode);
         },
 
+        toggleWidthMode() {
+            this.widthMode = (this.widthMode === 'wide') ? 'normal' : 'wide';
+            localStorage.setItem('reader_width', this.widthMode);
+        },
+
         setMode(newMode) {
             this.mode = newMode;
             localStorage.setItem('reader_mode', newMode);
+        },
+
+        get filteredChapters() {
+            let list = Array.isArray(this.chapters) ? this.chapters : [];
+            const q = this.chapterQuery.trim().toLowerCase();
+            if (q !== '') {
+                list = list.filter(c => String(c.chapter || '').toLowerCase().includes(q)
+                    || String(c.title || '').toLowerCase().includes(q));
+            }
+            return this.chapterSortAsc ? [...list].reverse() : list;
+        },
+
+        handleKeydown(e) {
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) {
+                if (e.key === 'Escape') {
+                    e.target.blur();
+                }
+                return;
+            }
+            if (e.key === 'Escape') {
+                if (this.showChapterList) {
+                    this.showChapterList = false;
+                } else if (this.showMenu) {
+                    this.showMenu = false;
+                }
+                return;
+            }
+            if (this.showChapterList) return;
+            if (e.key === 'ArrowRight' && this.mode === 'paged') {
+                e.preventDefault();
+                this.nextPage();
+            } else if (e.key === 'ArrowLeft' && this.mode === 'paged') {
+                e.preventDefault();
+                this.prevPage();
+            } else if (e.key === ']') {
+                this.goToNextChapter();
+            } else if (e.key === '[') {
+                this.goToPrevChapter();
+            } else if (e.key === 'm' || e.key === 'M') {
+                this.toggleMode();
+            } else if (e.key === 'c' || e.key === 'C') {
+                this.showChapterList = !this.showChapterList;
+            } else if (e.key === 'f' || e.key === 'F') {
+                this.toggleFullscreen();
+            }
+        },
+
+        jumpToPage(page) {
+            const target = Math.max(1, Math.min(this.totalPages || 1, parseInt(page, 10) || 1));
+            if (target === this.currentPage) return;
+            this.currentPage = target;
+            if (window.scrollY > 0) {
+                window.scrollTo({ top: 0, behavior: 'instant' });
+            }
+            this.preloadUpcomingPages();
         },
 
         toggleFullscreen() {
@@ -310,6 +376,7 @@
             }
             this.prefetchedNextChapter = null;
             this.showChapterList = false;
+            this.chapterLoading = false;
             // Re-arm the end-of-chapter trigger for the new chapter.
             this.autoNextArmed = false;
             this.autoNextDone = false;
@@ -333,7 +400,7 @@
         },
 
         async goToNextChapter() {
-            if (!this.nextChapter) {
+            if (!this.nextChapter || this.chapterLoading) {
                 return;
             }
 
@@ -343,6 +410,7 @@
                 return;
             }
 
+            this.chapterLoading = true;
             // In-place fast fetch
             try {
                 let url = '/manga/' + this.mangaId + '/chapter/' + this.nextChapter.id + '/pages-json?ch=' + encodeURIComponent(this.nextChapter.chapter || '0') + '&source=' + encodeURIComponent(this.nextChapter.provider || 'MangaDex');
@@ -359,13 +427,15 @@
                 }
             } catch(e) {}
 
+            this.chapterLoading = false;
             window.location.href = this.buildReadUrl(this.nextChapter);
         },
 
         async goToPrevChapter() {
-            if (!this.prevChapter) {
+            if (!this.prevChapter || this.chapterLoading) {
                 return;
             }
+            this.chapterLoading = true;
             try {
                 let url = '/manga/' + this.mangaId + '/chapter/' + this.prevChapter.id + '/pages-json?ch=' + encodeURIComponent(this.prevChapter.chapter || '0') + '&source=' + encodeURIComponent(this.prevChapter.provider || 'MangaDex');
                 if (this.prevChapter.readPath) {
@@ -381,6 +451,7 @@
                 }
             } catch(e) {}
 
+            this.chapterLoading = false;
             window.location.href = this.buildReadUrl(this.prevChapter);
         },
 
@@ -388,7 +459,7 @@
         // zero-delay in-place swap as next/prev when the pages endpoint
         // responds, otherwise falls back to a normal navigation.
         async goToChapter(chap) {
-            if (!chap) return;
+            if (!chap || this.chapterLoading) return;
             if (chap.id === this.currentChapter.id) {
                 this.showChapterList = false;
                 return;
@@ -397,6 +468,7 @@
                 this.applyChapterData(this.prefetchedNextChapter);
                 return;
             }
+            this.chapterLoading = true;
             try {
                 let url = '/manga/' + this.mangaId + '/chapter/' + chap.id + '/pages-json?ch=' + encodeURIComponent(chap.chapter || '0') + '&source=' + encodeURIComponent(chap.provider || 'MangaDex');
                 if (chap.readPath) {
@@ -411,13 +483,19 @@
                     return;
                 }
             } catch(e) {}
+            this.chapterLoading = false;
             window.location.href = this.buildReadUrl(chap);
         },
 
         nextPage() {
+            if (this.showMenu) {
+                this.showMenu = false;
+            }
             if (this.currentPage < this.totalPages) {
                 this.currentPage++;
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                if (window.scrollY > 0) {
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                }
                 this.preloadUpcomingPages();
             } else if (this.nextChapter) {
                 this.goToNextChapter();
@@ -430,9 +508,14 @@
         },
 
         prevPage() {
+            if (this.showMenu) {
+                this.showMenu = false;
+            }
             if (this.currentPage > 1) {
                 this.currentPage--;
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                if (window.scrollY > 0) {
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                }
             } else if (this.prevChapter) {
                 this.goToPrevChapter();
             }
@@ -440,9 +523,7 @@
       }"
       @fullscreenchange.window="isFullscreen = !!document.fullscreenElement"
       @scroll.window="updateProgress()"
-      @keydown.right.window="if(mode === 'paged') nextPage()"
-      @keydown.left.window="if(mode === 'paged') prevPage()"
-      @keydown.escape.window="showMenu = false"
+      @keydown.window="handleKeydown($event)"
       class="min-h-screen bg-[#08090a] selection:bg-[#0f766e] selection:text-white antialiased">
 
     <!-- Thin Reading Progress Bar at the very top -->
@@ -452,162 +533,290 @@
     </div>
 
     <!-- ==============================================
-         OVERLAY CONTROLS (Muncul saat tekan tengah layar)
+         OVERLAY CONTROLS (Tap center of screen to toggle)
          ============================================== -->
 
-    <!-- 1. Top Chapter Pill: < Ch. X / Y > (Instant Zero Delay Action) -->
-    <div x-show="showMenu"
-         x-cloak
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0 -translate-y-4"
-         x-transition:enter-end="opacity-100 translate-y-0"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100 translate-y-0"
-         x-transition:leave-end="opacity-0 -translate-y-4"
-         class="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-2xl bg-[#14171d]/95 backdrop-blur-md border border-white/10 px-4 py-2.5 shadow-2xl">
-        
-        <!-- Prev Chapter Button -->
-        <button type="button"
-                @click.stop="goToPrevChapter()"
-                :disabled="!prevChapter"
-                class="flex h-8 w-8 items-center justify-center rounded-xl transition"
-                :class="prevChapter ? 'bg-white/5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer' : 'text-white/20 cursor-not-allowed'"
-                :title="prevChapter ? ('Previous Chapter (Ch. ' + prevChapter.chapter + ')') : 'No previous chapter'">
-            <span class="text-lg" data-lucide="chevron-left"></span>
-        </button>
+    <!-- 1. Top Context Header -->
+    <header x-show="showMenu"
+            x-cloak
+            x-transition:enter="transition-[transform,opacity] ease-out duration-200"
+            x-transition:enter-start="opacity-0 -translate-y-full"
+            x-transition:enter-end="opacity-100 translate-y-0"
+            x-transition:leave="transition-[transform,opacity] ease-in duration-150"
+            x-transition:leave-start="opacity-100 translate-y-0"
+            x-transition:leave-end="opacity-0 -translate-y-full"
+            @click.stop
+            class="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#111419]/95 backdrop-blur-md">
+        <div class="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-3 sm:px-5">
+            <div class="flex min-w-0 items-center gap-2.5">
+                <a href="{{ route('manga.show', $manga['id']) }}"
+                   aria-label="Back to manga details"
+                   class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                    <span class="text-lg" data-lucide="arrow-left"></span>
+                </a>
+                <div class="min-w-0">
+                    <h1 class="truncate text-sm font-semibold text-white">{{ $manga['title'] }}</h1>
+                    <div class="flex items-center gap-2 font-mono text-[11px] text-white/55 tabular-nums">
+                        <span>Ch. <span x-text="currentChapter.chapter"></span></span>
+                        <span class="rounded bg-white/10 px-1.5 py-0.25 text-[10px] font-semibold uppercase text-[#2dd4bf]"
+                              x-text="(currentChapter.language || 'en').toUpperCase()"></span>
+                        <span x-show="mode === 'paged'" class="text-white/45">
+                            Page <span x-text="currentPage"></span>/<span x-text="totalPages"></span>
+                        </span>
+                    </div>
+                </div>
+            </div>
 
-        <!-- Chapter Display -->
-        <div class="px-2 select-none text-center">
-            <span class="font-mono text-xs sm:text-sm font-bold text-white tracking-wide" style="font-family: 'Plus Jakarta Sans', sans-serif;">
-                Ch. <span x-text="currentChapter.chapter"></span>
-            </span>
-            <span class="text-xs sm:text-sm text-white/40 font-medium">
-                / <span x-text="latestChapNum"></span>
-            </span>
+            <div class="flex flex-shrink-0 items-center gap-1.5">
+                <button type="button"
+                        @click="showChapterList = true"
+                        aria-label="Open chapter list"
+                        :aria-expanded="showChapterList.toString()"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 text-xs font-semibold text-white/90 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                    <span class="text-base text-[#2dd4bf]" data-lucide="list"></span>
+                    <span class="hidden sm:inline">Chapters</span>
+                    <span class="font-mono text-[11px] text-white/55 tabular-nums" x-text="chapters.length"></span>
+                </button>
+                <a href="{{ route('manga.index') }}"
+                   aria-label="Back to home catalog"
+                   title="Home"
+                   class="flex h-9 w-9 items-center justify-center rounded-lg text-white/75 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                    <span class="text-lg" data-lucide="home"></span>
+                </a>
+            </div>
         </div>
+    </header>
 
-        <!-- Next Chapter Button -->
-        <button type="button"
-                @click.stop="goToNextChapter()"
-                :disabled="!nextChapter"
-                class="flex h-8 w-8 items-center justify-center rounded-xl transition"
-                :class="nextChapter ? 'bg-white/5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer' : 'text-white/20 cursor-not-allowed'"
-                :title="nextChapter ? ('Next Chapter (Ch. ' + nextChapter.chapter + ')') : 'No next chapter'">
-            <span class="text-lg" data-lucide="chevron-right"></span>
-        </button>
-
-    </div>
-
-    <!-- 2. Right Floating Vertical Action Bar -->
-    <div x-show="showMenu"
-         x-cloak
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0 translate-x-4"
-         x-transition:enter-end="opacity-100 translate-x-0"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100 translate-x-0"
-         x-transition:leave-end="opacity-0 translate-x-4"
-         class="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-50 flex flex-col items-center rounded-2xl bg-[#14171d]/95 backdrop-blur-md border border-white/10 p-2 gap-3 shadow-2xl">
-        
-        <!-- Tombol Back to Home -->
-        <a href="{{ route('manga.index') }}"
+    <!-- 2. Right Floating Reading Tools Rail (Tools only, labeled, accessible) -->
+    <aside x-show="showMenu"
+           x-cloak
+           x-transition:enter="transition-[transform,opacity] ease-out duration-200"
+           x-transition:enter-start="opacity-0 translate-x-4"
+           x-transition:enter-end="opacity-100 translate-x-0"
+           x-transition:leave="transition-[transform,opacity] ease-in duration-150"
+           x-transition:leave-start="opacity-100 translate-x-0"
+           x-transition:leave-end="opacity-0 translate-x-4"
            @click.stop
-           class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition"
-           title="Back to Home">
-            <span class="text-2xl" data-lucide="home"></span>
-        </a>
+           aria-label="Reading tools"
+           class="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-50 flex flex-col items-stretch gap-1.5 rounded-2xl border border-white/10 bg-[#111419]/95 p-1.5 backdrop-blur-md shadow-2xl">
 
-        <!-- Tombol Reading Mode Toggle (Bentuk Buku Terbuka: Slide <=> Webtoon) -->
+        <!-- Reading Mode: Paged vs Scroll -->
         <button type="button"
-                @click.stop="toggleMode()"
-                :title="mode === 'paged' ? 'Mode: Slide (Click to switch to Webtoon)' : 'Mode: Webtoon (Click to switch to Slide)'"
-                class="flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-white/15 relative"
-                :class="mode === 'paged' ? 'text-[#2dd4bf] bg-white/10' : 'text-white/80 hover:text-white'">
-            <span class="text-2xl" data-lucide="book-open"></span>
-            <span class="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full"
-                  :class="mode === 'paged' ? 'bg-[#2dd4bf]' : 'bg-amber-400'"></span>
+                @click="toggleMode()"
+                :aria-label="mode === 'paged' ? 'Reading mode: Paged. Switch to vertical scroll' : 'Reading mode: Scroll. Switch to paged'"
+                :aria-pressed="(mode === 'paged').toString()"
+                :title="mode === 'paged' ? 'Paged mode (M to switch)' : 'Scroll mode (M to switch)'"
+                class="flex w-14 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
+                :class="mode === 'paged' ? 'border-[#2dd4bf]/30 bg-[#0f766e]/25 text-[#2dd4bf]' : 'border-transparent text-white/75 hover:bg-white/10 hover:text-white'">
+            <span class="text-[18px]" :data-lucide="mode === 'paged' ? 'book-open' : 'scroll-text'"></span>
+            <span class="text-[10px] font-medium leading-none" x-text="mode === 'paged' ? 'Paged' : 'Scroll'"></span>
         </button>
 
-        <!-- Tombol Hand Mode (Mode Tangan Kiri / Kanan khusus Mode Tap / Slide) -->
+        <!-- Hand / Tap Direction (Paged mode only) -->
         <button type="button"
                 x-show="mode === 'paged'"
-                @click.stop="toggleHandMode()"
-                :title="handMode === 'left' ? 'Left-Hand Mode Active (Tap left for Next)' : 'Right-Hand Mode Active (Tap right for Next)'"
-                class="flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-white/15 relative"
-                :class="handMode === 'left' ? 'text-amber-400 bg-white/10 ring-1 ring-amber-400/40' : 'text-white/80 hover:text-white'">
-            <span class="text-2xl" data-lucide="hand"></span>
-            <span class="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black uppercase text-white shadow"
-                  :class="handMode === 'left' ? 'bg-amber-500' : 'bg-gray-600'">
-                <span x-text="handMode === 'left' ? 'L' : 'R'"></span>
+                @click="toggleHandMode()"
+                :aria-label="handMode === 'left' ? 'Left-hand tap mode: tap left for next page' : 'Right-hand tap mode: tap right for next page'"
+                :aria-pressed="(handMode === 'left').toString()"
+                :title="handMode === 'left' ? 'Left-hand tap (Left = Next)' : 'Right-hand tap (Right = Next)'"
+                class="flex w-14 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
+                :class="handMode === 'left' ? 'border-amber-400/35 bg-amber-500/15 text-amber-300' : 'border-transparent text-white/75 hover:bg-white/10 hover:text-white'">
+            <span class="text-[18px]" data-lucide="hand"></span>
+            <span class="font-mono text-[10px] font-medium leading-none" x-text="handMode === 'left' ? 'L-Tap' : 'R-Tap'"></span>
+        </button>
+
+        <!-- Page Fit / Width -->
+        <button type="button"
+                @click="toggleWidthMode()"
+                :aria-label="widthMode === 'wide' ? 'Width: Wide. Switch to standard fit' : 'Width: Standard fit. Switch to wide'"
+                :aria-pressed="(widthMode === 'wide').toString()"
+                :title="widthMode === 'wide' ? 'Wide view' : 'Standard fit'"
+                class="flex w-14 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
+                :class="widthMode === 'wide' ? 'border-[#2dd4bf]/30 bg-[#0f766e]/25 text-[#2dd4bf]' : 'border-transparent text-white/75 hover:bg-white/10 hover:text-white'">
+            <span class="text-[18px]" data-lucide="rectangle-horizontal"></span>
+            <span class="text-[10px] font-medium leading-none" x-text="widthMode === 'wide' ? 'Wide' : 'Fit'"></span>
+        </button>
+
+        <div class="mx-2 h-px bg-white/10"></div>
+
+        <!-- Fullscreen -->
+        <button type="button"
+                @click="toggleFullscreen()"
+                :aria-label="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'"
+                :aria-pressed="isFullscreen.toString()"
+                title="Fullscreen (F)"
+                class="flex w-14 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
+                :class="isFullscreen ? 'border-[#2dd4bf]/30 bg-[#0f766e]/25 text-[#2dd4bf]' : 'border-transparent text-white/75 hover:bg-white/10 hover:text-white'">
+            <span class="text-[18px]" :data-lucide="isFullscreen ? 'minimize' : 'maximize'"></span>
+            <span class="text-[10px] font-medium leading-none" x-text="isFullscreen ? 'Exit' : 'Full'"></span>
+        </button>
+    </aside>
+
+    <!-- 3. Bottom Navigation & Page Scrubber Dock -->
+    <nav x-show="showMenu"
+         x-cloak
+         x-transition:enter="transition-[transform,opacity] ease-out duration-200"
+         x-transition:enter-start="opacity-0 translate-y-4"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition-[transform,opacity] ease-in duration-150"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 translate-y-4"
+         @click.stop
+         aria-label="Chapter and page navigation"
+         class="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-xl rounded-2xl border border-white/10 bg-[#111419]/95 p-3 backdrop-blur-md shadow-2xl">
+
+        <!-- Row 1: Page Scrubber (Paged) or Scroll Progress (Webtoon) -->
+        <div x-show="mode === 'paged' && totalPages > 1" class="mb-2.5 flex items-center gap-2.5 border-b border-white/10 pb-2.5">
+            <button type="button"
+                    @click="prevPage()"
+                    :disabled="currentPage <= 1 && !prevChapter"
+                    aria-label="Previous page"
+                    class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                <span class="text-base" data-lucide="chevron-left"></span>
+            </button>
+
+            <input type="range"
+                   min="1"
+                   :max="Math.max(1, totalPages)"
+                   :value="currentPage"
+                   @input="jumpToPage($event.target.value)"
+                   aria-label="Jump to page"
+                   class="reader-range h-1.5 flex-1 cursor-pointer rounded-full bg-white/15" />
+
+            <span class="min-w-[60px] text-right font-mono text-xs font-medium text-white/75 tabular-nums">
+                <span x-text="currentPage"></span> / <span x-text="totalPages"></span>
             </span>
-        </button>
 
-        <!-- Tombol Chapter List (in-reader, tanpa pindah halaman) -->
-        <button type="button"
-                @click.stop="showChapterList = true"
-                :title="'Chapter List (' + chapters.length + ')'"
-                class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition">
-            <span class="text-2xl" data-lucide="list"></span>
-        </button>
+            <button type="button"
+                    @click="nextPage()"
+                    :disabled="currentPage >= totalPages && !nextChapter"
+                    aria-label="Next page"
+                    class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                <span class="text-base" data-lucide="chevron-right"></span>
+            </button>
+        </div>
 
-        <!-- Tombol Kembali ke Detail Manga / Chapter List -->
-        <a href="{{ route('manga.show', $manga['id']) }}"
-           @click.stop
-           class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition"
-           title="Manga Details & Chapter List">
-            <span class="text-2xl" data-lucide="list"></span>
-        </a>
+        <div x-show="mode === 'webtoon'" class="mb-2.5 flex items-center gap-3 border-b border-white/10 pb-2.5">
+            <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                <div class="h-full rounded-full bg-[#2dd4bf] transition-[width] duration-150" :style="'width: ' + progress + '%'"></div>
+            </div>
+            <span class="font-mono text-xs font-medium text-white/70 tabular-nums"><span x-text="progress"></span>%</span>
+        </div>
 
-        <!-- Tombol Fullscreen -->
-        <button type="button"
-                @click.stop="toggleFullscreen()"
-                title="Fullscreen"
-                class="flex h-10 w-10 items-center justify-center rounded-xl text-white/80 hover:bg-white/15 hover:text-white transition">
-            <span class="text-2xl" :data-lucide="isFullscreen ? 'minimize' : 'maximize'"></span>
-        </button>
+        <!-- Row 2: Prev Chapter | Chapter Picker | Next Chapter -->
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+            <button type="button"
+                    @click="goToPrevChapter()"
+                    :disabled="!prevChapter || chapterLoading"
+                    :aria-label="prevChapter ? ('Previous chapter: Chapter ' + prevChapter.chapter) : 'No previous chapter'"
+                    :title="prevChapter ? ('Previous chapter ([): Ch. ' + prevChapter.chapter) : 'No previous chapter'"
+                    class="flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
+                    :class="prevChapter && !chapterLoading ? 'border-white/10 bg-white/5 text-white/90 hover:bg-white/12 hover:text-white cursor-pointer' : 'border-transparent bg-white/[0.03] text-white/25 cursor-not-allowed'">
+                <span class="text-base" data-lucide="chevron-left"></span>
+                <span class="truncate">
+                    Prev<span x-show="prevChapter" class="hidden sm:inline font-mono text-white/60"> Ch. <span x-text="prevChapter ? prevChapter.chapter : ''"></span></span>
+                </span>
+            </button>
 
+            <button type="button"
+                    @click="showChapterList = true"
+                    aria-label="Open chapter list"
+                    class="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                <span class="font-mono tabular-nums">
+                    Ch. <span x-text="currentChapter.chapter"></span>
+                    <span class="text-white/40">/ <span x-text="latestChapNum"></span></span>
+                </span>
+                <span class="text-sm text-white/55" data-lucide="chevron-down"></span>
+            </button>
+
+            <button type="button"
+                    @click="goToNextChapter()"
+                    :disabled="!nextChapter || chapterLoading"
+                    :aria-label="nextChapter ? ('Next chapter: Chapter ' + nextChapter.chapter) : 'No next chapter'"
+                    :title="nextChapter ? ('Next chapter (]): Ch. ' + nextChapter.chapter) : 'No next chapter'"
+                    class="flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
+                    :class="nextChapter && !chapterLoading ? 'border-[#0f766e] bg-[#0f766e] text-white hover:bg-[#115e59] cursor-pointer' : 'border-transparent bg-white/[0.03] text-white/25 cursor-not-allowed'">
+                <span class="truncate">
+                    <span x-show="chapterLoading">Loading...</span>
+                    <span x-show="!chapterLoading">
+                        Next<span x-show="nextChapter" class="hidden sm:inline font-mono text-white/80"> Ch. <span x-text="nextChapter ? nextChapter.chapter : ''"></span></span>
+                    </span>
+                </span>
+                <span x-show="!chapterLoading" class="text-base" data-lucide="chevron-right"></span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Chapter Transition Loading Indicator (always visible when switching chapters) -->
+    <div x-show="chapterLoading"
+         x-cloak
+         role="status"
+         aria-live="polite"
+         class="fixed top-6 left-1/2 z-[65] -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#111419]/95 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md">
+        <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#2dd4bf]/40 border-t-[#2dd4bf]"></span>
+        <span>Loading chapter...</span>
     </div>
 
-    <!-- 3. In-Reader Chapter List Drawer -->
-    <div x-show="showChapterList" x-cloak class="fixed inset-0 z-[70]">
+    <!-- 4. In-Reader Chapter List Drawer -->
+    <div x-show="showChapterList" x-cloak role="dialog" aria-modal="true" aria-label="Chapter list" class="fixed inset-0 z-[70]">
         <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="showChapterList = false"></div>
-        <aside class="absolute right-0 top-0 flex h-full w-full max-w-sm flex-col border-l border-white/10 bg-[#14171d] shadow-2xl"
-               x-transition:enter="transition ease-out duration-200"
+        <aside class="absolute right-0 top-0 flex h-full w-full max-w-sm flex-col border-l border-white/10 bg-[#111419] shadow-2xl"
+               x-transition:enter="transition-transform ease-out duration-200"
                x-transition:enter-start="translate-x-full"
                x-transition:enter-end="translate-x-0"
-               x-transition:leave="transition ease-in duration-150"
+               x-transition:leave="transition-transform ease-in duration-150"
                x-transition:leave-start="translate-x-0"
                x-transition:leave-end="translate-x-full">
             <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
                 <div class="min-w-0">
-                    <h2 class="text-sm font-bold text-white" style="font-family: 'Plus Jakarta Sans', sans-serif;">Chapter List</h2>
-                    <p class="mt-0.5 text-[11px] font-medium text-white/50">
-                        Now reading Ch. <span x-text="currentChapter.chapter"></span>
+                    <h2 class="text-sm font-bold text-white">Chapter list</h2>
+                    <p class="mt-0.5 font-mono text-[11px] text-white/50 tabular-nums">
+                        Ch. <span x-text="currentChapter.chapter"></span>
                         &middot; <span x-text="chapters.length"></span> chapters
                     </p>
                 </div>
                 <button type="button" @click="showChapterList = false"
-                        class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-white/70 transition hover:bg-white/10 hover:text-white"
-                        title="Close">
-                    <span class="text-xl" data-lucide="x"></span>
+                        aria-label="Close chapter list"
+                        class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                    <span class="text-lg" data-lucide="x"></span>
                 </button>
             </div>
-            <div id="readerChapterList" class="flex-1 space-y-1.5 overflow-y-auto px-3 py-3"
-                 @scroll="if (chapterLimit < chapters.length && $el.scrollTop + $el.clientHeight >= $el.scrollHeight - 200) chapterLimit += 60">
-                <template x-for="chap in chapters.slice(0, chapterLimit)" :key="chap.id">
+            <div class="flex items-center gap-2 border-b border-white/10 px-3 py-2.5">
+                <label class="flex h-9 flex-1 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 focus-within:border-[#2dd4bf]">
+                    <span class="text-sm text-white/45" data-lucide="search"></span>
+                    <span class="sr-only">Filter chapters</span>
+                    <input type="search"
+                           x-model="chapterQuery"
+                           placeholder="Filter chapter..."
+                           class="w-full border-0 bg-transparent p-0 text-xs text-white placeholder:text-white/40 focus:outline-none focus:ring-0" />
+                </label>
+                <button type="button"
+                        @click="chapterSortAsc = !chapterSortAsc"
+                        aria-label="Toggle chapter sort order"
+                        class="inline-flex h-9 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 font-mono text-[11px] font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                    <span class="text-sm" data-lucide="arrow-up-down"></span>
+                    <span x-text="chapterSortAsc ? 'ASC' : 'DESC'"></span>
+                </button>
+            </div>
+            <div id="readerChapterList" class="reader-scroll flex-1 space-y-1.5 overflow-y-auto px-3 py-3"
+                 @scroll="if (chapterLimit < filteredChapters.length && $el.scrollTop + $el.clientHeight >= $el.scrollHeight - 200) chapterLimit += 60">
+                <template x-for="chap in filteredChapters.slice(0, chapterLimit)" :key="chap.id">
                     <button type="button" @click="goToChapter(chap)"
-                            class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition"
+                            class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
                             :class="chap.id === currentChapter.id ? 'bg-[#0f766e] text-white' : 'bg-white/5 text-white/80 hover:bg-white/10 hover:text-white'">
                         <span class="min-w-0">
-                            <span class="block font-mono text-sm font-bold">Chapter <span x-text="chap.chapter"></span></span>
-                            <span x-show="chap.title" class="block truncate text-[11px] font-medium opacity-60" x-text="chap.title"></span>
+                            <span class="block font-mono text-xs font-semibold tabular-nums">Chapter <span x-text="chap.chapter"></span></span>
+                            <span x-show="chap.title" class="block truncate text-[11px] opacity-65" x-text="chap.title"></span>
                         </span>
-                        <span class="flex-shrink-0 text-[10px] font-bold uppercase tracking-wider opacity-60"
+                        <span class="flex-shrink-0 font-mono text-[10px] font-medium opacity-65"
                               x-text="chap.id === currentChapter.id ? 'Reading' : (chap.publishAt || '')"></span>
                     </button>
                 </template>
-                <button type="button" x-show="chapterLimit < chapters.length" @click="chapterLimit += 60"
-                        class="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-[#2dd4bf] transition hover:bg-white/10">
+                <p x-show="filteredChapters.length === 0" class="py-8 text-center text-xs text-white/45">
+                    No matching chapters.
+                </p>
+                <button type="button" x-show="chapterLimit < filteredChapters.length" @click="chapterLimit += 60"
+                        class="mt-2 w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-[#2dd4bf] transition-colors hover:bg-white/10">
                     Show more chapters
                 </button>
             </div>
@@ -622,7 +831,8 @@
              ============================================== -->
         <div x-show="mode === 'webtoon'"
              @click="showMenu = !showMenu"
-             class="mx-auto transition-all duration-300 max-w-4xl cursor-pointer">
+             class="mx-auto cursor-pointer"
+             :class="widthMode === 'wide' ? 'max-w-6xl' : 'max-w-4xl'">
 
             <!-- Manga Panels Stack -->
             <div class="flex flex-col items-center">
@@ -713,24 +923,24 @@
         <div x-show="mode === 'paged'" class="relative min-h-screen flex flex-col items-center justify-center w-full select-none">
             
             <!-- Click Areas (Responsive Hand Mode):
-                 Default (Right Hand): Left 30% Prev, Mid 40% Menu, Right 30% Next
-                 Left Hand Mode: Left 30% Next, Mid 40% Menu, Right 30% Prev -->
-            <div class="fixed inset-y-0 left-0 w-[30%] z-20 cursor-default"
+                 Default (Right Hand): Left 38% Prev, Mid 24% Menu, Right 38% Next
+                 Left Hand Mode: Left 38% Next, Mid 24% Menu, Right 38% Prev -->
+            <div class="tap-zone fixed inset-y-0 left-0 w-[38%] z-20 cursor-pointer"
                  @click="handMode === 'left' ? nextPage() : prevPage()"
                  :title="handMode === 'left' ? 'Next Page (Left-Hand Mode)' : 'Previous Page (Click / Left Arrow)'"></div>
             
-            <div class="fixed inset-y-0 left-[30%] w-[40%] z-20 cursor-pointer"
+            <div class="tap-zone fixed inset-y-0 left-[38%] w-[24%] z-20 cursor-pointer"
                  @click="showMenu = !showMenu"
-                 title="Navigation Menu (Tap Center)"></div>
+                 title="Toggle Reader Controls (Tap Center)"></div>
 
-            <div class="fixed inset-y-0 right-0 w-[30%] z-20 cursor-default"
+            <div class="tap-zone fixed inset-y-0 right-0 w-[38%] z-20 cursor-pointer"
                  @click="handMode === 'left' ? prevPage() : nextPage()"
                  :title="handMode === 'left' ? 'Previous Page (Left-Hand Mode)' : 'Next Page (Click / Right Arrow)'"></div>
 
             <!-- The Pure Manga Image -->
             <div class="relative w-full flex items-center justify-center min-h-screen">
-                <template x-for="(p, idx) in pages" :key="currentChapter.id + '_' + p.page">
-                    <div x-show="currentPage === p.page"
+                <template x-for="(p, idx) in pages" :key="currentChapter.id + '_' + idx">
+                    <div x-show="currentPage === (idx + 1)"
                          class="relative flex items-center justify-center max-w-full"
                          x-data="{
                             pLoaded: false,
@@ -740,6 +950,13 @@
                             pServerFallback: '/manga/proxy/image?url=' + encodeURIComponent(p.directUrl) + '&fallback=1',
                             pDirectSrc: p.directUrl,
                             pRetriedServer: false,
+                            init() {
+                                this.$nextTick(() => {
+                                    if (this.$refs.pageImg && this.$refs.pageImg.complete && this.$refs.pageImg.naturalWidth > 0) {
+                                        this.pLoaded = true;
+                                    }
+                                });
+                            },
                             handleError() {
                                 if (!this.pRetriedServer) {
                                     this.pRetriedServer = true;
@@ -761,23 +978,27 @@
                         <!-- Skeleton loading -->
                         <div x-show="!pLoaded" class="min-h-[70vh] flex flex-col items-center justify-center text-white/40 space-y-3">
                             <div class="h-8 w-8 animate-spin rounded-full border-2 border-[#0f766e] border-t-transparent"></div>
-                            <span class="font-mono text-xs font-semibold text-white/50 tracking-wider">Page <span x-text="p.page"></span></span>
+                            <span class="font-mono text-xs font-semibold text-white/50 tracking-wider tabular-nums">Page <span x-text="idx + 1"></span></span>
                         </div>
 
                         <!-- Pure Image -->
-                        <img :src="pSrc"
-                             :alt="'Page ' + p.page"
+                        <img x-ref="pageImg"
+                             :src="pSrc"
+                             :alt="'Page ' + (idx + 1)"
                              referrerpolicy="no-referrer"
                              x-on:load="pLoaded = true; pShowError = false"
                              x-on:error="handleError()"
-                             class="max-h-screen w-auto max-w-full object-contain block transition-opacity duration-200 select-none shadow-2xl pointer-events-none"
-                             :class="pLoaded ? 'opacity-100' : 'opacity-0'" />
+                             class="block transition-opacity duration-150 select-none shadow-2xl pointer-events-none"
+                             :class="[
+                                 pLoaded ? 'opacity-100' : 'opacity-0',
+                                 widthMode === 'wide' ? 'w-full max-w-5xl h-auto' : 'max-h-screen w-auto max-w-full object-contain'
+                             ]" />
 
                         <!-- Error fallback in Slide mode -->
                         <div x-show="pShowError && !pLoaded"
                              class="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center space-y-3 z-30">
                             <span class="text-3xl text-amber-500" data-lucide="image-off"></span>
-                            <p class="text-xs text-white/80">Page <span x-text="p.page"></span> failed to load.</p>
+                            <p class="text-xs text-white/80">Page <span x-text="idx + 1"></span> failed to load.</p>
                             <button type="button" @click.stop="retry()"
                                     class="rounded-full bg-[#0f766e] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#115e59]">
                                 Retry
@@ -788,7 +1009,7 @@
             </div>
 
             {{-- End of chapter: tap-friendly next-chapter action on the last page --}}
-            <div class="fixed bottom-16 left-1/2 z-30 -translate-x-1/2 text-center" x-show="currentPage >= totalPages" x-cloak>
+            <div class="fixed bottom-8 left-1/2 z-30 -translate-x-1/2 text-center" x-show="currentPage >= totalPages && !showMenu" x-cloak>
                 <button type="button" x-show="nextChapter" @click.stop="goToNextChapter()"
                         class="inline-flex items-center gap-2 rounded-full bg-[#0f766e] px-5 py-2.5 text-sm font-bold text-white shadow-xl transition hover:bg-[#115e59]">
                     Next Chapter
@@ -808,10 +1029,11 @@
 
     <!-- Floating Scroll-To-Top Button (Hanya di mode Webtoon) -->
     <button type="button" @click.stop="scrollToTop()"
-            x-show="mode === 'webtoon' && progress > 15"
+            x-show="mode === 'webtoon' && progress > 15 && !showMenu"
             x-transition
-            class="fixed bottom-6 right-6 z-40 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0f766e] text-white shadow-xl shadow-[#0f766e]/40 transition hover:scale-110 hover:bg-[#115e59]"
-            title="Scroll to Top">
+            aria-label="Scroll to top"
+            class="fixed bottom-6 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-[#111419]/90 text-white shadow-xl backdrop-blur-md transition-colors hover:bg-[#0f766e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
+            title="Scroll to top">
         <span class="text-xl" data-lucide="arrow-up"></span>
     </button>
 

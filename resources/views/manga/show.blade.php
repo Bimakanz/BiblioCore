@@ -15,6 +15,8 @@
             visibleLimit: 80,
             chapterQuery: '',
             sortAsc: false,
+            langModalOpen: false,
+            langModalMode: 'first',
             init() {
                 if (this.loading) {
                     this.fetchChapters();
@@ -189,6 +191,23 @@
             },
             get filteredCount() {
                 return this.filteredChapters.length;
+            },
+            firstByLang(lang) {
+                const list = (this.chapterData.chapters || []).filter(c => c.language === lang);
+                if (!list.length) return null;
+                return list[list.length - 1];
+            },
+            latestByLang(lang) {
+                const list = (this.chapterData.chapters || []).filter(c => c.language === lang);
+                if (!list.length) return null;
+                return list[0];
+            },
+            chapterForModal(lang) {
+                return this.langModalMode === 'latest' ? this.latestByLang(lang) : this.firstByLang(lang);
+            },
+            openStartModal(mode = 'first') {
+                this.langModalMode = mode;
+                this.langModalOpen = true;
             },
             readUrl(chapter) {
                 if (!chapter) return '#';
@@ -483,24 +502,171 @@
                     <span x-text="isFav('{{ $manga['id'] }}') ? 'Saved to favorites' : 'Add to favorites'"></span>
                 </button>
 
-                <div class="space-y-2 rounded-2xl border border-[#e0d9c8] bg-white/85 p-4 shadow-sm">
-                    <h2 class="font-display text-base font-bold text-[#172a37]">Start reading</h2>
-                    <template x-if="chapterData.first">
-                        <a :href="readUrl(chapterData.first)"
-                           class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0f766e] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59]">
-                            <span class="text-base" data-lucide="play"></span>
-                            First chapter <span class="font-mono" x-text="chapterData.first.chapter"></span>
-                        </a>
+                <div class="space-y-2.5 rounded-2xl border border-[#e0d9c8] bg-white/85 p-4 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display text-base font-bold text-[#172a37]">Start reading</h2>
+                        <span x-show="counts.id > 0 && counts.en > 0" x-cloak
+                              class="inline-flex items-center gap-1 rounded-md bg-[#0f766e]/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#0f766e]">
+                            ID / EN
+                        </span>
+                    </div>
+
+                    <template x-if="loading && !chapterData.first">
+                        <div class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0f766e]/70 px-4 py-2.5 text-xs font-semibold text-white">
+                            <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                            <span>Loading chapters...</span>
+                        </div>
                     </template>
+
+                    <template x-if="chapterData.first">
+                        <button type="button"
+                                @click="openStartModal('first')"
+                                class="flex w-full items-center justify-between gap-2 rounded-xl bg-[#0f766e] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#115e59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e] focus-visible:ring-offset-2">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="text-base" data-lucide="play"></span>
+                                <span>Read first chapter</span>
+                            </span>
+                            <span class="font-mono text-[11px] font-semibold text-white/85 tabular-nums">
+                                Ch. <span x-text="chapterData.first.chapter"></span>
+                            </span>
+                        </button>
+                    </template>
+
                     <template x-if="chapterData.latest && (!chapterData.first || chapterData.latest.id !== chapterData.first.id)">
-                        <a :href="readUrl(chapterData.latest)"
-                           class="flex w-full items-center justify-center gap-2 rounded-xl border border-[#dcd2bd] bg-white px-4 py-2.5 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e]/50 hover:text-[#0f766e]">
-                            <span class="text-base" data-lucide="skip-forward"></span>
-                            Latest chapter <span class="font-mono" x-text="chapterData.latest.chapter"></span>
-                        </a>
+                        <button type="button"
+                                @click="openStartModal('latest')"
+                                class="flex w-full items-center justify-between gap-2 rounded-xl border border-[#dcd2bd] bg-white px-4 py-2.5 text-xs font-bold text-[#172a37] transition-colors hover:border-[#0f766e]/50 hover:text-[#0f766e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="text-base" data-lucide="skip-forward"></span>
+                                <span>Latest chapter</span>
+                            </span>
+                            <span class="font-mono text-[11px] font-semibold text-[#84948a] tabular-nums">
+                                Ch. <span x-text="chapterData.latest.chapter"></span>
+                            </span>
+                        </button>
                     </template>
                 </div>
             </aside>
+        </div>
+    </div>
+
+    {{-- Language Picker Modal for Start Reading (First / Latest Chapter) --}}
+    <div x-show="langModalOpen"
+         x-cloak
+         @keydown.escape.window="if (langModalOpen) langModalOpen = false"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="startLangModalTitle"
+         class="fixed inset-0 z-[80] flex items-end justify-center p-4 sm:items-center">
+        <div class="fixed inset-0 bg-[#0e1419]/65 backdrop-blur-sm"
+             x-show="langModalOpen"
+             x-transition:enter="transition-opacity ease-out duration-150"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition-opacity ease-in duration-100"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             @click="langModalOpen = false"></div>
+
+        <div class="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-[#e0d9c8] bg-[#fbf9f4] shadow-2xl"
+             x-show="langModalOpen"
+             x-transition:enter="transition-[transform,opacity] ease-out duration-200"
+             x-transition:enter-start="opacity-0 translate-y-3 sm:scale-95"
+             x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+             x-transition:leave="transition-[transform,opacity] ease-in duration-150"
+             x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+             x-transition:leave-end="opacity-0 translate-y-3 sm:scale-95">
+
+            <div class="flex items-start justify-between gap-4 border-b border-[#e0d9c8] bg-white/85 px-5 py-4">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 text-[#0f766e]">
+                        <span class="text-lg" data-lucide="languages"></span>
+                        <h3 id="startLangModalTitle" class="font-display text-base font-bold text-[#172a37]">
+                            Choose reading language
+                        </h3>
+                    </div>
+                    <p class="mt-1 text-xs text-[#6f7e75]">
+                        <span x-text="langModalMode === 'latest' ? 'Open the latest chapter of' : 'Start from the first chapter of'"></span>
+                        <span class="font-semibold text-[#172a37]">{{ $manga['title'] }}</span>
+                    </p>
+                </div>
+                <button type="button"
+                        @click="langModalOpen = false"
+                        aria-label="Close language modal"
+                        class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-[#6f7e75] transition-colors hover:bg-[#f6f1e8] hover:text-[#172a37] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]">
+                    <span class="text-lg" data-lucide="x"></span>
+                </button>
+            </div>
+
+            <div class="grid gap-3 p-5 sm:grid-cols-2">
+                {{-- Indonesian Option --}}
+                <template x-if="chapterForModal('id')">
+                    <a :href="readUrl(chapterForModal('id'))"
+                       :target="chapterForModal('id').externalUrl ? '_blank' : null"
+                       @mouseenter="prefetchRead(readUrl(chapterForModal('id')))"
+                       class="group flex flex-col justify-between rounded-xl border border-[#dcd2bd] bg-white p-4 text-left transition-colors hover:border-[#0f766e] hover:bg-[#f6f1e8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]">
+                        <div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex h-7 w-9 items-center justify-center rounded-lg bg-[#0f766e]/12 font-mono text-xs font-bold text-[#0f766e]">ID</span>
+                                <span class="text-sm text-[#84948a] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" data-lucide="arrow-right"></span>
+                            </div>
+                            <div class="mt-3 text-sm font-bold text-[#172a37] group-hover:text-[#0f766e]">Bahasa Indonesia</div>
+                            <div class="mt-1 font-mono text-xs text-[#6f7e75] tabular-nums">
+                                Ch. <span x-text="chapterForModal('id').chapter"></span>
+                            </div>
+                        </div>
+                        <div class="mt-3 flex items-center justify-between border-t border-[#e0d9c8] pt-2.5 font-mono text-[11px] text-[#84948a] tabular-nums">
+                            <span><span x-text="counts.id"></span> chapters</span>
+                            <span class="truncate max-w-[90px]" x-text="chapterForModal('id').provider || ''"></span>
+                        </div>
+                    </a>
+                </template>
+                <template x-if="!chapterForModal('id')">
+                    <div aria-disabled="true"
+                         class="flex flex-col justify-between rounded-xl border border-dashed border-[#dcd2bd] bg-white/50 p-4 text-left opacity-60">
+                        <div>
+                            <span class="inline-flex h-7 w-9 items-center justify-center rounded-lg bg-[#e0d9c8]/60 font-mono text-xs font-bold text-[#6f7e75]">ID</span>
+                            <div class="mt-3 text-sm font-semibold text-[#6f7e75]">Bahasa Indonesia</div>
+                            <div class="mt-1 text-xs text-[#84948a]" x-text="loading ? 'Checking sources...' : 'Not available yet'"></div>
+                        </div>
+                        <div class="mt-3 border-t border-[#e0d9c8] pt-2.5 font-mono text-[11px] text-[#84948a] tabular-nums">0 chapters</div>
+                    </div>
+                </template>
+
+                {{-- English Option --}}
+                <template x-if="chapterForModal('en')">
+                    <a :href="readUrl(chapterForModal('en'))"
+                       :target="chapterForModal('en').externalUrl ? '_blank' : null"
+                       @mouseenter="prefetchRead(readUrl(chapterForModal('en')))"
+                       class="group flex flex-col justify-between rounded-xl border border-[#dcd2bd] bg-white p-4 text-left transition-colors hover:border-[#0f766e] hover:bg-[#f6f1e8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]">
+                        <div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex h-7 w-9 items-center justify-center rounded-lg bg-[#0f766e]/12 font-mono text-xs font-bold text-[#0f766e]">EN</span>
+                                <span class="text-sm text-[#84948a] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0f766e]" data-lucide="arrow-right"></span>
+                            </div>
+                            <div class="mt-3 text-sm font-bold text-[#172a37] group-hover:text-[#0f766e]">English</div>
+                            <div class="mt-1 font-mono text-xs text-[#6f7e75] tabular-nums">
+                                Ch. <span x-text="chapterForModal('en').chapter"></span>
+                            </div>
+                        </div>
+                        <div class="mt-3 flex items-center justify-between border-t border-[#e0d9c8] pt-2.5 font-mono text-[11px] text-[#84948a] tabular-nums">
+                            <span><span x-text="counts.en"></span> chapters</span>
+                            <span class="truncate max-w-[90px]" x-text="chapterForModal('en').provider || ''"></span>
+                        </div>
+                    </a>
+                </template>
+                <template x-if="!chapterForModal('en')">
+                    <div aria-disabled="true"
+                         class="flex flex-col justify-between rounded-xl border border-dashed border-[#dcd2bd] bg-white/50 p-4 text-left opacity-60">
+                        <div>
+                            <span class="inline-flex h-7 w-9 items-center justify-center rounded-lg bg-[#e0d9c8]/60 font-mono text-xs font-bold text-[#6f7e75]">EN</span>
+                            <div class="mt-3 text-sm font-semibold text-[#6f7e75]">English</div>
+                            <div class="mt-1 text-xs text-[#84948a]" x-text="loading ? 'Checking sources...' : 'Not available yet'"></div>
+                        </div>
+                        <div class="mt-3 border-t border-[#e0d9c8] pt-2.5 font-mono text-[11px] text-[#84948a] tabular-nums">0 chapters</div>
+                    </div>
+                </template>
+            </div>
         </div>
     </div>
 </div>
