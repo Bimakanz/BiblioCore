@@ -31,7 +31,6 @@
         mangaTitle: @js($manga['title']),
         mangaCoverUrl: @js($manga['coverUrl']),
         mode: localStorage.getItem('reader_mode') || 'paged',
-        widthMode: localStorage.getItem('reader_width') || 'normal',
         quality: localStorage.getItem('reader_quality') || 'hd',
         handMode: localStorage.getItem('reader_hand_mode') || 'right', // 'right' (default) or 'left'
         currentPage: 1,
@@ -195,11 +194,6 @@
         toggleMode() {
             this.mode = (this.mode === 'paged') ? 'webtoon' : 'paged';
             localStorage.setItem('reader_mode', this.mode);
-        },
-
-        toggleWidthMode() {
-            this.widthMode = (this.widthMode === 'wide') ? 'normal' : 'wide';
-            localStorage.setItem('reader_width', this.widthMode);
         },
 
         setMode(newMode) {
@@ -625,18 +619,6 @@
             <span class="font-mono text-[10px] font-medium leading-none" x-text="handMode === 'left' ? 'L-Tap' : 'R-Tap'"></span>
         </button>
 
-        <!-- Page Fit / Width -->
-        <button type="button"
-                @click="toggleWidthMode()"
-                :aria-label="widthMode === 'wide' ? 'Width: Wide. Switch to standard fit' : 'Width: Standard fit. Switch to wide'"
-                :aria-pressed="(widthMode === 'wide').toString()"
-                :title="widthMode === 'wide' ? 'Wide view' : 'Standard fit'"
-                class="flex w-14 flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]"
-                :class="widthMode === 'wide' ? 'border-[#2dd4bf]/30 bg-[#0f766e]/25 text-[#2dd4bf]' : 'border-transparent text-white/75 hover:bg-white/10 hover:text-white'">
-            <span class="text-[18px]" data-lucide="rectangle-horizontal"></span>
-            <span class="text-[10px] font-medium leading-none" x-text="widthMode === 'wide' ? 'Wide' : 'Fit'"></span>
-        </button>
-
         <div class="mx-2 h-px bg-white/10"></div>
 
         <!-- Fullscreen -->
@@ -831,8 +813,7 @@
              ============================================== -->
         <div x-show="mode === 'webtoon'"
              @click="showMenu = !showMenu"
-             class="mx-auto cursor-pointer"
-             :class="widthMode === 'wide' ? 'max-w-6xl' : 'max-w-4xl'">
+             class="mx-auto max-w-4xl cursor-pointer">
 
             <!-- Manga Panels Stack -->
             <div class="flex flex-col items-center">
@@ -946,13 +927,26 @@
                             pLoaded: false,
                             pFailed: false,
                             pShowError: false,
+                            pLayout: 'portrait', // 'portrait' | 'spread' | 'tall'
                             pSrc: p.proxyUrl,
                             pServerFallback: '/manga/proxy/image?url=' + encodeURIComponent(p.directUrl) + '&fallback=1',
                             pDirectSrc: p.directUrl,
                             pRetriedServer: false,
+                            detectLayout(img) {
+                                if (!img || !img.naturalWidth || !img.naturalHeight) return;
+                                const ratio = img.naturalWidth / img.naturalHeight;
+                                if (ratio < 0.45) {
+                                    this.pLayout = 'tall';
+                                } else if (ratio > 1.15) {
+                                    this.pLayout = 'spread';
+                                } else {
+                                    this.pLayout = 'portrait';
+                                }
+                            },
                             init() {
                                 this.$nextTick(() => {
                                     if (this.$refs.pageImg && this.$refs.pageImg.complete && this.$refs.pageImg.naturalWidth > 0) {
+                                        this.detectLayout(this.$refs.pageImg);
                                         this.pLoaded = true;
                                     }
                                 });
@@ -981,17 +975,21 @@
                             <span class="font-mono text-xs font-semibold text-white/50 tracking-wider tabular-nums">Page <span x-text="idx + 1"></span></span>
                         </div>
 
-                        <!-- Pure Image -->
+                        <!-- Pure Image (auto-fits portrait, wide spread, and tall strip) -->
                         <img x-ref="pageImg"
                              :src="pSrc"
                              :alt="'Page ' + (idx + 1)"
                              referrerpolicy="no-referrer"
-                             x-on:load="pLoaded = true; pShowError = false"
+                             x-on:load="detectLayout($el); pLoaded = true; pShowError = false"
                              x-on:error="handleError()"
                              class="block transition-opacity duration-150 select-none shadow-2xl pointer-events-none"
                              :class="[
                                  pLoaded ? 'opacity-100' : 'opacity-0',
-                                 widthMode === 'wide' ? 'w-full max-w-5xl h-auto' : 'max-h-screen w-auto max-w-full object-contain'
+                                 pLayout === 'tall'
+                                     ? 'w-full max-w-3xl h-auto'
+                                     : (pLayout === 'spread'
+                                         ? 'w-full max-w-[96vw] max-h-screen object-contain'
+                                         : 'max-h-screen w-auto max-w-full object-contain')
                              ]" />
 
                         <!-- Error fallback in Slide mode -->
