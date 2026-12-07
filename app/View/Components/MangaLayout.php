@@ -13,14 +13,18 @@ class MangaLayout extends Component
 
     public ?string $ogImage;
 
+    public ?bool $hasHero;
+
     public function __construct(
         ?string $title = null,
         ?string $description = null,
         ?string $ogImage = null,
+        ?bool $hasHero = null,
     ) {
         $this->title = $title;
         $this->description = $description;
         $this->ogImage = $ogImage;
+        $this->hasHero = $hasHero;
     }
 
     /**

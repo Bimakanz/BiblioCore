@@ -116,6 +116,11 @@ class AnimeController extends Controller
             $upcomingMerged[] = $item;
         }
 
+        $hasHomeData = !empty($hero) || !empty($sections['trending']) || !empty($sections['top']);
+        $cacheHeader = $hasHomeData
+            ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400'
+            : 'no-store, no-cache, must-revalidate';
+
         return response()->view('anime.index', [
             'mode' => 'home',
             'hero' => $hero,
@@ -130,7 +135,7 @@ class AnimeController extends Controller
             'currentGenre' => '',
             'currentFormat' => '',
             'currentSort' => '',
-        ])->header('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400');
+        ])->header('Cache-Control', $cacheHeader);
     }
 
     /** Detail page. Episodes are NEVER resolved synchronously here. */

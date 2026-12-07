@@ -221,7 +221,9 @@
         $isMangaHome = request()->routeIs('manga.index', 'landing') && !request()->hasAny(['category', 'genre', 'q', 'search', 'page']);
         $isAnimeDetail = request()->routeIs('anime.show');
         $isMangaDetail = request()->routeIs('manga.show');
-        $hasHero = $isAnimeHome || $isMangaHome || $isAnimeDetail || $isMangaDetail;
+        $hasHero = isset($hasHero) && is_bool($hasHero)
+            ? $hasHero
+            : ($isAnimeHome || $isMangaHome || $isAnimeDetail || $isMangaDetail);
         $homeRoute = $isAnimeMode ? route('anime.index') : route('manga.index');
         $liveSearchEndpoint = $isAnimeMode ? '/anime/api/live-search' : '/manga/api/live-search';
         $detailBase = $isAnimeMode ? '/anime/' : '/manga/';

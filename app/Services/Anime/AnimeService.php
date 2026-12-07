@@ -90,9 +90,10 @@ class AnimeService
             $formatKey = null;
         }
         $sortKey = $sort ? strtolower($sort) : null;
-        $cacheKey = "anilist_anime_catalog_v3_{$category}_{$page}_{$limit}_" . md5("{$genre}|{$formatKey}|{$sortKey}");
+        $cacheKey = "anilist_anime_catalog_v4_{$category}_{$page}_{$limit}_" . md5("{$genre}|{$formatKey}|{$sortKey}");
 
-        $result = Cache::remember($cacheKey, 21600, function () use ($page, $limit, $category, $genre, $formatKey, $sortKey) {
+        $result = Cache::get($cacheKey);
+        if (!is_array($result) || empty($result['data'])) {
             $variables = ['page' => $page, 'perPage' => $limit, 'type' => 'ANIME'];
 
             switch ($category) {
@@ -141,8 +142,11 @@ class AnimeService
                 $variables['format_in'] = self::FORMAT_MAP[$formatKey];
             }
 
-            return $this->fetchPage($variables);
-        });
+            $result = $this->fetchPage($variables);
+            if (!empty($result['data'])) {
+                Cache::put($cacheKey, $result, 21600);
+            }
+        }
 
         $result['data'] = $this->filterPlayable($result['data'] ?? []);
         if ($sortKey === 'year_desc' || $sortKey === 'year_asc') {
@@ -402,10 +406,11 @@ class AnimeService
     public function homeSections(): array
     {
         $season = $this->currentSeason();
-        $cacheKey = 'anilist_anime_home_v5_' . $season['season'] . '_' . $season['year'];
+        $cacheKey = 'anilist_anime_home_v6_' . $season['season'] . '_' . $season['year'];
+        $staleKey = 'anilist_anime_home_v6_stale_' . $season['season'] . '_' . $season['year'];
 
         $cached = Cache::get($cacheKey);
-        if (is_array($cached)) {
+        if (is_array($cached) && (!empty($cached['trending']) || !empty($cached['season']) || !empty($cached['top']))) {
             foreach ($cached as $name => $cards) {
                 if (is_array($cards)) {
                     $cached[$name] = $this->filterPlayable($cards);
@@ -476,7 +481,30 @@ class AnimeService
             ];
         }
 
-        Cache::put($cacheKey, $sections, 3600);
+        $hasData = !empty($sections['trending']) || !empty($sections['season']) || !empty($sections['top']);
+        if ($hasData) {
+            Cache::put($cacheKey, $sections, 3600);
+            Cache::put($staleKey, $sections, 604800);
+
+            foreach ($sections as $name => $cards) {
+                if (is_array($cards)) {
+                    $sections[$name] = $this->filterPlayable($cards);
+                }
+            }
+            return $sections;
+        }
+
+        // Upstream failed completely: serve last known good snapshot if available, and NEVER poison cache with empty arrays.
+        $stale = Cache::get($staleKey);
+        if (is_array($stale) && (!empty($stale['trending']) || !empty($stale['season']) || !empty($stale['top']))) {
+            foreach ($stale as $name => $cards) {
+                if (is_array($cards)) {
+                    $stale[$name] = $this->filterPlayable($cards);
+                }
+            }
+            return $stale;
+        }
+
         return $sections;
     }
 

@@ -1,4 +1,4 @@
-<x-manga-layout title="BiblioAnime — Watch Anime with English Subs for Free">
+<x-manga-layout title="BiblioAnime — Watch Anime with English Subs for Free" :has-hero="$mode === 'home' && !empty($hero)">
     @if($mode === 'home')
         {{-- ===== HERO SLIDER: Full-bleed iQIYI-inspired layout ===== --}}
         @if(!empty($hero))
@@ -334,6 +334,22 @@
                     </div>
                 </div>
             </section>
+
+            @if(empty($hero) && empty($trending) && empty($topRated) && empty($upcoming))
+                <section class="rounded-3xl border border-[#dcd2bd] bg-white/90 px-6 py-12 text-center shadow-sm">
+                    <span class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#0f766e]/10 text-[#0f766e]">
+                        <span class="text-2xl" data-lucide="tv"></span>
+                    </span>
+                    <h2 class="font-display text-lg font-bold text-[#172a37]">Anime catalog is temporarily unavailable</h2>
+                    <p class="mx-auto mt-1.5 max-w-md text-xs text-[#6f7e75]">
+                        Our upstream anime source (AniList) took too long to respond. Try refreshing in a moment.
+                    </p>
+                    <button type="button" onclick="window.location.reload()"
+                            class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#0f766e] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59]">
+                        Reload Page
+                    </button>
+                </section>
+            @endif
 
             {{-- 1. TRENDING CHART / TOP 10 RIGHT NOW --}}
             @php
