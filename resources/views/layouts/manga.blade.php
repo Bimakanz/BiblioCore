@@ -66,70 +66,114 @@
         .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
-        /* Full-card expanding delete button (compact circle -> fills entire card on hover/focus) */
+        /* Full-card circular ink-bloom delete button (GPU clip-path wave from compact circle -> full card) */
         .btn-delete-card {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: inherit;
+            background-color: #ea580c;
+            background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.08));
+            color: #ffffff;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 20;
+            outline: none;
+            -webkit-clip-path: circle(19px at calc(100% - 31px) 50%);
+            clip-path: circle(19px at calc(100% - 31px) 50%);
+            will-change: clip-path;
+            transition:
+                clip-path 0.44s cubic-bezier(0.4, 0, 0.2, 1),
+                -webkit-clip-path 0.44s cubic-bezier(0.4, 0, 0.2, 1),
+                background-color 0.36s ease;
+        }
+
+        .btn-delete-card .btn-delete-idle-icon {
             position: absolute;
             right: 12px;
             top: 50%;
-            transform: translateY(-50%);
             width: 38px;
             height: 38px;
-            border-radius: 9999px;
-            background-color: #ea580c;
-            color: #ffffff;
-            border: none;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 0px;
-            box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
-            cursor: pointer;
-            z-index: 20;
-            overflow: hidden;
-            outline: none;
+            transform: translateY(-50%) scale(1);
+            opacity: 1;
+            pointer-events: none;
             transition:
-                top 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                right 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                background-color 0.2s ease,
-                gap 0.2s ease;
+                opacity 0.22s ease 0.14s,
+                transform 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.1s;
         }
 
-        .btn-delete-card .btn-delete-label {
-            max-width: 0;
-            opacity: 0;
-            overflow: hidden;
-            white-space: nowrap;
-            font-size: 13px;
+        .btn-delete-card .btn-delete-expanded {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 14px;
             font-weight: 700;
             letter-spacing: 0.01em;
-            transition: max-width 0.22s ease, opacity 0.18s ease;
+            white-space: nowrap;
+            opacity: 0;
+            transform: translateX(18px) scale(0.94);
+            pointer-events: none;
+            transition:
+                opacity 0.16s ease,
+                transform 0.2s ease;
         }
 
         .btn-delete-card:hover,
         .btn-delete-card:focus-visible {
-            top: 0;
-            right: 0;
-            transform: translateY(0);
-            width: 100%;
-            height: 100%;
-            border-radius: 1rem;
-            background-color: #ef4444;
-            box-shadow: none;
-            gap: 8px;
+            -webkit-clip-path: circle(150% at calc(100% - 31px) 50%);
+            clip-path: circle(150% at calc(100% - 31px) 50%);
+            background-color: #dc2626;
+            transition:
+                clip-path 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+                -webkit-clip-path 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 0.42s ease;
         }
 
-        .btn-delete-card:hover .btn-delete-label,
-        .btn-delete-card:focus-visible .btn-delete-label {
-            max-width: 80px;
+        .btn-delete-card:focus-visible {
+            box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75);
+        }
+
+        .btn-delete-card:hover .btn-delete-idle-icon,
+        .btn-delete-card:focus-visible .btn-delete-idle-icon {
+            opacity: 0;
+            transform: translate(-14px, -50%) scale(0.8);
+            transition:
+                opacity 0.18s ease,
+                transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .btn-delete-card:hover .btn-delete-expanded,
+        .btn-delete-card:focus-visible .btn-delete-expanded {
             opacity: 1;
+            transform: translateX(0) scale(1);
+            transition:
+                opacity 0.28s ease 0.12s,
+                transform 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.08s;
         }
 
         .btn-delete-card:active {
-            background-color: #dc2626;
+            background-color: #b91c1c;
+        }
+
+        .btn-delete-card:active .btn-delete-expanded {
+            transform: scale(0.96);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn-delete-card,
+            .btn-delete-card .btn-delete-idle-icon,
+            .btn-delete-card .btn-delete-expanded {
+                transition-duration: 0.01ms !important;
+                transition-delay: 0ms !important;
+            }
         }
     </style>
 </head>
@@ -472,8 +516,13 @@
                             </div>
                         </a>
                         <button type="button" @click="removeVisibleFav(item)" class="btn-delete-card" title="Remove from favorites" aria-label="Remove from favorites">
-                            <span data-lucide="trash-2" class="text-[16px] text-white flex-shrink-0"></span>
-                            <span class="btn-delete-label">Delete</span>
+                            <span class="btn-delete-idle-icon" aria-hidden="true">
+                                <span data-lucide="trash-2" class="text-[16px] text-white"></span>
+                            </span>
+                            <span class="btn-delete-expanded">
+                                <span data-lucide="trash-2" class="text-[18px] text-white flex-shrink-0"></span>
+                                <span>Delete</span>
+                            </span>
                         </button>
                     </div>
                 </template>
@@ -565,8 +614,13 @@
                         </a>
 
                         <button type="button" @click="removeHistoryItem(item)" class="btn-delete-card" title="Remove from history" aria-label="Remove from history">
-                            <span data-lucide="trash-2" class="text-[16px] text-white flex-shrink-0"></span>
-                            <span class="btn-delete-label">Delete</span>
+                            <span class="btn-delete-idle-icon" aria-hidden="true">
+                                <span data-lucide="trash-2" class="text-[16px] text-white"></span>
+                            </span>
+                            <span class="btn-delete-expanded">
+                                <span data-lucide="trash-2" class="text-[18px] text-white flex-shrink-0"></span>
+                                <span>Delete</span>
+                            </span>
                         </button>
                     </div>
                 </template>
