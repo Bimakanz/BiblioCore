@@ -60,10 +60,14 @@
         isFullscreen: false,
         toastOpen: false,
         toastMsg: '',
+        restoringPage: null,
+        _restoreTimer: null,
+        _saveHistTimer: null,
         
         init() {
             this.totalPages = this.pages.length;
             this.fillAdjacentFromList();
+            this.restoreInitialPage();
             // Opening straight from history lands on a chapter whose shared
             // chapter-list cache may have expired. Without a list there is no
             // next/prev, and the reader wrongly claims the series ended.
@@ -71,10 +75,96 @@
             this.loadChaptersIfEmpty();
             this.saveHistory();
             this.preloadUpcomingPages();
+
+            // Flush exact page on tab close / back navigation
+            window.addEventListener('pagehide', () => this.saveHistory());
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) this.saveHistory();
+            });
+
+            // Cancel webtoon scroll-pin as soon as the user manually scrolls or interacts
+            const cancelRestore = () => {
+                if (this.restoringPage !== null) {
+                    this.restoringPage = null;
+                    clearTimeout(this._restoreTimer);
+                }
+            };
+            window.addEventListener('wheel', cancelRestore, { passive: true });
+            window.addEventListener('touchmove', cancelRestore, { passive: true });
+            window.addEventListener('keydown', cancelRestore, { passive: true });
+
             // Silently prefetch next chapter in background for 0-delay instant reading
             setTimeout(() => {
                 this.prefetchAdjacentChapters();
             }, 600);
+        },
+
+        restoreInitialPage() {
+            const maxPg = Math.max(1, this.totalPages || this.pages.length || 1);
+            let target = 1;
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const rawPg = params.get('pg');
+                if (rawPg !== null && rawPg !== '') {
+                    const parsed = parseInt(rawPg, 10);
+                    if (!isNaN(parsed) && parsed >= 1) {
+                        target = Math.min(maxPg, parsed);
+                    }
+                } else {
+                    const hist = JSON.parse(localStorage.getItem('bibliomanga_history') || '[]');
+                    const match = hist.find(h =>
+                        h && h.id === this.mangaId &&
+                        (h.chapterId === this.currentChapter.id ||
+                         (h.chapterNumber && String(h.chapterNumber) === String(this.currentChapter.chapter)))
+                    );
+                    if (match && match.page && Number(match.page) > 1) {
+                        target = Math.min(maxPg, parseInt(match.page, 10) || 1);
+                    }
+                }
+            } catch (e) {}
+
+            this.currentPage = target;
+            if (this.mode === 'webtoon' && target > 1) {
+                this.pinWebtoonToPage(target);
+            }
+        },
+
+        pinWebtoonToPage(targetPage) {
+            const target = Math.max(1, Math.min(this.totalPages || 1, parseInt(targetPage, 10) || 1));
+            this.restoringPage = target;
+            clearTimeout(this._restoreTimer);
+            this.$nextTick(() => {
+                this.scrollToPage(target, true);
+                setTimeout(() => {
+                    if (this.restoringPage === target) this.scrollToPage(target, true);
+                }, 150);
+                setTimeout(() => {
+                    if (this.restoringPage === target) this.scrollToPage(target, true);
+                }, 500);
+            });
+            this._restoreTimer = setTimeout(() => {
+                this.restoringPage = null;
+            }, 2600);
+        },
+
+        scrollToPage(targetPage, instant = true) {
+            const el = document.querySelector('[data-page-num="' + targetPage + '"]');
+            if (el) {
+                el.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'start' });
+            }
+        },
+
+        onWebtoonImageLoad(pageNum) {
+            if (this.mode === 'webtoon' && this.restoringPage !== null && pageNum <= this.restoringPage) {
+                this.scrollToPage(this.restoringPage, true);
+            }
+        },
+
+        scheduleSaveHistory() {
+            clearTimeout(this._saveHistTimer);
+            this._saveHistTimer = setTimeout(() => {
+                this.saveHistory();
+            }, 350);
         },
 
         // Some cached chapter sets arrive without prev/next metadata. Derive
@@ -163,6 +253,8 @@
                     source: this.currentChapter.provider || 'MangaDex',
                     language: this.currentChapter.language || 'id',
                     readPath: this.currentChapter.readPath || null,
+                    page: Math.max(1, parseInt(this.currentPage, 10) || 1),
+                    totalPages: Math.max(0, parseInt(this.totalPages || this.pages.length || 0, 10) || 0),
                     updatedAt: Date.now(),
                     readAt: new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short' }) + ', ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
                 });
@@ -192,13 +284,19 @@
         },
 
         toggleMode() {
-            this.mode = (this.mode === 'paged') ? 'webtoon' : 'paged';
-            localStorage.setItem('reader_mode', this.mode);
+            this.setMode(this.mode === 'paged' ? 'webtoon' : 'paged');
         },
 
         setMode(newMode) {
             this.mode = newMode;
             localStorage.setItem('reader_mode', newMode);
+            if (newMode === 'webtoon' && this.currentPage > 1) {
+                this.pinWebtoonToPage(this.currentPage);
+            } else if (newMode === 'paged') {
+                this.restoringPage = null;
+                window.scrollTo({ top: 0, behavior: 'instant' });
+                this.preloadUpcomingPages();
+            }
         },
 
         get filteredChapters() {
@@ -249,8 +347,14 @@
 
         jumpToPage(page) {
             const target = Math.max(1, Math.min(this.totalPages || 1, parseInt(page, 10) || 1));
-            if (target === this.currentPage) return;
+            if (target === this.currentPage && this.mode === 'paged') return;
             this.currentPage = target;
+            this.saveHistory();
+            if (this.mode === 'webtoon') {
+                this.restoringPage = null;
+                this.scrollToPage(target, false);
+                return;
+            }
             if (window.scrollY > 0) {
                 window.scrollTo({ top: 0, behavior: 'instant' });
             }
@@ -282,11 +386,38 @@
             const height = (h[sh] || b[sh]) || 0;
             this.progress = Math.min(100, Math.round((top / (height - h.clientHeight)) * 100)) || 0;
 
-            // Webtoon mode: reaching the bottom means the chapter is done.
-            // Arm only after the reader has scrolled a little, then require
-            // the bottom to stay visible for a moment so a fast fling does
-            // not skip the final panels.
-            if (this.mode !== 'webtoon' || this.autoNextDone) {
+            // Webtoon mode: track current visible panel for precision resume,
+            // and handle end-of-chapter auto-advance.
+            if (this.mode !== 'webtoon') {
+                this.bottomSince = 0;
+                return;
+            }
+
+            if (this.restoringPage === null) {
+                const panels = document.querySelectorAll('[data-page-num]');
+                if (panels.length) {
+                    const anchorY = window.innerHeight * 0.3;
+                    let visiblePage = this.currentPage;
+                    for (let i = 0; i < panels.length; i++) {
+                        const rect = panels[i].getBoundingClientRect();
+                        if (rect.top <= anchorY && rect.bottom > anchorY) {
+                            visiblePage = parseInt(panels[i].getAttribute('data-page-num'), 10) || visiblePage;
+                            break;
+                        }
+                        if (rect.top > anchorY) {
+                            visiblePage = parseInt(panels[i].getAttribute('data-page-num'), 10) || visiblePage;
+                            break;
+                        }
+                        visiblePage = parseInt(panels[i].getAttribute('data-page-num'), 10) || visiblePage;
+                    }
+                    if (visiblePage !== this.currentPage) {
+                        this.currentPage = visiblePage;
+                        this.scheduleSaveHistory();
+                    }
+                }
+            }
+
+            if (this.autoNextDone || this.restoringPage !== null) {
                 this.bottomSince = 0;
                 return;
             }
@@ -358,6 +489,8 @@
 
         // ZERO DELAY Chapter Transition (In-place state swap without page reload)
         applyChapterData(data) {
+            this.restoringPage = null;
+            clearTimeout(this._restoreTimer);
             this.pages = data.pages;
             this.totalPages = data.pages.length;
             this.currentPage = 1;
@@ -487,6 +620,7 @@
             }
             if (this.currentPage < this.totalPages) {
                 this.currentPage++;
+                this.saveHistory();
                 if (window.scrollY > 0) {
                     window.scrollTo({ top: 0, behavior: 'instant' });
                 }
@@ -507,6 +641,7 @@
             }
             if (this.currentPage > 1) {
                 this.currentPage--;
+                this.saveHistory();
                 if (window.scrollY > 0) {
                     window.scrollTo({ top: 0, behavior: 'instant' });
                 }
@@ -554,7 +689,7 @@
                         <span>Ch. <span x-text="currentChapter.chapter"></span></span>
                         <span class="rounded bg-white/10 px-1.5 py-0.25 text-[10px] font-semibold uppercase text-[#2dd4bf]"
                               x-text="(currentChapter.language || 'en').toUpperCase()"></span>
-                        <span x-show="mode === 'paged'" class="text-white/45">
+                        <span class="text-white/45">
                             Page <span x-text="currentPage"></span>/<span x-text="totalPages"></span>
                         </span>
                     </div>
@@ -679,6 +814,9 @@
         </div>
 
         <div x-show="mode === 'webtoon'" class="mb-2.5 flex items-center gap-3 border-b border-white/10 pb-2.5">
+            <span class="font-mono text-xs font-medium text-white/70 tabular-nums whitespace-nowrap">
+                <span class="text-white" x-text="currentPage"></span> / <span x-text="totalPages"></span>
+            </span>
             <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
                 <div class="h-full rounded-full bg-[#2dd4bf] transition-[width] duration-150" :style="'width: ' + progress + '%'"></div>
             </div>
@@ -818,7 +956,8 @@
             <!-- Manga Panels Stack -->
             <div class="flex flex-col items-center">
                 <template x-for="(p, idx) in pages" :key="currentChapter.id + '_' + p.page">
-                    <div class="relative w-full flex flex-col items-center bg-[#14171c] overflow-hidden min-h-[350px] sm:min-h-[500px]"
+                    <div :data-page-num="idx + 1"
+                         class="relative w-full flex flex-col items-center bg-[#14171c] overflow-hidden min-h-[350px] sm:min-h-[500px]"
                          x-data="{
                             loaded: false,
                             failed: false,
@@ -855,9 +994,9 @@
                         <!-- Panel Image -->
                         <img :src="src"
                              :alt="'Page ' + p.page"
-                             loading="lazy"
+                             :loading="(idx + 1 >= currentPage - 1 && idx + 1 <= currentPage + 3) ? 'eager' : 'lazy'"
                              referrerpolicy="no-referrer"
-                             x-on:load="loaded = true"
+                             x-on:load="loaded = true; onWebtoonImageLoad(idx + 1)"
                              x-on:error="handleError()"
                              class="w-full h-auto block select-none pointer-events-none transition-opacity duration-300 shadow-sm"
                              :class="loaded ? 'opacity-100' : 'opacity-0'" />

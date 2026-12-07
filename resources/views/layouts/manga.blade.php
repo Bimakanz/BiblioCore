@@ -597,12 +597,26 @@
                                 <h4 class="text-sm font-bold text-[#172a37] truncate group-hover:text-[#0f766e] transition-colors" x-text="item.title"></h4>
 
                                 <template x-if="!isAnimeMode">
-                                    <div class="mt-1 flex items-center gap-1.5 text-xs whitespace-nowrap overflow-hidden">
-                                        <span class="font-semibold text-[#0f766e] flex-shrink-0">
-                                            Ch. <span x-text="item.chapterNumber"></span>
-                                        </span>
-                                        <span class="text-[10px] text-[#84948a]">•</span>
-                                        <span class="text-[11px] text-[#84948a] truncate" x-text="item.readAt"></span>
+                                    <div class="mt-1 space-y-1.5">
+                                        <div class="flex items-center gap-1.5 text-xs whitespace-nowrap overflow-hidden">
+                                            <span class="font-semibold text-[#0f766e] flex-shrink-0">
+                                                Ch. <span x-text="item.chapterNumber"></span>
+                                            </span>
+                                            <template x-if="item.page && Number(item.page) > 0">
+                                                <span class="flex items-center gap-1.5 flex-shrink-0">
+                                                    <span class="text-[10px] text-[#84948a]">•</span>
+                                                    <span class="font-mono text-[11px] font-medium text-[#5f6b63] tabular-nums"
+                                                          x-text="'Page ' + item.page + (item.totalPages > 0 ? '/' + item.totalPages : '')"></span>
+                                                </span>
+                                            </template>
+                                            <span class="text-[10px] text-[#84948a]">•</span>
+                                            <span class="text-[11px] text-[#84948a] truncate" x-text="item.readAt"></span>
+                                        </div>
+                                        <template x-if="item.totalPages > 0 && item.page > 0">
+                                            <div class="h-1.5 w-full rounded-full bg-[#eaddc2] overflow-hidden">
+                                                <div class="h-full rounded-full bg-[#0f766e]" :style="'width: ' + Math.min(100, Math.round(100 * item.page / item.totalPages)) + '%'"></div>
+                                            </div>
+                                        </template>
                                     </div>
                                 </template>
 

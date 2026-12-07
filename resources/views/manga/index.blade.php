@@ -45,19 +45,28 @@
                 <div class="rail-x no-scrollbar">
                     <template x-for="item in items.slice(0, 10)" :key="item.id + '-' + (item.chapterId || '')">
                         <a :href="continueHref(item)"
-                           class="group flex w-[calc(100vw-32px)] xs:w-[280px] sm:w-[320px] max-w-[340px] flex-shrink-0 items-center gap-3 rounded-2xl border border-[#e0d9c8] bg-white/80 p-2.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md">
+                           class="group relative overflow-hidden flex w-[calc(100vw-32px)] xs:w-[280px] sm:w-[320px] max-w-[340px] flex-shrink-0 items-center gap-3 rounded-2xl border border-[#e0d9c8] bg-white/80 p-2.5 shadow-sm transition hover:border-[#0f766e]/50 hover:shadow-md">
                             <img :src="item.coverUrl || 'https://via.placeholder.com/60x84?text=No+Cover'" alt="" loading="lazy" decoding="async"
                                  class="h-[84px] w-[58px] flex-shrink-0 rounded-lg object-cover" />
                             <div class="min-w-0 flex-1">
                                 <h3 class="truncate text-sm font-bold text-[#172a37]" x-text="item.title"></h3>
                                 <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#7b8a82]">
                                     <span class="font-bold text-[#0f766e]">Ch <span x-text="item.chapterNumber || '?'"></span></span>
+                                    <template x-if="item.page && Number(item.page) > 0">
+                                        <span class="font-mono text-[10px] font-semibold text-[#5f6b63] tabular-nums"
+                                              x-text="'p. ' + item.page + (item.totalPages > 0 ? '/' + item.totalPages : '')"></span>
+                                    </template>
                                     <span x-text="rel(item)"></span>
                                 </div>
                             </div>
                             <span class="grid h-9 w-9 flex-shrink-0 place-items-center rounded-full bg-[#0f766e] text-white transition group-hover:bg-[#115e59]">
                                 <span class="text-[18px]" data-lucide="book-open"></span>
                             </span>
+                            <template x-if="item.totalPages > 0 && item.page > 0">
+                                <div class="absolute inset-x-0 bottom-0 h-[3px] bg-[#e0d9c8]/70">
+                                    <div class="h-full bg-[#0f766e]" :style="'width: ' + Math.min(100, Math.round(100 * item.page / item.totalPages)) + '%'"></div>
+                                </div>
+                            </template>
                         </a>
                     </template>
                 </div>

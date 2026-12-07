@@ -308,6 +308,9 @@ export function biblioShell(isAnimeMode = false) {
                 '&source=' +
                 encodeURIComponent(item.source || 'MangaDex');
             if (item.language) url += '&lang=' + encodeURIComponent(item.language);
+            if (item.page && Number(item.page) > 1) {
+                url += '&pg=' + encodeURIComponent(Math.floor(Number(item.page)));
+            }
             if (item.readPath) {
                 try {
                     url += '&p=' + encodeURIComponent(btoa(item.readPath));
