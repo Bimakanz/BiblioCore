@@ -66,71 +66,70 @@
         .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
-        /* Uiverse animated delete button (Orange initially -> Red on hover/active) */
-        .btn-delete-uiverse {
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
+        /* Full-card expanding delete button (compact circle -> fills entire card on hover/focus) */
+        .btn-delete-card {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 38px;
+            height: 38px;
+            border-radius: 9999px;
             background-color: #ea580c;
+            color: #ffffff;
             border: none;
-            font-weight: 600;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0px 2px 10px rgba(234, 88, 12, 0.25);
+            gap: 0px;
+            box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
             cursor: pointer;
-            transition-duration: .3s;
+            z-index: 20;
             overflow: hidden;
-            position: relative;
-            flex-shrink: 0;
             outline: none;
+            transition:
+                top 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                right 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 0.2s ease,
+                gap 0.2s ease;
         }
 
-        .btn-delete-uiverse .delSvgIcon {
-            width: 14px;
-            height: auto;
-            transition-duration: .3s;
-        }
-
-        .btn-delete-uiverse .delSvgIcon path {
-            fill: white;
-        }
-
-        .btn-delete-uiverse:hover,
-        .btn-delete-uiverse:focus,
-        .btn-delete-uiverse:active {
-            width: 140px;
-            border-radius: 50px;
-            transition-duration: .3s;
-            background-color: rgb(255, 69, 69);
-            align-items: center;
-        }
-
-        .btn-delete-uiverse:hover .delSvgIcon,
-        .btn-delete-uiverse:focus .delSvgIcon,
-        .btn-delete-uiverse:active .delSvgIcon {
-            width: 50px;
-            transition-duration: .3s;
-            transform: translateY(60%);
-        }
-
-        .btn-delete-uiverse::before {
-            position: absolute;
-            top: -20px;
-            content: "Delete";
-            color: white;
-            transition-duration: .3s;
-            font-size: 2px;
-            font-weight: 700;
-        }
-
-        .btn-delete-uiverse:hover::before,
-        .btn-delete-uiverse:focus::before,
-        .btn-delete-uiverse:active::before {
+        .btn-delete-card .btn-delete-label {
+            max-width: 0;
+            opacity: 0;
+            overflow: hidden;
+            white-space: nowrap;
             font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            transition: max-width 0.22s ease, opacity 0.18s ease;
+        }
+
+        .btn-delete-card:hover,
+        .btn-delete-card:focus-visible {
+            top: 0;
+            right: 0;
+            transform: translateY(0);
+            width: 100%;
+            height: 100%;
+            border-radius: 1rem;
+            background-color: #ef4444;
+            box-shadow: none;
+            gap: 8px;
+        }
+
+        .btn-delete-card:hover .btn-delete-label,
+        .btn-delete-card:focus-visible .btn-delete-label {
+            max-width: 80px;
             opacity: 1;
-            transform: translateY(30px);
-            transition-duration: .3s;
+        }
+
+        .btn-delete-card:active {
+            background-color: #dc2626;
         }
     </style>
 </head>
@@ -416,7 +415,7 @@
          x-transition:leave="transition ease-in duration-150"
          x-transition:leave-start="opacity-100"
          x-transition:leave-end="opacity-0">
-        <div class="w-full max-w-xl rounded-3xl border border-[#dcd2bd] bg-white p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
+        <div class="w-full max-w-xl rounded-3xl border border-[#dcd2bd] bg-white p-4 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
              @click.away="favModalOpen = false">
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
@@ -461,19 +460,20 @@
                 </template>
 
                 <template x-for="item in visibleFavorites" :key="favTab + '-' + item.id">
-                    <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition">
-                        <a :href="(favTab === 'anime' ? '/anime/' : '/manga/') + item.id" class="flex items-center gap-3 flex-1 min-w-0">
+                    <div class="relative overflow-hidden flex items-center gap-3 p-3 pr-14 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition-colors">
+                        <a :href="(favTab === 'anime' ? '/anime/' : '/manga/') + item.id" class="flex items-center gap-3 flex-1 min-w-0 group">
                             <img :src="item.coverUrl || noCoverSvg" :alt="item.title || 'Cover'" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" />
-                            <div class="min-w-0">
-                                <h4 class="text-sm font-bold text-[#172a37] truncate" x-text="item.title"></h4>
-                                <div class="mt-1 flex items-center gap-1.5">
-                                    <span class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#0f766e]/10 text-[#0f766e]" x-text="item.status || 'Ongoing'"></span>
-                                    <span x-show="item.format" class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#f97316]/10 text-[#c2410c]" x-text="item.format"></span>
+                            <div class="min-w-0 flex-1">
+                                <h4 class="text-sm font-bold text-[#172a37] truncate group-hover:text-[#0f766e] transition-colors" x-text="item.title"></h4>
+                                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    <span class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#0f766e]/10 text-[#0f766e] whitespace-nowrap" x-text="item.status || 'Ongoing'"></span>
+                                    <span x-show="item.format" class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-[#f97316]/10 text-[#c2410c] whitespace-nowrap" x-text="item.format"></span>
                                 </div>
                             </div>
                         </a>
-                        <button type="button" @click="removeVisibleFav(item)" class="btn-delete-uiverse" title="Remove from favorites" aria-label="Remove from favorites">
-                            <span data-lucide="trash-2" class="delSvgIcon text-[16px] text-white"></span>
+                        <button type="button" @click="removeVisibleFav(item)" class="btn-delete-card" title="Remove from favorites" aria-label="Remove from favorites">
+                            <span data-lucide="trash-2" class="text-[16px] text-white flex-shrink-0"></span>
+                            <span class="btn-delete-label">Delete</span>
                         </button>
                     </div>
                 </template>
@@ -491,7 +491,7 @@
          x-transition:leave="transition ease-in duration-150"
          x-transition:leave-start="opacity-100"
          x-transition:leave-end="opacity-0">
-        <div class="w-full max-w-xl rounded-3xl border border-[#dcd2bd] bg-white p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
+        <div class="w-full max-w-xl rounded-3xl border border-[#dcd2bd] bg-white p-4 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
              @click.away="historyModalOpen = false">
             <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
                 <div class="flex items-center gap-2">
@@ -514,45 +514,60 @@
                 </template>
 
                 <template x-for="item in visibleHistory" :key="item.id + '-' + (item.episodeId || item.chapterId || '')">
-                    <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition">
+                    <div class="relative overflow-hidden flex items-center gap-3 p-3 pr-14 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition-colors">
                         <a :href="historyHref(item)" class="flex items-center gap-3 flex-1 min-w-0 group">
                             <img :src="item.coverUrl || noCoverSvg" :alt="item.title || 'Cover'" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" />
                             <div class="min-w-0 flex-1">
                                 <h4 class="text-sm font-bold text-[#172a37] truncate group-hover:text-[#0f766e] transition-colors" x-text="item.title"></h4>
+
                                 <template x-if="!isAnimeMode">
-                                    <div class="flex items-center gap-2 mt-1">
-                                        <span class="text-xs font-semibold text-[#0f766e]">
-                                            Chapter <span x-text="item.chapterNumber"></span>
-                                        </span>
-                                        <span class="text-[10px] text-[#84948a]">•</span>
-                                        <span class="text-[10px] text-[#84948a]" x-text="item.readAt"></span>
-                                    </div>
-                                </template>
-                                <template x-if="isAnimeMode">
                                     <div class="mt-1 space-y-1.5">
-                                        <div class="flex items-center gap-2">
-                                            <span class="text-xs font-semibold text-[#0f766e]">
-                                                Episode <span x-text="item.episodeNumber"></span>
+                                        <div class="flex items-center gap-1.5 text-xs whitespace-nowrap overflow-hidden">
+                                            <span class="font-semibold text-[#0f766e] flex-shrink-0">
+                                                Ch. <span x-text="item.chapterNumber"></span>
                                             </span>
                                             <span class="text-[10px] text-[#84948a]">•</span>
-                                            <span class="text-[10px] text-[#84948a]" x-text="fmtTime(item.positionSec) + ' / ' + fmtTime(item.durationSec)"></span>
+                                            <span class="text-[11px] text-[#84948a] truncate" x-text="item.readAt"></span>
                                         </div>
-                                        <div class="h-1.5 w-full max-w-[220px] rounded-full bg-[#eaddc2] overflow-hidden">
-                                            <div class="h-full rounded-full bg-[#0f766e]" :style="'width: ' + (item.durationSec > 0 ? Math.min(100, Math.round(100 * (item.positionSec || 0) / item.durationSec)) : 0) + '%'"></div>
+                                        <div class="sm:hidden">
+                                            <span class="inline-flex items-center rounded-lg bg-[#0f766e] px-2 py-0.5 text-[10px] font-bold text-white">
+                                                Continue
+                                            </span>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <template x-if="isAnimeMode">
+                                    <div class="mt-1 space-y-1.5">
+                                        <div class="flex items-center gap-1.5 whitespace-nowrap overflow-hidden">
+                                            <span class="text-xs font-semibold text-[#0f766e] flex-shrink-0">
+                                                Ep. <span x-text="item.episodeNumber"></span>
+                                            </span>
+                                            <span class="text-[10px] text-[#84948a]">•</span>
+                                            <span class="font-mono text-[11px] text-[#84948a] tabular-nums truncate" x-text="fmtTime(item.positionSec) + ' / ' + fmtTime(item.durationSec)"></span>
+                                        </div>
+                                        <div class="flex items-center gap-2.5">
+                                            <div class="h-1.5 flex-1 rounded-full bg-[#eaddc2] overflow-hidden">
+                                                <div class="h-full rounded-full bg-[#0f766e]" :style="'width: ' + (item.durationSec > 0 ? Math.min(100, Math.round(100 * (item.positionSec || 0) / item.durationSec)) : 0) + '%'"></div>
+                                            </div>
+                                            <span class="sm:hidden inline-flex items-center rounded-lg bg-[#0f766e] px-2 py-0.5 text-[10px] font-bold text-white flex-shrink-0">
+                                                Continue
+                                            </span>
                                         </div>
                                     </div>
                                 </template>
                             </div>
                         </a>
-                        <div class="flex items-center gap-2 flex-shrink-0">
-                            <a :href="historyHref(item)"
-                               class="rounded-xl bg-[#0f766e] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#115e59] shadow-sm">
-                                Continue
-                            </a>
-                            <button type="button" @click="removeHistoryItem(item)" class="btn-delete-uiverse" title="Remove from history" aria-label="Remove from history">
-                                <span data-lucide="trash-2" class="delSvgIcon text-[16px] text-white"></span>
-                            </button>
-                        </div>
+
+                        <a :href="historyHref(item)"
+                           class="hidden sm:inline-flex items-center justify-center rounded-xl bg-[#0f766e] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#115e59] shadow-sm flex-shrink-0">
+                            Continue
+                        </a>
+
+                        <button type="button" @click="removeHistoryItem(item)" class="btn-delete-card" title="Remove from history" aria-label="Remove from history">
+                            <span data-lucide="trash-2" class="text-[16px] text-white flex-shrink-0"></span>
+                            <span class="btn-delete-label">Delete</span>
+                        </button>
                     </div>
                 </template>
 
