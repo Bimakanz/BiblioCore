@@ -148,7 +148,7 @@
         },
 
         scrollToPage(targetPage, instant = true) {
-            const el = document.querySelector('[data-page-num="' + targetPage + '"]');
+            const el = document.getElementById('manga-page-' + targetPage);
             if (el) {
                 el.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'start' });
             }
@@ -956,7 +956,8 @@
             <!-- Manga Panels Stack -->
             <div class="flex flex-col items-center">
                 <template x-for="(p, idx) in pages" :key="currentChapter.id + '_' + p.page">
-                    <div :data-page-num="idx + 1"
+                    <div :id="'manga-page-' + (idx + 1)"
+                         :data-page-num="idx + 1"
                          class="relative w-full flex flex-col items-center bg-[#14171c] overflow-hidden min-h-[350px] sm:min-h-[500px]"
                          x-data="{
                             loaded: false,
