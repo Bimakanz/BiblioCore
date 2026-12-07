@@ -167,6 +167,31 @@
             transform: scale(0.96);
         }
 
+        /* History card on mobile: align delete circle with the bottom Continue button row */
+        @media (max-width: 639.98px) {
+            .btn-delete-card--history {
+                -webkit-clip-path: circle(19px at calc(100% - 31px) calc(100% - 31px));
+                clip-path: circle(19px at calc(100% - 31px) calc(100% - 31px));
+            }
+
+            .btn-delete-card--history:hover,
+            .btn-delete-card--history:focus-visible {
+                -webkit-clip-path: circle(150% at calc(100% - 31px) calc(100% - 31px));
+                clip-path: circle(150% at calc(100% - 31px) calc(100% - 31px));
+            }
+
+            .btn-delete-card--history .btn-delete-idle-icon {
+                top: auto;
+                bottom: 12px;
+                transform: scale(1);
+            }
+
+            .btn-delete-card--history:hover .btn-delete-idle-icon,
+            .btn-delete-card--history:focus-visible .btn-delete-idle-icon {
+                transform: translateX(-14px) scale(0.8);
+            }
+        }
+
         @media (prefers-reduced-motion: reduce) {
             .btn-delete-card,
             .btn-delete-card .btn-delete-idle-icon,
@@ -563,26 +588,19 @@
                 </template>
 
                 <template x-for="item in visibleHistory" :key="item.id + '-' + (item.episodeId || item.chapterId || '')">
-                    <div class="relative overflow-hidden flex items-center gap-3 p-3 pr-14 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition-colors">
+                    <div class="relative overflow-hidden flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 p-3 sm:pr-[58px] rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] hover:bg-[#f6ecda]/50 transition-colors">
                         <a :href="historyHref(item)" class="flex items-center gap-3 flex-1 min-w-0 group">
                             <img :src="item.coverUrl || noCoverSvg" :alt="item.title || 'Cover'" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover shadow-sm flex-shrink-0" />
                             <div class="min-w-0 flex-1">
                                 <h4 class="text-sm font-bold text-[#172a37] truncate group-hover:text-[#0f766e] transition-colors" x-text="item.title"></h4>
 
                                 <template x-if="!isAnimeMode">
-                                    <div class="mt-1 space-y-1.5">
-                                        <div class="flex items-center gap-1.5 text-xs whitespace-nowrap overflow-hidden">
-                                            <span class="font-semibold text-[#0f766e] flex-shrink-0">
-                                                Ch. <span x-text="item.chapterNumber"></span>
-                                            </span>
-                                            <span class="text-[10px] text-[#84948a]">•</span>
-                                            <span class="text-[11px] text-[#84948a] truncate" x-text="item.readAt"></span>
-                                        </div>
-                                        <div class="sm:hidden">
-                                            <span class="inline-flex items-center rounded-lg bg-[#0f766e] px-2 py-0.5 text-[10px] font-bold text-white">
-                                                Continue
-                                            </span>
-                                        </div>
+                                    <div class="mt-1 flex items-center gap-1.5 text-xs whitespace-nowrap overflow-hidden">
+                                        <span class="font-semibold text-[#0f766e] flex-shrink-0">
+                                            Ch. <span x-text="item.chapterNumber"></span>
+                                        </span>
+                                        <span class="text-[10px] text-[#84948a]">•</span>
+                                        <span class="text-[11px] text-[#84948a] truncate" x-text="item.readAt"></span>
                                     </div>
                                 </template>
 
@@ -595,25 +613,22 @@
                                             <span class="text-[10px] text-[#84948a]">•</span>
                                             <span class="font-mono text-[11px] text-[#84948a] tabular-nums truncate" x-text="fmtTime(item.positionSec) + ' / ' + fmtTime(item.durationSec)"></span>
                                         </div>
-                                        <div class="flex items-center gap-2.5">
-                                            <div class="h-1.5 flex-1 rounded-full bg-[#eaddc2] overflow-hidden">
-                                                <div class="h-full rounded-full bg-[#0f766e]" :style="'width: ' + (item.durationSec > 0 ? Math.min(100, Math.round(100 * (item.positionSec || 0) / item.durationSec)) : 0) + '%'"></div>
-                                            </div>
-                                            <span class="sm:hidden inline-flex items-center rounded-lg bg-[#0f766e] px-2 py-0.5 text-[10px] font-bold text-white flex-shrink-0">
-                                                Continue
-                                            </span>
+                                        <div class="h-1.5 w-full rounded-full bg-[#eaddc2] overflow-hidden">
+                                            <div class="h-full rounded-full bg-[#0f766e]" :style="'width: ' + (item.durationSec > 0 ? Math.min(100, Math.round(100 * (item.positionSec || 0) / item.durationSec)) : 0) + '%'"></div>
                                         </div>
                                     </div>
                                 </template>
                             </div>
                         </a>
 
-                        <a :href="historyHref(item)"
-                           class="hidden sm:inline-flex items-center justify-center rounded-xl bg-[#0f766e] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#115e59] shadow-sm flex-shrink-0">
-                            Continue
-                        </a>
+                        <div class="flex items-center pr-[46px] sm:pr-0 flex-shrink-0">
+                            <a :href="historyHref(item)"
+                               class="flex-1 sm:flex-none inline-flex h-[38px] items-center justify-center rounded-xl bg-[#0f766e] px-4 text-xs font-bold text-white transition-colors hover:bg-[#115e59] shadow-sm">
+                                Continue
+                            </a>
+                        </div>
 
-                        <button type="button" @click="removeHistoryItem(item)" class="btn-delete-card" title="Remove from history" aria-label="Remove from history">
+                        <button type="button" @click="removeHistoryItem(item)" class="btn-delete-card btn-delete-card--history" title="Remove from history" aria-label="Remove from history">
                             <span class="btn-delete-idle-icon" aria-hidden="true">
                                 <span data-lucide="trash-2" class="text-[16px] text-white"></span>
                             </span>
