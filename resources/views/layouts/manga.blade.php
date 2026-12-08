@@ -259,7 +259,7 @@
                 </a>
 
                 <!-- Desktop text nav links (Manga, Anime, Trending, More) -->
-                <nav class="hidden items-center gap-6 lg:flex" aria-label="Main navigation">
+                <nav class="hidden flex-shrink-0 items-center gap-6 lg:flex" aria-label="Main navigation">
                     <a href="{{ route('manga.index') }}"
                        class="relative py-1 text-sm font-bold transition {{ !$isAnimeMode && request('category') !== 'trending' ? 'text-[#0f766e]' : 'text-[#4c5b54] hover:text-[#172a37]' }}"
                        @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]' : ''" @endif
@@ -321,7 +321,7 @@
                 </nav>
 
                 <!-- Right cluster: Search + Icon-label actions (History, Favorites, Settings) -->
-                <div class="ml-auto flex items-center gap-1.5 sm:gap-3 lg:gap-5">
+                <div class="ml-auto flex flex-1 items-center justify-end gap-1.5 sm:gap-3 lg:gap-5">
                     <div class="hidden min-w-0 flex-1 justify-end md:flex">
                         @include('partials.live-search', ['variant' => 'topbar', 'hasHero' => $hasHero])
                     </div>
