@@ -445,11 +445,18 @@
         /* ===== Custom HTML Subtitle Overlay (Netflix / Crunchyroll grade) ===== */
         .sub-overlay {
             position: absolute;
+            inset: 0;
+            z-index: 15;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .sub-overlay:empty { display: none; }
+
+        .sub-default-stack {
+            position: absolute;
             left: 5%;
             right: 5%;
             bottom: 76px;
-            z-index: 15;
-            pointer-events: none;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -457,16 +464,26 @@
             text-align: center;
             transition: bottom 0.22s ease;
         }
-        #playerWrap.hide-ui .sub-overlay {
+        #playerWrap.hide-ui .sub-default-stack {
             bottom: 24px;
         }
-        #playerWrap:fullscreen .sub-overlay {
+        #playerWrap:fullscreen .sub-default-stack {
             bottom: 92px;
         }
-        #playerWrap:fullscreen.hide-ui .sub-overlay {
+        #playerWrap:fullscreen.hide-ui .sub-default-stack {
             bottom: 36px;
         }
-        .sub-overlay:empty { display: none; }
+
+        .sub-pos-group {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            pointer-events: none;
+        }
+        .sub-pos-group .sub-line {
+            max-width: 100%;
+        }
 
         .sub-line {
             display: inline-block;
@@ -1207,6 +1224,87 @@
             return /#xywh=\d+,\d+,\d+,\d+/i.test(s) || /thumbnails\/sprite/i.test(s);
         }
 
+        function getCuePlacement(cue) {
+            if (!cue) return null;
+            const rawLine = cue.line;
+            const rawPos = cue.position;
+            const align = String(cue.align || 'center').toLowerCase();
+            const posAlign = String(cue.positionAlign || 'auto').toLowerCase();
+            const lineAlign = String(cue.lineAlign || 'start').toLowerCase();
+            const snap = cue.snapToLines !== false;
+            const size = typeof cue.size === 'number' && !isNaN(cue.size) ? cue.size : 100;
+
+            const isDefaultAlign = (align === 'center' || align === 'middle');
+            const isDefaultPos = (rawPos === 'auto' || rawPos === undefined || rawPos === null || rawPos === 50);
+            const isDefaultLine = (
+                rawLine === 'auto' ||
+                rawLine === undefined ||
+                rawLine === null ||
+                (snap && rawLine === -1) ||
+                (!snap && typeof rawLine === 'number' && rawLine >= 82)
+            );
+
+            // Standard bottom-center dialogue stays in the HUD-aware default stack
+            if (isDefaultLine && isDefaultPos && isDefaultAlign) {
+                return null;
+            }
+
+            let topPct = 86;
+            let translateY = '-100%';
+            if (typeof rawLine === 'number' && !isNaN(rawLine)) {
+                if (!snap) {
+                    topPct = Math.max(4, Math.min(92, rawLine));
+                    if (lineAlign === 'center') translateY = '-50%';
+                    else if (lineAlign === 'end') translateY = '-100%';
+                    else translateY = topPct >= 80 ? '-100%' : '0%';
+                } else if (rawLine >= 0) {
+                    topPct = Math.max(4, Math.min(88, 4 + rawLine * 5.2));
+                    translateY = lineAlign === 'center' ? '-50%' : (lineAlign === 'end' ? '-100%' : '0%');
+                } else {
+                    topPct = Math.max(8, Math.min(90, 92 + (rawLine + 1) * 5.2));
+                    translateY = '-100%';
+                }
+            }
+
+            let textAlign = 'center';
+            let alignItems = 'center';
+            if (align === 'start' || align === 'left') {
+                textAlign = 'left';
+                alignItems = 'flex-start';
+            } else if (align === 'end' || align === 'right') {
+                textAlign = 'right';
+                alignItems = 'flex-end';
+            }
+
+            let leftPct = 50;
+            if (typeof rawPos === 'number' && !isNaN(rawPos)) {
+                leftPct = Math.max(4, Math.min(96, rawPos));
+            } else if (textAlign === 'left') {
+                leftPct = 5;
+            } else if (textAlign === 'right') {
+                leftPct = 95;
+            }
+
+            let translateX = '-50%';
+            if (posAlign === 'line-left' || (posAlign === 'auto' && textAlign === 'left')) {
+                translateX = '0%';
+            } else if (posAlign === 'line-right' || (posAlign === 'auto' && textAlign === 'right')) {
+                translateX = '-100%';
+            }
+
+            const maxWidthPct = (size > 0 && size < 100) ? Math.max(20, Math.min(92, size)) : 90;
+
+            return {
+                topPct: Math.round(topPct * 10) / 10,
+                leftPct: Math.round(leftPct * 10) / 10,
+                translateX,
+                translateY,
+                textAlign,
+                alignItems,
+                maxWidthPct,
+            };
+        }
+
         function renderActiveSubtitles() {
             if (!subOverlay) return;
             if (playMode !== 'hls' || currentSubIdx < 0) {
@@ -1225,15 +1323,49 @@
                 subOverlay.innerHTML = '';
                 return;
             }
-            const frag = document.createDocumentFragment();
+
+            const defaultLines = [];
+            const posGroups = new Map();
+
             for (let i = 0; i < activeCues.length; i++) {
-                const text = activeCues[i].text;
+                const cue = activeCues[i];
+                const text = cue && cue.text;
                 if (!text || !String(text).trim() || isSpriteCueText(text)) continue;
+
                 const span = document.createElement('span');
                 span.className = 'sub-line';
                 span.innerHTML = sanitizeCueText(text);
-                frag.appendChild(span);
+
+                const p = getCuePlacement(cue);
+                if (!p) {
+                    defaultLines.push(span);
+                } else {
+                    const key = p.topPct + '|' + p.leftPct + '|' + p.translateX + '|' + p.translateY + '|' + p.textAlign;
+                    let group = posGroups.get(key);
+                    if (!group) {
+                        group = document.createElement('div');
+                        group.className = 'sub-pos-group';
+                        group.style.top = p.topPct + '%';
+                        group.style.left = p.leftPct + '%';
+                        group.style.transform = 'translate(' + p.translateX + ', ' + p.translateY + ')';
+                        group.style.textAlign = p.textAlign;
+                        group.style.alignItems = p.alignItems;
+                        group.style.maxWidth = p.maxWidthPct + '%';
+                        posGroups.set(key, group);
+                    }
+                    group.appendChild(span);
+                }
             }
+
+            const frag = document.createDocumentFragment();
+            if (defaultLines.length > 0) {
+                const stack = document.createElement('div');
+                stack.className = 'sub-default-stack';
+                defaultLines.forEach(el => stack.appendChild(el));
+                frag.appendChild(stack);
+            }
+            posGroups.forEach(group => frag.appendChild(group));
+
             subOverlay.innerHTML = '';
             subOverlay.appendChild(frag);
         }
