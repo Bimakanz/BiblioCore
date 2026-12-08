@@ -263,9 +263,9 @@ class ShinigamiProvider
         $normalize = fn (string $s) => strtolower(trim((string) preg_replace('/[^a-z0-9]/i', '', $s)));
         $targetNorms = array_values(array_filter(array_map($normalize, array_merge([$title], $altTitles))));
 
-        foreach (['shinigami', 'komikcast'] as $prov) {
+        foreach (['shinigami', 'komikcast', 'aquareader'] as $prov) {
             $search = $this->getJson($base . '/search?' . http_build_query([
-                'q' => $title,
+                'keyword' => $title,
                 'provider' => $prov,
             ]));
             $items = $search['data'] ?? $search['results'] ?? [];
@@ -279,7 +279,7 @@ class ShinigamiProvider
                 if (! is_array($item)) {
                     continue;
                 }
-                $slug = (string) ($item['slug'] ?? $item['id'] ?? $item['endpoint'] ?? '');
+                $slug = (string) ($item['url'] ?? $item['slug'] ?? $item['id'] ?? $item['endpoint'] ?? '');
                 $mTitle = (string) ($item['title'] ?? '');
                 if ($slug === '' || $mTitle === '') {
                     continue;
@@ -303,19 +303,23 @@ class ShinigamiProvider
                 continue;
             }
 
-            $detail = $this->getJson($base . '/detail/' . rawurlencode($bestSlug) . '?provider=' . $prov);
+            $detail = $this->getJson($base . '/detail/' . rawurlencode(trim($bestSlug, '/')) . '?provider=' . $prov);
             $list = $detail['data']['chapters'] ?? $detail['chapters'] ?? [];
             if (! is_array($list) || empty($list)) {
                 continue;
             }
 
-            $label = $prov === 'komikcast' ? 'Komikcast' : 'Shinigami ID';
+            $label = match ($prov) {
+                'komikcast' => 'Komikcast',
+                'aquareader' => 'AquaReader',
+                default => 'Shinigami ID',
+            };
             $chapters = [];
             foreach ($list as $idx => $ch) {
                 if (! is_array($ch)) {
                     continue;
                 }
-                $chapSlug = trim((string) ($ch['slug'] ?? $ch['id'] ?? $ch['endpoint'] ?? ''));
+                $chapSlug = trim((string) ($ch['url'] ?? $ch['slug'] ?? $ch['id'] ?? $ch['endpoint'] ?? ''), '/');
                 if ($chapSlug === '') {
                     continue;
                 }
@@ -324,7 +328,7 @@ class ShinigamiProvider
 
                 Cache::put('shn2_meta_' . $id, [
                     'mode' => 'custom_api',
-                    'endpoint' => $base . '/chapter/' . rawurlencode($chapSlug) . '?provider=' . $prov,
+                    'endpoint' => $base . '/read/' . rawurlencode($chapSlug) . '?provider=' . $prov,
                     'number' => $number,
                 ], 2592000);
 

@@ -53,30 +53,54 @@ class KuhiSource
         $cacheKey = "kuhi_eps_v1_{$anilistId}_{$audio}";
 
         return Cache::remember($cacheKey, 21600, function () use ($anilistId, $audio) {
-            $data = $this->getJson("{$this->base}/episodes/{$anilistId}?audio={$audio}")
-                ?? $this->getJson("{$this->base}/api/anime/{$anilistId}/episodes?audio={$audio}");
+            $data = $this->getJson("{$this->base}/anime/episodes/{$anilistId}")
+                ?? $this->getJson("{$this->base}/episodes/{$anilistId}?audio={$audio}");
 
-            $list = $data['episodes'] ?? $data['data']['episodes'] ?? (is_array($data) && array_is_list($data) ? $data : []);
-            if (! is_array($list) || empty($list)) {
+            if (! is_array($data)) {
                 return [];
             }
 
             $out = [];
-            foreach ($list as $ep) {
-                if (! is_array($ep)) {
-                    continue;
+            $collect = function (array $list) use (&$out, $anilistId, $audio): void {
+                foreach ($list as $ep) {
+                    if (! is_array($ep)) {
+                        continue;
+                    }
+                    $num = (int) ($ep['number'] ?? $ep['episode'] ?? 0);
+                    if ($num <= 0 || isset($out[$num])) {
+                        continue;
+                    }
+                    $out[$num] = [
+                        'id' => 'kh|' . $anilistId . '|' . $num . '|' . $audio,
+                        'number' => $num,
+                        'title' => (string) ($ep['title'] ?? ''),
+                        'image' => is_string($ep['image'] ?? null) ? $ep['image'] : null,
+                        'duration' => null,
+                    ];
                 }
-                $num = (int) ($ep['number'] ?? $ep['episode'] ?? 0);
-                if ($num <= 0) {
-                    continue;
+            };
+
+            // Kuhi native shape: { providers: { <name>: { episodes: { sub: [...], dub: [...] } } } }
+            if (! empty($data['providers']) && is_array($data['providers'])) {
+                foreach ($data['providers'] as $provBlock) {
+                    if (! is_array($provBlock)) {
+                        continue;
+                    }
+                    $eps = $provBlock['episodes'][$audio] ?? [];
+                    if (is_array($eps) && ! empty($eps)) {
+                        $collect($eps);
+                    }
                 }
-                $out[$num] = [
-                    'id' => 'kh|' . $anilistId . '|' . $num . '|' . $audio,
-                    'number' => $num,
-                    'title' => (string) ($ep['title'] ?? ''),
-                    'image' => is_string($ep['image'] ?? null) ? $ep['image'] : null,
-                    'duration' => null,
-                ];
+            }
+
+            if (empty($out)) {
+                $flat = $data['episodes'][$audio]
+                    ?? $data['episodes']
+                    ?? $data['data']['episodes']
+                    ?? (array_is_list($data) ? $data : []);
+                if (is_array($flat)) {
+                    $collect($flat);
+                }
             }
 
             ksort($out);
@@ -109,8 +133,8 @@ class KuhiSource
             return null;
         }
 
-        $data = $this->getJson("{$this->base}/extract?anilistId={$anilistId}&episode={$episodeNumber}&audio={$audio}")
-            ?? $this->getJson("{$this->base}/watch/{$anilistId}/{$episodeNumber}?audio={$audio}");
+        $data = $this->getJson("{$this->base}/anime/extract/{$anilistId}?e={$episodeNumber}&type={$audio}")
+            ?? $this->getJson("{$this->base}/extract?anilistId={$anilistId}&episode={$episodeNumber}&audio={$audio}");
 
         if (! is_array($data)) {
             return null;
