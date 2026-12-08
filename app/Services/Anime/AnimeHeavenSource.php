@@ -293,7 +293,7 @@ class AnimeHeavenSource
      */
     protected function resolve(string $id, int $number, string $gate): ?array
     {
-        $cacheKey = "animeheaven_stream_{$id}_{$number}";
+        $cacheKey = "animeheaven_stream_v2_{$id}_{$number}";
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return $cached;
@@ -322,15 +322,32 @@ class AnimeHeavenSource
 
         asort($urls);
 
+        // Filter out AnimeHeaven's 3-second anti-hotlink decoy clips (< 3 MB).
+        $validUrls = [];
+        foreach (array_keys($urls) as $candidateUrl) {
+            if (! $this->isDecoyVideo($candidateUrl)) {
+                $validUrls[] = $candidateUrl;
+            }
+        }
+
+        if (empty($validUrls)) {
+            Log::info('AnimeHeaven returned only anti-hotlink decoy clips; skipping source', [
+                'id' => $id,
+                'episode' => $number,
+            ]);
+
+            return null;
+        }
+
         $stream = [
             'sources' => array_map(
                 fn (string $url) => ['url' => $url, 'quality' => 'auto', 'isM3U8' => false],
-                array_keys($urls)
+                $validUrls
             ),
             'subtitles' => [],
             'kind' => 'mp4',
             'embed' => null,
-            'referer' => null,
+            'referer' => $this->base.'/',
             'intro' => null,
             'outro' => null,
             'provider' => 'AnimeHeaven',
@@ -345,6 +362,39 @@ class AnimeHeavenSource
         Cache::put($cacheKey, $stream, 3600);
 
         return $stream;
+    }
+
+    /**
+     * Detect AnimeHeaven's 3-second anti-hotlink decoy MP4 ("Watch episode on AnimeHeaven.Me").
+     * Real anime episodes are tens/hundreds of MB; the decoy clip is well under 3 MB.
+     */
+    protected function isDecoyVideo(string $url): bool
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_NOBODY => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => 3,
+            CURLOPT_NOSIGNAL => 1,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_USERAGENT => self::UA,
+            CURLOPT_HTTPHEADER => ['Referer: '.$this->base.'/'],
+        ]);
+
+        curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $length = (int) curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
+        curl_close($ch);
+
+        if ($code >= 400) {
+            return true;
+        }
+
+        // Known content length below 3 MB is a decoy/placeholder clip, not a full episode.
+        return $length > 0 && $length < 3_000_000;
     }
 
     /** Lower is better: the first mirror in AnimeHeaven's own player order. */

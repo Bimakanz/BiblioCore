@@ -1788,7 +1788,17 @@
             showError('This episode\'s video could not be loaded. Please try again later.');
         });
 
-        video.addEventListener('loadedmetadata', function () {            // Re-assert the chosen subtitle track: browsers may reset a
+        video.addEventListener('loadedmetadata', function () {
+            // Reject anti-hotlink decoy clips (e.g. AnimeHeaven's 3-second logo video)
+            if (playMode === 'mp4' && video.duration && isFinite(video.duration) && video.duration <= 15) {
+                mp4Failed = true;
+                try { video.pause(); } catch (e) {}
+                video.removeAttribute('src');
+                video.load();
+                showError('This server returned a blocked/placeholder clip. Please try another server or mode.');
+                return;
+            }
+            // Re-assert the chosen subtitle track: browsers may reset a
             // freshly added track to hidden/disabled while its VTT loads,
             // which is why CC vanished after a refresh even though the
             // settings label still showed the right language.
