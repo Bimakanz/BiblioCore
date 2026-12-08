@@ -28,6 +28,12 @@ class AnimeExtraSources
 
     protected AnikotoSource $anikoto;
 
+    /** Direct AllAnime GraphQL source (Sub & Dub). */
+    protected AllAnimeSource $allAnime;
+
+    /** Optional Kuhi Anime API companion resolver (opt-in via KUHI_API_URL). */
+    protected KuhiSource $kuhi;
+
     /** English hard-subtitled MP4 library. */
     protected AnimeHeavenSource $animeHeaven;
 
@@ -53,7 +59,9 @@ class AnimeExtraSources
         ?NimegamiSource $nimegami = null,
         ?KuramanimeSource $kuramanime = null,
         ?AnimasuSource $animasu = null,
-        ?OploverzSource $oploverz = null
+        ?OploverzSource $oploverz = null,
+        ?AllAnimeSource $allAnime = null,
+        ?KuhiSource $kuhi = null
     ) {
         // HiAnime shut down in 2026 and the old public wrapper now answers
         // 503 "Service Suspended". The code path stays available for a
@@ -67,6 +75,8 @@ class AnimeExtraSources
             $this->resolver = 'https://api-eps-nine.vercel.app';
         }
         $this->anikoto = $anikoto ?? new AnikotoSource();
+        $this->allAnime = $allAnime ?? new AllAnimeSource();
+        $this->kuhi = $kuhi ?? new KuhiSource();
         $this->animeHeaven = $animeHeaven ?? new AnimeHeavenSource();
         $this->nimegami = $nimegami ?? new NimegamiSource();
         $this->animasu = $animasu ?? new AnimasuSource();
@@ -189,6 +199,39 @@ class AnimeExtraSources
     public function animeHeavenStreamFor(array $anime, int $number): ?array
     {
         return $this->animeHeaven->streamForEpisode($anime, $number);
+    }
+
+    /**
+     * AllAnime GraphQL episodes (Sub & Dub).
+     *
+     * @param  array<string, mixed>  $anime
+     * @return array<int, array<string, mixed>>
+     */
+    public function allAnimeEpisodes(array $anime, string $audio = 'sub'): array
+    {
+        return $this->allAnime->episodesFor($anime, $audio);
+    }
+
+    /** Resolve an "aa|..." reference into direct HLS/MP4 sources. */
+    public function allAnimeStream(string $reference): ?array
+    {
+        return $this->allAnime->streamFor($reference);
+    }
+
+    /**
+     * Kuhi Anime API episodes (Sub & Dub, keyed by AniList ID).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function kuhiEpisodes(int $anilistId, string $audio = 'sub'): array
+    {
+        return $this->kuhi->episodesForAniList($anilistId, $audio);
+    }
+
+    /** Resolve a "kh|..." reference into HLS sources. */
+    public function kuhiStream(string $reference): ?array
+    {
+        return $this->kuhi->streamFor($reference);
     }
 
     /**

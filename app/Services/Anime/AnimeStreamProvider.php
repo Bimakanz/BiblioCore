@@ -348,9 +348,11 @@ $headers = ['Accept: application/json'];
         $extraProvider = null;
         $needsExtra = empty($byNumber) || ($audio === 'dub' && empty($audioAvailable['dub']));
         if ($needsExtra) {
-            foreach (['anikoto', 'hianime', 'consumet'] as $source) {
+            foreach (['anikoto', 'kuhi', 'allanime', 'hianime', 'consumet'] as $source) {
                 $list = match ($source) {
                     'anikoto' => $this->extra->anikotoEpisodes($anime ?? [], $anilistId, $audio),
+                    'kuhi' => $this->extra->kuhiEpisodes($anilistId, $audio),
+                    'allanime' => $this->extra->allAnimeEpisodes($anime ?? [], $audio),
                     'hianime' => $this->extra->hianimeEpisodes($anime ?? [], $audio),
                     default => $this->extra->consumetEpisodes($anime ?? [], $audio),
                 };
@@ -554,6 +556,8 @@ $headers = ['Accept: application/json'];
         if (! str_starts_with($reference, 'hn|')
             && ! str_starts_with($reference, 'cs|')
             && ! str_starts_with($reference, 'ak|')
+            && ! str_starts_with($reference, 'aa|')
+            && ! str_starts_with($reference, 'kh|')
             && ! str_starts_with($reference, 'ah|')
             && ! str_starts_with($reference, 'ng|')
             && ! str_starts_with($reference, 'op|')
@@ -571,6 +575,10 @@ $headers = ['Accept: application/json'];
 
         if (str_starts_with($reference, 'ak|')) {
             $stream = $this->extra->anikotoStream($reference);
+        } elseif (str_starts_with($reference, 'aa|')) {
+            $stream = $this->extra->allAnimeStream($reference);
+        } elseif (str_starts_with($reference, 'kh|')) {
+            $stream = $this->extra->kuhiStream($reference);
         } elseif (str_starts_with($reference, 'ah|')) {
             $stream = $this->extra->animeHeavenStream($reference);
         } elseif (str_starts_with($reference, 'ng|')) {

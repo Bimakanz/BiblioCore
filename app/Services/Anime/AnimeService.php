@@ -2,6 +2,7 @@
 
 namespace App\Services\Anime;
 
+use App\Services\Metadata\JikanFallbackService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -16,6 +17,13 @@ use Illuminate\Support\Facades\Log;
 class AnimeService
 {
     protected string $endpoint = 'https://graphql.anilist.co';
+
+    protected JikanFallbackService $jikan;
+
+    public function __construct(?JikanFallbackService $jikan = null)
+    {
+        $this->jikan = $jikan ?? new JikanFallbackService();
+    }
 
     protected function query(string $query, array $variables = []): ?array
     {
@@ -143,6 +151,12 @@ class AnimeService
             }
 
             $result = $this->fetchPage($variables);
+            if (empty($result['data']) && !$genre && !$formatKey) {
+                $fallback = $this->jikan->getPopularAnime($page, $limit, $category);
+                if (!empty($fallback['data'])) {
+                    $result = $fallback;
+                }
+            }
             if (!empty($result['data'])) {
                 Cache::put($cacheKey, $result, 21600);
             }
@@ -185,7 +199,14 @@ class AnimeService
             if ($formatKey && isset(self::FORMAT_MAP[$formatKey])) {
                 $variables['format_in'] = self::FORMAT_MAP[$formatKey];
             }
-            return $this->fetchPage($variables);
+            $pageResult = $this->fetchPage($variables);
+            if (empty($pageResult['data']) && !$genre && !$formatKey) {
+                $fallback = $this->jikan->searchAnime($query, $page, $limit);
+                if (!empty($fallback['data'])) {
+                    return $fallback;
+                }
+            }
+            return $pageResult;
         });
 
         $result['data'] = $this->filterPlayable($result['data'] ?? []);
@@ -349,6 +370,17 @@ class AnimeService
 
     public function getDetail(string $id): ?array
     {
+        if (str_starts_with($id, 'mal_')) {
+            $malId = (int) substr($id, 4);
+            if ($malId <= 0) {
+                return null;
+            }
+            $jikanDetail = $this->jikan->getAnimeDetail($malId);
+            if ($jikanDetail) {
+                return $jikanDetail;
+            }
+        }
+
         $numericId = (int) preg_replace('/[^0-9]/', '', $id);
         if ($numericId <= 0) {
             return null;
@@ -503,6 +535,12 @@ class AnimeService
                 }
             }
             return $stale;
+        }
+
+        // Last resort when both AniList and stale snapshot are empty: Jikan v4 fallback.
+        $jikanHome = $this->jikan->animeHomeSections();
+        if (is_array($jikanHome) && (!empty($jikanHome['trending']) || !empty($jikanHome['top']))) {
+            return $jikanHome;
         }
 
         return $sections;

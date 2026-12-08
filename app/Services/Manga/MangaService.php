@@ -3,22 +3,26 @@
 namespace App\Services\Manga;
 
 use App\Services\Manga\Contracts\MangaProviderInterface;
+use App\Services\Manga\Providers\AllAnimeMangaProvider;
 use App\Services\Manga\Providers\AniListProvider;
 use App\Services\Manga\Providers\AsuraScansProvider;
 use App\Services\Manga\Providers\AtsumaruProvider;
+use App\Services\Manga\Providers\BatoProvider;
 use App\Services\Manga\Providers\MangaDexProvider;
 use App\Services\Manga\Providers\KomikuProvider;
 use App\Services\Manga\Providers\KomikIndoProvider;
 use App\Services\Manga\Providers\MangaPillProvider;
 use App\Services\Manga\Providers\MangaNatoProvider;
 use App\Services\Manga\Providers\MultiSourceProvider;
+use App\Services\Manga\Providers\ShinigamiProvider;
+use App\Services\Metadata\JikanFallbackService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class MangaService
 {
     /** Cache namespace for aggregated chapter lists. Bump after parser changes. */
-    public const CACHE_VERSION = 'v13';
+    public const CACHE_VERSION = 'v14';
 
     protected AniListProvider $aniListProvider;
     protected MangaDexProvider $mangaDexProvider;
@@ -29,6 +33,10 @@ class MangaService
     protected MultiSourceProvider $multiSourceProvider;
     protected AsuraScansProvider $asuraScansProvider;
     protected AtsumaruProvider $atsumaruProvider;
+    protected AllAnimeMangaProvider $allAnimeMangaProvider;
+    protected BatoProvider $batoProvider;
+    protected ShinigamiProvider $shinigamiProvider;
+    protected JikanFallbackService $jikanFallback;
 
     public function __construct(
         ?AniListProvider $aniList = null,
@@ -39,7 +47,11 @@ class MangaService
         ?MangaNatoProvider $mangaNato = null,
         ?MultiSourceProvider $multiSource = null,
         ?AsuraScansProvider $asuraScans = null,
-        ?AtsumaruProvider $atsumaru = null
+        ?AtsumaruProvider $atsumaru = null,
+        ?AllAnimeMangaProvider $allAnimeManga = null,
+        ?BatoProvider $bato = null,
+        ?ShinigamiProvider $shinigami = null,
+        ?JikanFallbackService $jikan = null
     ) {
         $this->aniListProvider = $aniList ?? new AniListProvider();
         $this->mangaDexProvider = $mangaDex ?? new MangaDexProvider();
@@ -50,6 +62,10 @@ class MangaService
         $this->multiSourceProvider = $multiSource ?? new MultiSourceProvider();
         $this->asuraScansProvider = $asuraScans ?? new AsuraScansProvider();
         $this->atsumaruProvider = $atsumaru ?? new AtsumaruProvider();
+        $this->allAnimeMangaProvider = $allAnimeManga ?? new AllAnimeMangaProvider();
+        $this->batoProvider = $bato ?? new BatoProvider();
+        $this->shinigamiProvider = $shinigami ?? new ShinigamiProvider();
+        $this->jikanFallback = $jikan ?? new JikanFallbackService();
     }
 
     /**
@@ -77,6 +93,18 @@ class MangaService
             Log::warning("MangaDex getPopular failed: " . $e->getMessage());
         }
 
+        // 3. Tertiary Catalog: Jikan v4 (MyAnimeList fallback)
+        if (!$genre) {
+            try {
+                $result = $this->jikanFallback->getPopularManga($page, $limit, (string) ($category ?? 'popular'));
+                if (!empty($result['data'])) {
+                    return $result;
+                }
+            } catch (\Throwable $e) {
+                Log::warning("Jikan getPopularManga failed: " . $e->getMessage());
+            }
+        }
+
         return $this->getFallbackCatalog($page, $limit);
     }
 
@@ -96,7 +124,16 @@ class MangaService
             try {
                 $result = $this->mangaDexProvider->search($query, $page, $limit, $category, $genre);
             } catch (\Throwable $e) {
-                Log::error("MangaService search error: " . $e->getMessage());
+                Log::warning("MangaDex search failed: " . $e->getMessage());
+                $result = null;
+            }
+        }
+
+        if (empty($result['data']) && !$genre) {
+            try {
+                $result = $this->jikanFallback->searchManga($query, $page, $limit);
+            } catch (\Throwable $e) {
+                Log::error("MangaService Jikan search error: " . $e->getMessage());
                 return [
                     'data' => [],
                     'total' => 0,
@@ -145,6 +182,16 @@ class MangaService
         $cacheKey = "manga_detail_{$id}";
 
         return Cache::remember($cacheKey, 86400, function () use ($id) {
+            if (str_starts_with($id, 'jikan_')) {
+                $malId = (int) substr($id, 6);
+                if ($malId > 0) {
+                    $manga = $this->jikanFallback->getMangaDetail($malId);
+                    if ($manga) {
+                        return $manga;
+                    }
+                }
+            }
+
             if (str_starts_with($id, 'al_') || is_numeric($id)) {
                 try {
                     $manga = $this->aniListProvider->getDetail($id);
@@ -317,7 +364,17 @@ class MangaService
                     Log::warning("KomikIndo chapter fetch failed: " . $e->getMessage());
                 }
 
-                // Indonesian Source 3: MultiSource (Bacakomik, WestManga)
+                // Indonesian Source 3: Shinigami ID / Custom Indo Manga API (Manhwa/Manhua ID)
+                try {
+                    if ($hasTime() && count($indoChapters) + $dexIndoCount < $enoughChapters) {
+                        $shinigami = $this->shinigamiProvider->getChapters($title, $altTitles);
+                        $indoChapters = array_merge($indoChapters, $shinigami);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("Shinigami chapter fetch failed: " . $e->getMessage());
+                }
+
+                // Indonesian Source 4: MultiSource (Bacakomik, WestManga)
                 try {
                     if ($hasTime() && count($indoChapters) + $dexIndoCount < $enoughChapters) {
                         $multiId = $this->multiSourceProvider->getIndoChapters($title, $altTitles);
@@ -371,7 +428,27 @@ class MangaService
                     Log::warning("Atsumaru chapter fetch failed: " . $e->getMessage());
                 }
 
-                // English Source 5: MangaNato (fallback)
+                // English Source 5: AllAnime GraphQL (EN Manga/Manhwa/Manhua)
+                try {
+                    if ($hasTime() && count($enChapters) + $dexEnCount < $enoughChapters) {
+                        $aam = $this->allAnimeMangaProvider->getChapters($title, $altTitles);
+                        $enChapters = array_merge($enChapters, $aam);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("AllAnimeManga chapter fetch failed: " . $e->getMessage());
+                }
+
+                // English Source 6: Bato.to (Manhwa/Manhua & Official Rips)
+                try {
+                    if ($hasTime() && count($enChapters) + $dexEnCount < $enoughChapters) {
+                        $bato = $this->batoProvider->getChapters($title, $altTitles);
+                        $enChapters = array_merge($enChapters, $bato);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("Bato chapter fetch failed: " . $e->getMessage());
+                }
+
+                // English Source 7: MangaNato (fallback)
                 try {
                     if ($hasTime() && count($enChapters) + $dexEnCount < $enoughChapters) {
                         $nato = $this->mangaNatoProvider->getChapters($title, $altTitles);
@@ -504,6 +581,9 @@ class MangaService
             if ($source === 'KomikIndo' || str_starts_with($chapterId, 'kmd_')) {
                 return $this->komikIndoProvider->getChapterPages($chapterId);
             }
+            if (str_starts_with($chapterId, 'shn2_') || $source === 'Komikcast') {
+                return $this->shinigamiProvider->getChapterPages($chapterId);
+            }
             if (in_array($source, ['WeebCentral', 'MangaHere', 'WestManga', 'Bacakomik', 'Shinigami ID']) || preg_match('/^(wb_|mh_|wm_|bk_|shn_)/', $chapterId)) {
                 return $this->multiSourceProvider->getChapterPages($chapterId);
             }
@@ -512,6 +592,12 @@ class MangaService
             }
             if ($source === 'Atsumaru' || str_starts_with($chapterId, 'atsu_')) {
                 return $this->atsumaruProvider->getChapterPages($chapterId);
+            }
+            if ($source === 'AllAnime' || str_starts_with($chapterId, 'aam_')) {
+                return $this->allAnimeMangaProvider->getChapterPages($chapterId);
+            }
+            if ($source === 'Bato.to' || str_starts_with($chapterId, 'bato_')) {
+                return $this->batoProvider->getChapterPages($chapterId);
             }
 
             return $this->mangaDexProvider->getChapterPages($chapterId);
