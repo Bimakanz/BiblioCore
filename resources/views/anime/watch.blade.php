@@ -1202,6 +1202,11 @@
                 .replace(/\r?\n/g, '<br>');
         }
 
+        function isSpriteCueText(raw) {
+            const s = String(raw || '').trim();
+            return /#xywh=\d+,\d+,\d+,\d+/i.test(s) || /thumbnails\/sprite/i.test(s);
+        }
+
         function renderActiveSubtitles() {
             if (!subOverlay) return;
             if (playMode !== 'hls' || currentSubIdx < 0) {
@@ -1223,7 +1228,7 @@
             const frag = document.createDocumentFragment();
             for (let i = 0; i < activeCues.length; i++) {
                 const text = activeCues[i].text;
-                if (!text || !String(text).trim()) continue;
+                if (!text || !String(text).trim() || isSpriteCueText(text)) continue;
                 const span = document.createElement('span');
                 span.className = 'sub-line';
                 span.innerHTML = sanitizeCueText(text);
@@ -1243,6 +1248,12 @@
         }
 
         function buildSubtitleOptions(subtitles) {
+            subtitles = (subtitles || []).filter(sub => {
+                const lbl = String((sub && sub.label) || '').toLowerCase();
+                const lng = String((sub && sub.lang) || '').toLowerCase();
+                return !lbl.includes('thumbnail') && !lbl.includes('sprite') && !lbl.includes('storyboard')
+                    && !lng.includes('thumbnail') && !lng.includes('sprite');
+            });
             video.querySelectorAll('track').forEach(t => t.remove());
             if (subOverlay) subOverlay.innerHTML = '';
             const menu = subtitleDropdown.menu;

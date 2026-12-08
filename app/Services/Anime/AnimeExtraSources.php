@@ -716,10 +716,28 @@ class AnimeExtraSources
             if ($subUrl === '') {
                 continue;
             }
+            $kind = strtolower((string) ($track['kind'] ?? ''));
+            $labelText = trim((string) ($track['label'] ?? ''));
+            $labelLower = strtolower($labelText);
+            $urlLower = strtolower($subUrl);
+            if (
+                $kind === 'thumbnails'
+                || str_contains($kind, 'thumb')
+                || str_contains($kind, 'sprite')
+                || str_contains($labelLower, 'thumbnail')
+                || str_contains($labelLower, 'sprite')
+                || str_contains($labelLower, 'storyboard')
+                || str_contains($urlLower, 'thumbnail')
+                || str_contains($urlLower, 'sprite')
+                || str_contains($urlLower, 'thumbs.vtt')
+                || str_contains($urlLower, 'storyboard')
+            ) {
+                continue;
+            }
             $lang = strtolower((string) ($track['lang'] ?? $track['srclang'] ?? $track['label'] ?? 'en'));
             $subtitles[] = [
                 'lang' => $lang,
-                'label' => (string) ($track['label'] ?? strtoupper($lang)),
+                'label' => $labelText !== '' ? $labelText : strtoupper($lang),
                 'url' => $subUrl,
             ];
         }

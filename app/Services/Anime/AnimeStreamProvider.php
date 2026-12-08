@@ -930,7 +930,20 @@ $headers = ['Accept: application/json'];
             }
             $kind = strtolower((string) ($sub['kind'] ?? ''));
             $label = trim((string) ($sub['label'] ?? ''));
-            if ($kind === 'thumbnails' || ($label === '' && str_contains($subUrl, 'thumbnail'))) {
+            $labelLower = strtolower($label);
+            $urlLower = strtolower($subUrl);
+            if (
+                $kind === 'thumbnails'
+                || str_contains($kind, 'thumb')
+                || str_contains($kind, 'sprite')
+                || str_contains($labelLower, 'thumbnail')
+                || str_contains($labelLower, 'sprite')
+                || str_contains($labelLower, 'storyboard')
+                || str_contains($urlLower, 'thumbnail')
+                || str_contains($urlLower, 'sprite')
+                || str_contains($urlLower, 'thumbs.vtt')
+                || str_contains($urlLower, 'storyboard')
+            ) {
                 continue;
             }
             $lang = strtolower((string) ($sub['language'] ?? $sub['srclang'] ?? $sub['lang'] ?? ''));

@@ -499,6 +499,24 @@ class AnimeController extends Controller
         // Server-side proxy registry: the browser only ever receives OUR
         // URLs; the proxy will only fetch URLs stored here, never arbitrary
         // user-supplied ones.
+        $stream['subtitles'] = array_values(array_filter(
+            $stream['subtitles'] ?? [],
+            function ($sub) {
+                $url = strtolower((string) ($sub['url'] ?? ''));
+                $label = strtolower((string) ($sub['label'] ?? ''));
+                $lang = strtolower((string) ($sub['lang'] ?? ''));
+                return !str_contains($url, 'thumbnail')
+                    && !str_contains($url, 'sprite')
+                    && !str_contains($url, 'thumbs.vtt')
+                    && !str_contains($url, 'storyboard')
+                    && !str_contains($label, 'thumbnail')
+                    && !str_contains($label, 'sprite')
+                    && !str_contains($label, 'storyboard')
+                    && !str_contains($lang, 'thumbnail')
+                    && !str_contains($lang, 'sprite');
+            }
+        ));
+
         $proxyKey = md5($episodeId . '|' . ($stream['provider'] ?? $server ?? 'default'));
         $subtitleUrls = array_map(fn ($s) => $s['url'], $stream['subtitles']);
         Cache::put('anime_proxy_' . $proxyKey, [
@@ -866,6 +884,13 @@ class AnimeController extends Controller
         $content = $this->fetchRemote($url, $referer);
         if ($content === null) {
             abort(502, 'Unable to fetch the subtitle.');
+        }
+
+        // Never serve WebVTT thumbnail/sprite tracks (e.g. thumbnails/sprite_0.webp#xywh=...) as subtitles.
+        if (str_contains($content, '#xywh=') || str_contains($content, 'thumbnails/sprite')) {
+            return response("WEBVTT\n\n")
+                ->header('Content-Type', 'text/vtt; charset=utf-8')
+                ->header('Cache-Control', 'public, max-age=3600, s-maxage=86400');
         }
 
         return response($content)
