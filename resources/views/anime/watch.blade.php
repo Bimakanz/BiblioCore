@@ -764,9 +764,11 @@
         }
 
         // Switching audio means switching episode ids (providers expose
-        // separate sub/dub entries), so keep the number and reload the page
-        // with the matching id.
+        // separate sub/dub entries), so keep the episode number AND current
+        // playback timestamp when reloading with the matching id.
         async function goToAudio() {
+            const initialSec = Math.max(watchedSeconds(), (!resumeApplied && URL_T > 0) ? URL_T : 0);
+            saveProgress(false);
             try {
                 const res = await fetch(EPISODES_URL + '?audio=' + encodeURIComponent(audioValue));
                 const data = await res.json();
@@ -778,9 +780,11 @@
                     paintAudioButtons();
                     return;
                 }
-                location.href = '/anime/' + ANIME.id + '/watch?ep=' + encodeURIComponent(match.id) + '&n=' + match.number + '&audio=' + audioValue;
+                const liveSec = Math.max(initialSec, watchedSeconds());
+                const tParam = liveSec > 0 ? '&t=' + liveSec : '';
+                location.href = '/anime/' + ANIME.id + '/watch?ep=' + encodeURIComponent(match.id) + '&n=' + match.number + '&audio=' + audioValue + tParam;
             } catch (e) {
-                showError('Failed to load the ' + (audioValue === 'dub' ? 'Dub' : 'Sub') + '.'); 
+                showError('Failed to load the ' + (audioValue === 'dub' ? 'Dub' : 'Sub') + '.');
             }
         }
 
@@ -1670,6 +1674,7 @@
             qualityDropdown.btn.disabled = false;
             qualityDropdown.btn.title = '';
             if (window.Hls && Hls.isSupported()) {
+                const initialStart = !resumeApplied ? storedResume() : 0;
                 hls = new Hls({
                     // Balanced buffer for mobile + serverless proxy: avoids flooding
                     // Vercel lambdas on startup while keeping smooth playback.
@@ -1681,6 +1686,7 @@
                     enableWorker: true,
                     lowLatencyMode: false,
                     startLevel: -1,
+                    startPosition: initialStart > 0 ? initialStart : -1,
                     capLevelToPlayerSize: true,
                     manifestLoadingMaxRetry: 4,
                     manifestLoadingRetryDelay: 1000,
@@ -1790,8 +1796,11 @@
             loadingEl.style.display = 'none';
             if (!resumeApplied) {
                 const target = storedResume();
-                if (target > 0 && video.duration && target < video.duration - 10) {
-                    video.currentTime = target;
+                if (target > 0 && video.duration && isFinite(video.duration)) {
+                    const clamped = Math.min(target, Math.max(0, video.duration - 2));
+                    if (clamped > 0 && Math.abs((video.currentTime || 0) - clamped) > 2) {
+                        video.currentTime = clamped;
+                    }
                 }
                 resumeApplied = true;
             }
