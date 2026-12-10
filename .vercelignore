@@ -2,7 +2,7 @@
 **/node_modules
 /.git
 /tests
-/workers
+/workers/media-proxy
 .env
 .env.*
 phpunit.xml
