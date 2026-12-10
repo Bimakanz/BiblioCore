@@ -61,6 +61,7 @@ class AnimeProxyService
 
     /**
      * Verify an HMAC-signed proxy token; returns null if missing, tampered, or expired.
+     * Accepts tokens signed with APP_KEY or MEDIA_PROXY_SECRET (for worker fallback).
      *
      * @return array<string, mixed>|null
      */
@@ -70,8 +71,21 @@ class AnimeProxyService
         if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
             return null;
         }
-        $expected = substr(hash_hmac('sha256', $parts[0], (string) config('app.key')), 0, 24);
-        if (! hash_equals($expected, $parts[1])) {
+
+        $keys = array_filter([
+            (string) config('app.key'),
+            (string) config('services.media_proxy.secret', ''),
+        ], fn (string $k) => $k !== '');
+
+        $valid = false;
+        foreach ($keys as $key) {
+            $expected = substr(hash_hmac('sha256', $parts[0], $key), 0, 24);
+            if (hash_equals($expected, $parts[1])) {
+                $valid = true;
+                break;
+            }
+        }
+        if (! $valid) {
             return null;
         }
         $raw = base64_decode(strtr($parts[0], '-_', '+/'), true);

@@ -6,6 +6,8 @@ compatibility_date = "2026-01-01"
 # Optional: restrict CORS to your Vercel domain, e.g. "https://bibliocore.vercel.app"
 # Leave "*" if you access from multiple preview domains or localhost.
 ALLOWED_ORIGIN = "*"
+# Fallback origin when an upstream CDN rate-limits Cloudflare Worker IPs (e.g. Error 1015 / 429)
+FALLBACK_ORIGIN = "https://biblio-core.vercel.app"
 
 # Set the shared signing secret via Wrangler (never commit secrets here):
 #   npx wrangler secret put PROXY_SECRET

@@ -38,12 +38,13 @@ function jsonResponse(data, status, env) {
   });
 }
 
-function errorResponse(message, status, env) {
+function errorResponse(message, status, env, extraHeaders = {}) {
   return new Response(message, {
     status,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       ...corsHeaders(env),
+      ...extraHeaders,
     },
   });
 }
@@ -300,14 +301,28 @@ async function handlePlaylist(tokenData, requestUrl, env, fetchImpl) {
   });
 }
 
-async function handleSegment(tokenData, env, fetchImpl) {
+async function handleSegment(tokenData, token, env, fetchImpl) {
   const upstream = await fetchImpl(tokenData.u, {
     headers: buildUpstreamHeaders(tokenData.r),
     redirect: 'follow',
   });
 
   if (!upstream.ok) {
-    return errorResponse('Unable to fetch segment from source.', 502, env);
+    if ((upstream.status === 429 || upstream.status === 403) && env && env.FALLBACK_ORIGIN) {
+      const fallbackBase = env.FALLBACK_ORIGIN.replace(/\/+$/, '');
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${fallbackBase}/anime/proxy/segment?t=${encodeURIComponent(token)}`,
+          'Cache-Control': 'no-store',
+          ...corsHeaders(env),
+        },
+      });
+    }
+
+    return errorResponse('Unable to fetch segment from source.', 502, env, {
+      'X-Upstream-Status': String(upstream.status),
+    });
   }
 
   const pathname = new URL(tokenData.u).pathname.toLowerCase();
@@ -467,7 +482,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
     case '/playlist':
       return handlePlaylist(tokenData, url, env, fetchImpl);
     case '/segment':
-      return handleSegment(tokenData, env, fetchImpl);
+      return handleSegment(tokenData, token, env, fetchImpl);
     case '/file':
       return handleFile(tokenData, request, env, fetchImpl);
     case '/subtitle':
