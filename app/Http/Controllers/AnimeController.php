@@ -760,6 +760,7 @@ class AnimeController extends Controller
 
         return response($rewritten)
             ->header('Content-Type', 'application/vnd.apple.mpegurl')
+            ->header('Access-Control-Allow-Origin', '*')
             ->header('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
     }
 
@@ -796,6 +797,7 @@ class AnimeController extends Controller
 
         return response($content)
             ->header('Content-Type', $type)
+            ->header('Access-Control-Allow-Origin', '*')
             ->header('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800')
             ->header('CDN-Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     }
