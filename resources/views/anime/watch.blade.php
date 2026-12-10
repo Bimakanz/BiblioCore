@@ -26,6 +26,16 @@
                     {{-- Click / Double-tap / Gesture hit layer --}}
                     <div id="playerHitLayer" class="absolute inset-0 z-10 cursor-pointer"></div>
 
+                    {{-- YouTube-style Left / Right double-tap & seek ripple zones --}}
+                    <div id="seekRippleLeft" class="seek-ripple seek-ripple-left pointer-events-none absolute inset-y-0 left-0 z-20 flex w-[42%] flex-col items-center justify-center gap-1 text-white opacity-0 transition-opacity duration-200">
+                        <span class="text-[32px] sm:text-[38px] leading-none" data-lucide="rewind"></span>
+                        <span id="seekRippleLeftText" class="text-xs sm:text-sm font-extrabold tracking-tight tabular-nums">-10s</span>
+                    </div>
+                    <div id="seekRippleRight" class="seek-ripple seek-ripple-right pointer-events-none absolute inset-y-0 right-0 z-20 flex w-[42%] flex-col items-center justify-center gap-1 text-white opacity-0 transition-opacity duration-200">
+                        <span class="text-[32px] sm:text-[38px] leading-none" data-lucide="fast-forward"></span>
+                        <span id="seekRippleRightText" class="text-xs sm:text-sm font-extrabold tracking-tight tabular-nums">+10s</span>
+                    </div>
+
                     {{-- Center momentary action feedback (pure large icon, no dark box) --}}
                     <div id="playerFeedback" class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0 scale-90 transition-all duration-200">
                         <div class="flex flex-col items-center justify-center gap-1 text-white" style="filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.65));">
@@ -102,7 +112,7 @@
                     {{-- Custom Cinema HUD (Top title scrim + Bottom interactive controls) --}}
                     <div id="playerHud" class="player-hud pointer-events-none absolute inset-0 z-[25] flex flex-col justify-between transition-opacity duration-200">
                         {{-- Top scrim (title + episode badge) --}}
-                        <div class="bg-gradient-to-b from-black/75 via-black/25 to-transparent px-4 pt-3 pb-7">
+                        <div class="player-hud-top bg-gradient-to-b from-black/75 via-black/25 to-transparent px-4 pt-3 pb-7">
                             <div class="flex items-center justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="truncate text-xs font-bold text-white/95 sm:text-sm drop-shadow">{{ $anime['title'] }}</p>
@@ -111,8 +121,21 @@
                             </div>
                         </div>
 
+                        {{-- YouTube-style Mobile Center Transport Controls (shown on touch/small screens when HUD is visible) --}}
+                        <div id="ytCenterControls" class="yt-center-controls pointer-events-none flex items-center justify-center gap-7 sm:hidden">
+                            <button type="button" id="ctlMobileBack10Btn" class="yt-center-btn pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition active:scale-90" aria-label="Rewind 10 seconds">
+                                <span class="text-[22px] leading-none" data-lucide="rotate-ccw"></span>
+                            </button>
+                            <button type="button" id="ctlMobilePlayBtn" class="yt-center-btn pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur-sm transition active:scale-90" aria-label="Play or pause">
+                                <span id="ctlMobilePlayIcon" class="text-[30px] leading-none" data-lucide="play"></span>
+                            </button>
+                            <button type="button" id="ctlMobileFwd10Btn" class="yt-center-btn pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition active:scale-90" aria-label="Forward 10 seconds">
+                                <span class="text-[22px] leading-none" data-lucide="rotate-cw"></span>
+                            </button>
+                        </div>
+
                         {{-- Bottom scrim + Scrubber + Controls --}}
-                        <div class="pointer-events-auto bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pt-8 pb-2.5 sm:px-4 sm:pb-3">
+                        <div class="player-hud-bottom pointer-events-auto bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pt-8 pb-2.5 sm:px-4 sm:pb-3">
                             {{-- Interactive Scrubber --}}
                             <div id="scrubberWrap" class="group/scrub relative flex h-5 cursor-pointer items-center touch-none" role="slider" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
                                 <div id="scrubberTooltip" class="pointer-events-none absolute -top-8 hidden -translate-x-1/2 rounded-lg bg-black/90 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums shadow-lg ring-1 ring-white/15">0:00</div>
@@ -554,6 +577,34 @@
 
         #playerWrap:fullscreen { border-radius: 0; }
         #playerWrap:fullscreen video { width: 100%; height: 100%; object-fit: contain; }
+        #playerWrap:fullscreen .player-hud-top {
+            padding-left: max(1rem, env(safe-area-inset-left));
+            padding-right: max(1rem, env(safe-area-inset-right));
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+        }
+        #playerWrap:fullscreen .player-hud-bottom {
+            padding-left: max(1rem, env(safe-area-inset-left));
+            padding-right: max(1rem, env(safe-area-inset-right));
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+        }
+
+        /* YouTube-style left/right seek ripple arcs */
+        .seek-ripple-left {
+            background: radial-gradient(circle at 0% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 58%, transparent 72%);
+            border-radius: 0 50% 50% 0;
+        }
+        .seek-ripple-right {
+            background: radial-gradient(circle at 100% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 58%, transparent 72%);
+            border-radius: 50% 0 0 50%;
+        }
+        .seek-ripple.is-visible { opacity: 1; }
+
+        /* Touch-friendly scrubber thumb always visible on phones/tablets */
+        @media (pointer: coarse) {
+            #scrubThumb { transform: translate(-50%, -50%) scale(1) !important; }
+            #scrubberWrap { height: 28px; }
+            #playerWrap:fullscreen .yt-center-controls { display: flex !important; }
+        }
 
         /* HUD auto-hide when playing & idle */
         #playerWrap.hide-ui { cursor: none; }
@@ -1677,11 +1728,15 @@
                 const initialStart = !resumeApplied ? storedResume() : 0;
                 hls = new Hls({
                     // Balanced buffer for mobile + serverless proxy: avoids flooding
-                    // Vercel lambdas on startup while keeping smooth playback.
+                    // Vercel lambdas on startup while keeping smooth playback & instant rewind.
                     maxBufferLength: 30,
                     maxMaxBufferLength: 60,
                     maxBufferSize: 60 * 1024 * 1024,
-                    backBufferLength: 20,
+                    backBufferLength: 90,
+                    maxBufferHole: 1.0,
+                    nudgeOffset: 0.2,
+                    nudgeMaxRetry: 8,
+                    maxFragLookUpTolerance: 0.25,
                     abrEwmaDefaultEstimate: 4000000,
                     enableWorker: true,
                     lowLatencyMode: false,
@@ -1715,9 +1770,17 @@
                 // hiccup never prevents recovery later in a 24-minute episode.
                 hls.on(Hls.Events.FRAG_LOADED, function () {
                     fatalRecoveries = 0;
+                    nudgePastStartGap();
                 });
                 hls.on(Hls.Events.ERROR, function (ev, data) {
-                    if (!data || !data.fatal) return;
+                    if (!data) return;
+                    // Recover non-fatal buffer stalls (e.g. PTS gap at 0:00 or after rewind)
+                    if (!data.fatal) {
+                        if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR || data.details === Hls.ErrorDetails.BUFFER_SEEK_OVER_HOLE) {
+                            nudgePastBufferHole();
+                        }
+                        return;
+                    }
                     if (window.console) console.warn('[BiblioAnime HLS]', data.type, data.details, data.response && data.response.code);
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR && fatalRecoveries < 3) {
                         fatalRecoveries++;
@@ -2098,6 +2161,14 @@
         const scrubOutroMark = document.getElementById('scrubOutroMark');
         const ctlPlayBtn = document.getElementById('ctlPlayBtn');
         const ctlPlayIcon = document.getElementById('ctlPlayIcon');
+        const ctlMobilePlayBtn = document.getElementById('ctlMobilePlayBtn');
+        const ctlMobilePlayIcon = document.getElementById('ctlMobilePlayIcon');
+        const ctlMobileBack10Btn = document.getElementById('ctlMobileBack10Btn');
+        const ctlMobileFwd10Btn = document.getElementById('ctlMobileFwd10Btn');
+        const seekRippleLeft = document.getElementById('seekRippleLeft');
+        const seekRippleLeftText = document.getElementById('seekRippleLeftText');
+        const seekRippleRight = document.getElementById('seekRippleRight');
+        const seekRippleRightText = document.getElementById('seekRippleRightText');
         const ctlBack10Btn = document.getElementById('ctlBack10Btn');
         const ctlFwd10Btn = document.getElementById('ctlFwd10Btn');
         const ctlMuteBtn = document.getElementById('ctlMuteBtn');
@@ -2116,6 +2187,60 @@
         let feedbackTimer = null;
         let idleTimer = null;
         let isScrubbing = false;
+        let seekRippleTimer = null;
+        let seekRippleSide = null;
+        let seekRippleAcc = 0;
+
+        // Nudge past small initial PTS gaps (e.g. first HLS segment starts at 0.2s–1.5s)
+        function nudgePastStartGap() {
+            if (!video || playMode === 'embed' || !video.buffered || video.buffered.length === 0) return;
+            const firstStart = video.buffered.start(0);
+            if (video.currentTime < firstStart - 0.05 && firstStart > 0 && firstStart < 3.5) {
+                video.currentTime = firstStart + 0.04;
+            }
+        }
+
+        // Nudge past small internal buffer holes when hls.js reports bufferStalledError
+        function nudgePastBufferHole() {
+            if (!video || playMode === 'embed' || !video.buffered || video.buffered.length === 0) return;
+            const cur = video.currentTime;
+            for (let i = 0; i < video.buffered.length; i++) {
+                const start = video.buffered.start(i);
+                const end = video.buffered.end(i);
+                if (cur >= start && cur <= end) return; // already inside buffered range
+                if (start > cur && start - cur < 3.5) {
+                    video.currentTime = start + 0.05;
+                    if (!video.paused) video.play().catch(function () {});
+                    return;
+                }
+            }
+        }
+
+        function showSeekRipple(delta) {
+            const side = delta < 0 ? 'left' : 'right';
+            if (seekRippleSide === side && seekRippleTimer) {
+                seekRippleAcc += delta;
+            } else {
+                seekRippleSide = side;
+                seekRippleAcc = delta;
+            }
+            if (seekRippleLeft) seekRippleLeft.classList.toggle('is-visible', side === 'left');
+            if (seekRippleRight) seekRippleRight.classList.toggle('is-visible', side === 'right');
+            if (side === 'left' && seekRippleLeftText) {
+                seekRippleLeftText.textContent = seekRippleAcc + 's';
+            }
+            if (side === 'right' && seekRippleRightText) {
+                seekRippleRightText.textContent = '+' + seekRippleAcc + 's';
+            }
+            clearTimeout(seekRippleTimer);
+            seekRippleTimer = setTimeout(function () {
+                if (seekRippleLeft) seekRippleLeft.classList.remove('is-visible');
+                if (seekRippleRight) seekRippleRight.classList.remove('is-visible');
+                seekRippleSide = null;
+                seekRippleAcc = 0;
+                seekRippleTimer = null;
+            }, 750);
+        }
 
         function fmtClock(sec) {
             if (!isFinite(sec) || sec < 0) sec = 0;
@@ -2202,8 +2327,9 @@
         }
 
         function paintPlayIcon() {
-            if (!ctlPlayIcon) return;
-            setIcon(ctlPlayIcon, (video.paused || video.ended) ? 'play' : 'pause');
+            const iconName = (video.paused || video.ended) ? 'play' : 'pause';
+            if (ctlPlayIcon) setIcon(ctlPlayIcon, iconName);
+            if (ctlMobilePlayIcon) setIcon(ctlMobilePlayIcon, iconName);
         }
 
         function paintVolume() {
@@ -2229,20 +2355,53 @@
 
         function seekBy(delta) {
             if (playMode === 'embed' || !video.duration || isNaN(video.duration)) return;
-            video.currentTime = Math.min(Math.max(0, video.currentTime + delta), Math.max(0, video.duration - 0.5));
+            let minTime = 0;
+            if (video.buffered && video.buffered.length > 0) {
+                const firstStart = video.buffered.start(0);
+                if (firstStart > 0 && firstStart < 3.0) {
+                    minTime = firstStart + 0.02;
+                }
+            }
+            video.currentTime = Math.min(Math.max(minTime, video.currentTime + delta), Math.max(minTime, video.duration - 0.5));
             paintTimeline();
-            showHudFeedback(delta < 0 ? 'rotate-ccw' : 'rotate-cw', (delta > 0 ? '+' : '') + delta + 's');
+            showSeekRipple(delta);
+        }
+
+        function lockLandscapeIfMobile() {
+            const isMobileLike = window.matchMedia('(pointer: coarse)').matches || Math.min(window.screen.width, window.screen.height) <= 900;
+            if (!isMobileLike) return;
+            try {
+                if (screen.orientation && typeof screen.orientation.lock === 'function') {
+                    screen.orientation.lock('landscape').catch(function () {});
+                }
+            } catch (e) {}
+        }
+
+        function unlockOrientationSafe() {
+            try {
+                if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+                    screen.orientation.unlock();
+                }
+            } catch (e) {}
         }
 
         function toggleFullscreen() {
             if (!playerWrap) return;
             const fs = document.fullscreenElement || document.webkitFullscreenElement;
             if (fs) {
+                unlockOrientationSafe();
                 (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
             } else if (playerWrap.requestFullscreen) {
-                playerWrap.requestFullscreen().catch(function () {});
+                playerWrap.requestFullscreen().then(function () {
+                    lockLandscapeIfMobile();
+                }).catch(function () {
+                    if (video && video.webkitEnterFullscreen) {
+                        video.webkitEnterFullscreen();
+                    }
+                });
             } else if (playerWrap.webkitRequestFullscreen) {
                 playerWrap.webkitRequestFullscreen();
+                lockLandscapeIfMobile();
             } else if (video.webkitEnterFullscreen) {
                 video.webkitEnterFullscreen();
             }
@@ -2294,6 +2453,9 @@
 
         // Wire buttons
         if (ctlPlayBtn) ctlPlayBtn.addEventListener('click', function () { togglePlay(false); armIdleHide(); });
+        if (ctlMobilePlayBtn) ctlMobilePlayBtn.addEventListener('click', function (e) { e.stopPropagation(); togglePlay(false); armIdleHide(); });
+        if (ctlMobileBack10Btn) ctlMobileBack10Btn.addEventListener('click', function (e) { e.stopPropagation(); seekBy(-10); armIdleHide(); });
+        if (ctlMobileFwd10Btn) ctlMobileFwd10Btn.addEventListener('click', function (e) { e.stopPropagation(); seekBy(10); armIdleHide(); });
         if (ctlBack10Btn) ctlBack10Btn.addEventListener('click', function () { seekBy(-10); armIdleHide(); });
         if (ctlFwd10Btn) ctlFwd10Btn.addEventListener('click', function () { seekBy(10); armIdleHide(); });
         if (ctlCcBtn) ctlCcBtn.addEventListener('click', function () { toggleCC(); armIdleHide(); });
@@ -2468,10 +2630,15 @@
         video.addEventListener('ended', function () { paintPlayIcon(); showHud(); });
         video.addEventListener('timeupdate', function () { paintTimeline(); renderActiveSubtitles(); });
         video.addEventListener('progress', paintTimeline);
-        video.addEventListener('loadedmetadata', function () { paintTimeline(); paintTimelineMarkers(); });
+        video.addEventListener('loadedmetadata', function () { paintTimeline(); paintTimelineMarkers(); nudgePastStartGap(); });
+        video.addEventListener('loadeddata', function () { nudgePastStartGap(); });
+        video.addEventListener('seeked', function () { nudgePastStartGap(); });
         video.addEventListener('durationchange', function () { paintTimeline(); paintTimelineMarkers(); });
         video.addEventListener('volumechange', paintVolume);
-        video.addEventListener('waiting', function () { if (playerBuffering && playMode !== 'embed') { playerBuffering.classList.remove('hidden'); playerBuffering.classList.add('flex'); } });
+        video.addEventListener('waiting', function () {
+            nudgePastStartGap();
+            if (playerBuffering && playMode !== 'embed') { playerBuffering.classList.remove('hidden'); playerBuffering.classList.add('flex'); }
+        });
         video.addEventListener('playing', function () { if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
         video.addEventListener('canplay', function () { if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
 
@@ -2483,8 +2650,14 @@
                 }
             });
         }
-        document.addEventListener('fullscreenchange', function () { paintFsIcon(); armIdleHide(); });
-        document.addEventListener('webkitfullscreenchange', function () { paintFsIcon(); armIdleHide(); });
+        function handleFsChange() {
+            const fs = document.fullscreenElement || document.webkitFullscreenElement;
+            if (!fs) unlockOrientationSafe();
+            paintFsIcon();
+            armIdleHide();
+        }
+        document.addEventListener('fullscreenchange', handleFsChange);
+        document.addEventListener('webkitfullscreenchange', handleFsChange);
 
         // Unified keyboard shortcuts (Space/K, Left/Right, J/L, Up/Down, M, C, F)
         document.addEventListener('keydown', function (e) {
@@ -2529,7 +2702,38 @@
             }
             if (key === 'c' || key === 'C') { e.preventDefault(); toggleCC(); armIdleHide(); return; }
             if (key === 't' || key === 'T') { e.preventDefault(); toggleTheaterMode(); armIdleHide(); return; }
-            if (key === 'f' || key === 'F') { e.preventDefault(); toggleFullscreen(); }
+            if (key === 'f' || key === 'F') { e.preventDefault(); toggleFullscreen(); return; }
+            // YouTube-style 0-9 percentage seek
+            if (key >= '0' && key <= '9' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                if (video.duration && isFinite(video.duration)) {
+                    e.preventDefault();
+                    const pct = parseInt(key, 10) / 10;
+                    video.currentTime = pct * video.duration;
+                    paintTimeline();
+                    showHudFeedback('play', Math.round(pct * 100) + '%');
+                    armIdleHide();
+                }
+                return;
+            }
+            // YouTube-style < / > playback speed step
+            if (key === '>' || key === '<') {
+                e.preventDefault();
+                const steps = [0.5, 0.75, 1, 1.25, 1.5, 2];
+                const curIdx = steps.findIndex(function (s) { return Math.abs(s - video.playbackRate) < 0.05; });
+                const baseIdx = curIdx === -1 ? 2 : curIdx;
+                const nextIdx = Math.max(0, Math.min(steps.length - 1, baseIdx + (key === '>' ? 1 : -1)));
+                const spd = steps[nextIdx];
+                video.playbackRate = spd;
+                if (ctlSpeedLabel) ctlSpeedLabel.textContent = spd + 'x';
+                if (ctlSpeedMenu) {
+                    ctlSpeedMenu.querySelectorAll('.ctl-speed-opt').forEach(function (b) {
+                        b.classList.toggle('is-active', parseFloat(b.dataset.speed) === spd);
+                    });
+                }
+                try { localStorage.setItem('biblioanime_speed', String(spd)); } catch (err) {}
+                showHudFeedback('gauge', spd + 'x');
+                armIdleHide();
+            }
         });
 
         // Theater Mode toggle (persisted in localStorage)

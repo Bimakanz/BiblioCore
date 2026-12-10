@@ -129,7 +129,9 @@ class NimegamiSource
         }
 
         $this->lastError = null;
-        $candidates = $this->seriesEpisodes($slug)[$number] ?? [];
+        $series = $this->seriesData($slug);
+        $targetNumber = $this->resolveEpisodeSlot($anime, $number, $series);
+        $candidates = $series['episodes'][$targetNumber] ?? [];
         if (empty($candidates)) {
             $this->lastError = $this->lastError ? 'p:'.$this->lastError : 'p:no_ep_'.$number;
 
@@ -137,7 +139,7 @@ class NimegamiSource
         }
 
         $this->lastError = null;
-        $stream = $this->resolveEpisode($slug, $number, $candidates);
+        $stream = $this->resolveEpisode($slug, $targetNumber, $candidates);
         if ($stream === null) {
             $this->lastError = $this->lastError ? 'e:'.$this->lastError : 'e:no_src';
 
@@ -268,27 +270,64 @@ class NimegamiSource
     }
 
     /**
+     * When a Nimegami title bundles Episode 0 (OVA) into its 1-based /streaming/
+     * numbering (e.g. Nichijou has 26 TV episodes on AniList, download_episode_0
+     * on Nimegami, and /streaming/1..27), every TV episode N sits at slot N + 1.
+     *
+     * @param  array<string, mixed>  $anime
+     * @param  array{episodes: array<int, array<int, array{path: string, quality: string, rank: int}>>, has_ep0: bool}  $series
+     */
+    protected function resolveEpisodeSlot(array $anime, int $number, array $series): int
+    {
+        $episodes = $series['episodes'];
+        if (empty($episodes) || ! $series['has_ep0']) {
+            return $number;
+        }
+
+        $expected = (int) ($anime['episodes'] ?? 0);
+        $maxSlot = (int) max(array_keys($episodes));
+
+        if ($expected > 1 && $maxSlot === $expected + 1 && isset($episodes[$number + 1])) {
+            return $number + 1;
+        }
+
+        return $number;
+    }
+
+    /**
      * Streaming page candidates per episode, best quality first.
      *
      * @return array<int, array<int, array{path: string, quality: string, rank: int}>>
      */
     protected function seriesEpisodes(string $slug): array
     {
+        return $this->seriesData($slug)['episodes'];
+    }
+
+    /**
+     * @return array{episodes: array<int, array<int, array{path: string, quality: string, rank: int}>>, has_ep0: bool}
+     */
+    protected function seriesData(string $slug): array
+    {
         if (! $this->enabled()) {
-            return [];
+            return ['episodes' => [], 'has_ep0' => false];
         }
 
-        $cacheKey = 'nimegami_series_v4_'.$slug;
+        $cacheKey = 'nimegami_series_v5_'.$slug;
         $cached = Cache::get($cacheKey);
-        if (is_array($cached)) {
-            return $cached;
+        if (is_array($cached) && isset($cached['episodes'])) {
+            return [
+                'episodes' => is_array($cached['episodes']) ? $cached['episodes'] : [],
+                'has_ep0' => (bool) ($cached['has_ep0'] ?? false),
+            ];
         }
 
         $html = $this->fetch($this->base.'/'.rawurlencode($slug).'/');
         if ($html === null) {
-            return [];
+            return ['episodes' => [], 'has_ep0' => false];
         }
 
+        $hasEp0 = (bool) preg_match('#id="download_episode_0"#i', $html);
         $byEpisode = [];
 
         // 1. Explicit /streaming/{ep}/{quality}/{mediaId}/ paths embedded in
@@ -422,11 +461,16 @@ class NimegamiSource
         }
         ksort($episodes);
 
+        $result = [
+            'episodes' => $episodes,
+            'has_ep0' => $hasEp0,
+        ];
+
         if (! empty($episodes)) {
-            Cache::put($cacheKey, $episodes, 21600);
+            Cache::put($cacheKey, $result, 21600);
         }
 
-        return $episodes;
+        return $result;
     }
 
     protected function isSupportedPlayUrl(string $url): bool

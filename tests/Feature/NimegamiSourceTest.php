@@ -242,4 +242,27 @@ HTML;
         $this->assertTrue($stream['proxy_file']);
         $this->assertStringContainsString('videoplayback', $stream['sources'][0]['url']);
     }
+
+    public function test_it_shifts_episode_slot_when_series_bundles_episode_zero(): void
+    {
+        // Nichijou has 26 TV episodes on AniList, but Nimegami bundles Episode 0 (OVA)
+        // and shifts /streaming/ slots to 1..27 so TV episode 10 lives at /streaming/11/.
+        $nichijouHtml = '<div id="download_episode_0"><h3>Episode 0</h3></div>'
+            . '<script>self.__next_f.push([1,"{\"servers\":[\"/nichijou-sub-indo/streaming/10/720p/ep9id/\",\"/nichijou-sub-indo/streaming/11/720p/ep10id/\",\"/nichijou-sub-indo/streaming/27/720p/ep26id/\"]}"])</script>';
+
+        $provider = $this->provider([
+            '/anime/?q=' => '<a class="card-title" href="/nichijou-sub-indo/">Nichijou</a>',
+            '/nichijou-sub-indo/streaming/11/720p/ep10id/' => '<main id="player" data-embedded="0" data-src="https://stream-stor.berkasdrive.com/v/ep10-correct.mp4"></main>',
+            '/nichijou-sub-indo/streaming/10/720p/ep9id/' => '<main id="player" data-embedded="0" data-src="https://stream-stor.berkasdrive.com/v/ep9-wrong.mp4"></main>',
+            '/nichijou-sub-indo/' => $nichijouHtml,
+        ]);
+
+        $stream = $provider->streamForEpisode([
+            'title' => 'Nichijou',
+            'episodes' => 26,
+        ], 10);
+
+        $this->assertNotNull($stream);
+        $this->assertSame('https://stream-stor.berkasdrive.com/v/ep10-correct.mp4', $stream['sources'][0]['url']);
+    }
 }
