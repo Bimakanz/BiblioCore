@@ -153,7 +153,7 @@ class AnimeHeavenSource
      */
     protected function resolveId(array $anime): ?string
     {
-        $titles = $this->titleCandidates($anime, 4);
+        $titles = $this->titleCandidates($anime, 3);
         if (empty($titles)) {
             return null;
         }
@@ -161,14 +161,14 @@ class AnimeHeavenSource
         $cacheKey = 'animeheaven_id_v3_'.md5(implode('|', $titles));
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
-            return $cached;
+            return $cached === '' ? null : $cached;
         }
 
         $best = null;
         $bestScore = 0.0;
         $anchor = $this->anchorToken((string) ($titles[0] ?? ''));
         foreach ($titles as $title) {
-            foreach ($this->searchQueries($title) as $query) {
+            foreach (array_slice($this->searchQueries($title), 0, 2) as $query) {
                 foreach ($this->search($query) as $rank => $row) {
                     $hitTokens = $this->tokens($this->normaliseTitle($row['title']));
                     $firstHitSharesAnchor = $rank === 0 && $this->sharesStrongAnchor($anchor, $hitTokens);
@@ -194,6 +194,8 @@ class AnimeHeavenSource
         }
 
         if ($best === null || $bestScore < 0.62) {
+            Cache::put($cacheKey, '', 600);
+
             return null;
         }
 
@@ -413,14 +415,14 @@ class AnimeHeavenSource
     /**
      * @param  array<int, string>  $headers
      */
-    protected function fetch(string $url, array $headers = [], int $timeout = 12): ?string
+    protected function fetch(string $url, array $headers = [], int $timeout = 6): ?string
     {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
-            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_NOSIGNAL => 1,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,

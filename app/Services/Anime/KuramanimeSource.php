@@ -487,6 +487,13 @@ class KuramanimeSource
             return null;
         }
 
+        // Circuit breaker: if the Kuramanime worker is down or erroring,
+        // skip it for 5 minutes instead of stalling every fallback request.
+        $downKey = 'kuramanime_worker_down_v1_'.md5($this->workerUrl);
+        if (Cache::get($downKey)) {
+            return null;
+        }
+
         $payload = json_encode(['url' => $episodeUrl], JSON_UNESCAPED_SLASHES);
         $headers = [
             'Content-Type: application/json',
@@ -502,7 +509,7 @@ class KuramanimeSource
             CURLOPT_POSTFIELDS => $payload,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT => 35,
+            CURLOPT_TIMEOUT => 12,
             CURLOPT_NOSIGNAL => 1,
             CURLOPT_HTTPHEADER => $headers,
         ]);
@@ -513,6 +520,9 @@ class KuramanimeSource
         curl_close($ch);
 
         if ($body === false || $code < 200 || $code >= 400) {
+            if ($code === 0 || $code >= 500 || $code === 404) {
+                Cache::put($downKey, true, 300);
+            }
             Log::debug('Kuramanime worker request failed', [
                 'url' => $episodeUrl,
                 'status' => $code,
@@ -530,14 +540,14 @@ class KuramanimeSource
     /**
      * @param  array<int, string>  $headers
      */
-    protected function fetch(string $url, array $headers = [], int $timeout = 15): ?string
+    protected function fetch(string $url, array $headers = [], int $timeout = 6): ?string
     {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
-            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_NOSIGNAL => 1,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,

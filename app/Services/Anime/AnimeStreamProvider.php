@@ -774,9 +774,14 @@ $headers = ['Accept: application/json'];
         }
 
         if ($source === 'id') {
-            // Walk every Indonesian burned-in library until one yields a
-            // direct MP4 (refusing iframe embeds so "Burned-in" never lies).
-            foreach (['nimegami', 'oploverz', 'animasu', 'kuramanime', 'samehadaku'] as $idSource) {
+            // Walk Indonesian burned-in libraries within a tight time budget
+            // so a missing/slow title fails over cleanly instead of stalling
+            // for 30-60 seconds before falling back to Standard.
+            $deadline = microtime(true) + 10.0;
+            foreach (['nimegami', 'oploverz', 'animasu', 'kuramanime', 'samehadaku'] as $idx => $idSource) {
+                if ($idx > 0 && microtime(true) >= $deadline) {
+                    break;
+                }
                 $stream = match ($idSource) {
                     'nimegami' => $this->extra->nimegamiStreamFor($anime, $number),
                     'oploverz' => $this->extra->oploverzStreamFor($anime, $number),
