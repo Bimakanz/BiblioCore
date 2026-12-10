@@ -29,11 +29,17 @@
                     {{-- YouTube-style Left / Right double-tap & seek ripple zones --}}
                     <div id="seekRippleLeft" class="seek-ripple seek-ripple-left pointer-events-none absolute inset-y-0 left-0 z-20 flex w-[42%] flex-col items-center justify-center gap-1 text-white opacity-0 transition-opacity duration-200">
                         <span class="text-[32px] sm:text-[38px] leading-none" data-lucide="rewind"></span>
-                        <span id="seekRippleLeftText" class="text-xs sm:text-sm font-extrabold tracking-tight tabular-nums">-10s</span>
+                        <span id="seekRippleLeftText" class="text-xs sm:text-sm font-extrabold tracking-tight tabular-nums">-5s</span>
                     </div>
                     <div id="seekRippleRight" class="seek-ripple seek-ripple-right pointer-events-none absolute inset-y-0 right-0 z-20 flex w-[42%] flex-col items-center justify-center gap-1 text-white opacity-0 transition-opacity duration-200">
                         <span class="text-[32px] sm:text-[38px] leading-none" data-lucide="fast-forward"></span>
-                        <span id="seekRippleRightText" class="text-xs sm:text-sm font-extrabold tracking-tight tabular-nums">+10s</span>
+                        <span id="seekRippleRightText" class="text-xs sm:text-sm font-extrabold tracking-tight tabular-nums">+5s</span>
+                    </div>
+
+                    {{-- Fullscreen swipe-down-to-exit hint pill --}}
+                    <div id="fsPullHint" class="pointer-events-none absolute top-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/70 px-3.5 py-1.5 text-xs font-bold text-white/95 opacity-0 backdrop-blur-md transition-opacity duration-150">
+                        <span class="text-sm leading-none" data-lucide="chevron-down"></span>
+                        <span id="fsPullHintText">Swipe down to exit</span>
                     </div>
 
                     {{-- Center momentary action feedback (pure large icon, no dark box) --}}
@@ -109,10 +115,10 @@
                         </div>
                     </div>
 
-                    {{-- Custom Cinema HUD (Top title scrim + Bottom interactive controls) --}}
+                    {{-- Custom Cinema HUD (Top title scrim + Center mobile controls + Bottom interactive controls) --}}
                     <div id="playerHud" class="player-hud pointer-events-none absolute inset-0 z-[25] flex flex-col justify-between transition-opacity duration-200">
                         {{-- Top scrim (title + episode badge) --}}
-                        <div class="player-hud-top bg-gradient-to-b from-black/75 via-black/25 to-transparent px-4 pt-3 pb-7">
+                        <div class="player-hud-top bg-gradient-to-b from-black/75 via-black/25 to-transparent px-3 pt-2.5 pb-4 sm:px-4 sm:pt-3 sm:pb-7">
                             <div class="flex items-center justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="truncate text-xs font-bold text-white/95 sm:text-sm drop-shadow">{{ $anime['title'] }}</p>
@@ -121,21 +127,23 @@
                             </div>
                         </div>
 
-                        {{-- YouTube-style Mobile Center Transport Controls (shown on touch/small screens when HUD is visible) --}}
-                        <div id="ytCenterControls" class="yt-center-controls pointer-events-none flex items-center justify-center gap-7 sm:hidden">
-                            <button type="button" id="ctlMobileBack10Btn" class="yt-center-btn pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition active:scale-90" aria-label="Rewind 10 seconds">
-                                <span class="text-[22px] leading-none" data-lucide="rotate-ccw"></span>
+                        {{-- YouTube-style Mobile Center Transport Controls (absolutely centered so it never pushes bottom bar off-screen) --}}
+                        <div id="ytCenterControls" class="yt-center-controls pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-6 sm:gap-9">
+                            <button type="button" id="ctlMobileBack5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 flex-col items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition active:scale-90" aria-label="Rewind 5 seconds">
+                                <span class="text-[19px] leading-none" data-lucide="rotate-ccw"></span>
+                                <span class="text-[9px] font-extrabold leading-none tracking-tight mt-0.5">5s</span>
                             </button>
-                            <button type="button" id="ctlMobilePlayBtn" class="yt-center-btn pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-black/55 text-white shadow-lg backdrop-blur-sm transition active:scale-90" aria-label="Play or pause">
-                                <span id="ctlMobilePlayIcon" class="text-[30px] leading-none" data-lucide="play"></span>
+                            <button type="button" id="ctlMobilePlayBtn" class="yt-center-btn pointer-events-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition active:scale-90" aria-label="Play or pause">
+                                <span id="ctlMobilePlayIcon" class="text-[26px] sm:text-[30px] leading-none" data-lucide="play"></span>
                             </button>
-                            <button type="button" id="ctlMobileFwd10Btn" class="yt-center-btn pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition active:scale-90" aria-label="Forward 10 seconds">
-                                <span class="text-[22px] leading-none" data-lucide="rotate-cw"></span>
+                            <button type="button" id="ctlMobileFwd5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 flex-col items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition active:scale-90" aria-label="Forward 5 seconds">
+                                <span class="text-[19px] leading-none" data-lucide="rotate-cw"></span>
+                                <span class="text-[9px] font-extrabold leading-none tracking-tight mt-0.5">5s</span>
                             </button>
                         </div>
 
                         {{-- Bottom scrim + Scrubber + Controls --}}
-                        <div class="player-hud-bottom pointer-events-auto bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pt-8 pb-2.5 sm:px-4 sm:pb-3">
+                        <div class="player-hud-bottom pointer-events-auto bg-gradient-to-t from-black/90 via-black/55 to-transparent px-2.5 pt-4 pb-1.5 sm:px-4 sm:pt-8 sm:pb-3">
                             {{-- Interactive Scrubber --}}
                             <div id="scrubberWrap" class="group/scrub relative flex h-5 cursor-pointer items-center touch-none" role="slider" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
                                 <div id="scrubberTooltip" class="pointer-events-none absolute -top-8 hidden -translate-x-1/2 rounded-lg bg-black/90 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums shadow-lg ring-1 ring-white/15">0:00</div>
@@ -149,7 +157,7 @@
                             </div>
 
                             {{-- Control Row --}}
-                            <div class="mt-1 flex items-center justify-between gap-2 text-white">
+                            <div class="mt-0.5 sm:mt-1 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 text-white">
                                 {{-- Left cluster --}}
                                 <div class="flex items-center gap-1 sm:gap-1.5">
                                     <button type="button" id="ctlPlayBtn" class="ctl-btn" aria-label="Play or pause" title="Play / Pause (Space)">
@@ -575,14 +583,27 @@
         #playerWrap:fullscreen .sub-overlay.sub-size-md .sub-line { font-size: clamp(1.5rem, 2.7vw, 2.4rem); }
         #playerWrap:fullscreen .sub-overlay.sub-size-lg .sub-line { font-size: clamp(1.85rem, 3.3vw, 2.95rem); }
 
-        #playerWrap:fullscreen { border-radius: 0; }
-        #playerWrap:fullscreen video { width: 100%; height: 100%; object-fit: contain; }
-        #playerWrap:fullscreen .player-hud-top {
+        #playerWrap:fullscreen,
+        #playerWrap:-webkit-full-screen {
+            border-radius: 0;
+            width: 100vw;
+            height: 100dvh;
+            background: #000000;
+        }
+        #playerWrap:fullscreen video,
+        #playerWrap:-webkit-full-screen video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        #playerWrap:fullscreen .player-hud-top,
+        #playerWrap:-webkit-full-screen .player-hud-top {
             padding-left: max(1rem, env(safe-area-inset-left));
             padding-right: max(1rem, env(safe-area-inset-right));
             padding-top: max(0.75rem, env(safe-area-inset-top));
         }
-        #playerWrap:fullscreen .player-hud-bottom {
+        #playerWrap:fullscreen .player-hud-bottom,
+        #playerWrap:-webkit-full-screen .player-hud-bottom {
             padding-left: max(1rem, env(safe-area-inset-left));
             padding-right: max(1rem, env(safe-area-inset-right));
             padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
@@ -599,11 +620,33 @@
         }
         .seek-ripple.is-visible { opacity: 1; }
 
-        /* Touch-friendly scrubber thumb always visible on phones/tablets */
+        /* Show YouTube-style center transport controls on touch / small screens */
+        .yt-center-controls { display: none; }
+        @media (pointer: coarse), (max-width: 639px) {
+            .yt-center-controls { display: flex; }
+        }
+
+        /* Touch-friendly scrubber thumb & compact mobile button sizing */
         @media (pointer: coarse) {
             #scrubThumb { transform: translate(-50%, -50%) scale(1) !important; }
-            #scrubberWrap { height: 28px; }
-            #playerWrap:fullscreen .yt-center-controls { display: flex !important; }
+            #scrubberWrap { height: 24px; }
+        }
+        @media (max-width: 639px) {
+            .ctl-btn { height: 32px; min-width: 32px; }
+        }
+
+        /* Fullscreen swipe-down-to-exit visual feedback */
+        #playerWrap.fs-pulling #player,
+        #playerWrap.fs-pulling #subOverlay {
+            will-change: transform;
+        }
+        #playerWrap.fs-pulling #playerHud {
+            opacity: 0 !important;
+            transition: opacity 0.12s ease;
+        }
+        #playerWrap.fs-pull-spring #player,
+        #playerWrap.fs-pull-spring #subOverlay {
+            transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease;
         }
 
         /* HUD auto-hide when playing & idle */
@@ -2163,12 +2206,15 @@
         const ctlPlayIcon = document.getElementById('ctlPlayIcon');
         const ctlMobilePlayBtn = document.getElementById('ctlMobilePlayBtn');
         const ctlMobilePlayIcon = document.getElementById('ctlMobilePlayIcon');
-        const ctlMobileBack10Btn = document.getElementById('ctlMobileBack10Btn');
-        const ctlMobileFwd10Btn = document.getElementById('ctlMobileFwd10Btn');
+        const ctlMobileBack5Btn = document.getElementById('ctlMobileBack5Btn');
+        const ctlMobileFwd5Btn = document.getElementById('ctlMobileFwd5Btn');
         const seekRippleLeft = document.getElementById('seekRippleLeft');
         const seekRippleLeftText = document.getElementById('seekRippleLeftText');
         const seekRippleRight = document.getElementById('seekRippleRight');
         const seekRippleRightText = document.getElementById('seekRippleRightText');
+        const fsPullHint = document.getElementById('fsPullHint');
+        const fsPullHintText = document.getElementById('fsPullHintText');
+        const subOverlayElRef = document.getElementById('subOverlay');
         const ctlBack10Btn = document.getElementById('ctlBack10Btn');
         const ctlFwd10Btn = document.getElementById('ctlFwd10Btn');
         const ctlMuteBtn = document.getElementById('ctlMuteBtn');
@@ -2425,12 +2471,14 @@
             showHud();
             if (playMode === 'embed') return;
             const speedOpen = ctlSpeedMenu && !ctlSpeedMenu.classList.contains('hidden');
+            const isTouch = window.matchMedia('(pointer: coarse)').matches;
+            const delayMs = isTouch ? 3500 : 2600;
             if (!video.paused && !isScrubbing && !speedOpen) {
                 idleTimer = setTimeout(function () {
                     if (!video.paused && !isScrubbing && (!ctlSpeedMenu || ctlSpeedMenu.classList.contains('hidden'))) {
                         playerWrap.classList.add('hide-ui');
                     }
-                }, 2600);
+                }, delayMs);
             }
         }
 
@@ -2454,8 +2502,8 @@
         // Wire buttons
         if (ctlPlayBtn) ctlPlayBtn.addEventListener('click', function () { togglePlay(false); armIdleHide(); });
         if (ctlMobilePlayBtn) ctlMobilePlayBtn.addEventListener('click', function (e) { e.stopPropagation(); togglePlay(false); armIdleHide(); });
-        if (ctlMobileBack10Btn) ctlMobileBack10Btn.addEventListener('click', function (e) { e.stopPropagation(); seekBy(-10); armIdleHide(); });
-        if (ctlMobileFwd10Btn) ctlMobileFwd10Btn.addEventListener('click', function (e) { e.stopPropagation(); seekBy(10); armIdleHide(); });
+        if (ctlMobileBack5Btn) ctlMobileBack5Btn.addEventListener('click', function (e) { e.stopPropagation(); seekBy(-5); armIdleHide(); });
+        if (ctlMobileFwd5Btn) ctlMobileFwd5Btn.addEventListener('click', function (e) { e.stopPropagation(); seekBy(5); armIdleHide(); });
         if (ctlBack10Btn) ctlBack10Btn.addEventListener('click', function () { seekBy(-10); armIdleHide(); });
         if (ctlFwd10Btn) ctlFwd10Btn.addEventListener('click', function () { seekBy(10); armIdleHide(); });
         if (ctlCcBtn) ctlCcBtn.addEventListener('click', function () { toggleCC(); armIdleHide(); });
@@ -2578,14 +2626,45 @@
             });
         }
 
-        // Click / Double-click / Touch double-tap on video hit layer
+        // Click / Double-click (Desktop) + Touch tap / Double-tap ±5s / Fullscreen swipe-down-to-exit (Mobile)
+        let lastTouchTime = 0;
+
+        function resetFsPullVisual(spring) {
+            if (!playerWrap) return;
+            playerWrap.classList.remove('fs-pulling');
+            if (spring) playerWrap.classList.add('fs-pull-spring');
+            else playerWrap.classList.remove('fs-pull-spring');
+            if (video) {
+                video.style.transform = '';
+                video.style.borderRadius = '';
+            }
+            if (subOverlayElRef) {
+                subOverlayElRef.style.transform = '';
+            }
+            if (fsPullHint) fsPullHint.style.opacity = '0';
+            if (spring) {
+                setTimeout(function () {
+                    if (playerWrap) playerWrap.classList.remove('fs-pull-spring');
+                }, 260);
+            }
+        }
+
         if (playerHitLayer) {
             let lastTapTime = 0;
+            let lastTapSide = null;
             let singleTapTimer = null;
+            let touchStartX = 0;
+            let touchStartY = 0;
+            let touchStartAt = 0;
+            let touchMoved = false;
+            let wasHudHiddenAtStart = false;
+            let isPullingFs = false;
+            let pullDy = 0;
 
             playerHitLayer.addEventListener('click', function (e) {
                 if (playMode === 'embed') return;
-                // Touch devices: first tap reveals HUD if hidden, double-tap left/right seeks 10s
+                // Ignore synthetic click events fired right after touch on mobile
+                if (Date.now() - lastTouchTime < 750) return;
                 if (e.pointerType === 'touch') return;
                 clearTimeout(singleTapTimer);
                 singleTapTimer = setTimeout(function () {
@@ -2596,30 +2675,136 @@
 
             playerHitLayer.addEventListener('dblclick', function (e) {
                 if (playMode === 'embed') return;
+                if (Date.now() - lastTouchTime < 750) return;
                 clearTimeout(singleTapTimer);
                 toggleFullscreen();
             });
 
+            playerHitLayer.addEventListener('touchstart', function (e) {
+                if (playMode === 'embed') return;
+                if (!e.touches || e.touches.length !== 1) return;
+                lastTouchTime = Date.now();
+                const t = e.touches[0];
+                touchStartX = t.clientX;
+                touchStartY = t.clientY;
+                touchStartAt = lastTouchTime;
+                touchMoved = false;
+                isPullingFs = false;
+                pullDy = 0;
+                wasHudHiddenAtStart = playerWrap ? playerWrap.classList.contains('hide-ui') : false;
+            }, { passive: true });
+
+            playerHitLayer.addEventListener('touchmove', function (e) {
+                if (playMode === 'embed') return;
+                if (!e.touches || e.touches.length !== 1) return;
+                const t = e.touches[0];
+                const dx = t.clientX - touchStartX;
+                const dy = t.clientY - touchStartY;
+                if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                    touchMoved = true;
+                }
+                const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+                if (!inFs) return;
+
+                // YouTube-style swipe-down-to-exit fullscreen
+                if (!isPullingFs && dy > 16 && dy > Math.abs(dx) * 1.25) {
+                    isPullingFs = true;
+                    clearTimeout(singleTapTimer);
+                    if (playerWrap) {
+                        playerWrap.classList.remove('fs-pull-spring');
+                        playerWrap.classList.add('fs-pulling');
+                    }
+                }
+                if (isPullingFs) {
+                    e.preventDefault();
+                    pullDy = Math.max(0, dy);
+                    const translateY = Math.min(220, pullDy * 0.58);
+                    const scale = Math.max(0.76, 1 - pullDy / 850);
+                    const radius = Math.min(24, pullDy * 0.14);
+                    const tf = 'translate3d(0,' + translateY.toFixed(1) + 'px,0) scale(' + scale.toFixed(3) + ')';
+                    if (video) {
+                        video.style.transform = tf;
+                        video.style.borderRadius = radius.toFixed(1) + 'px';
+                    }
+                    if (subOverlayElRef) {
+                        subOverlayElRef.style.transform = tf;
+                    }
+                    if (fsPullHint && fsPullHintText) {
+                        fsPullHint.style.opacity = String(Math.min(1, pullDy / 55));
+                        fsPullHintText.textContent = pullDy >= 90 ? 'Release to exit fullscreen' : 'Swipe down to exit';
+                    }
+                }
+            }, { passive: false });
+
             playerHitLayer.addEventListener('touchend', function (e) {
                 if (playMode === 'embed') return;
                 const now = Date.now();
+                lastTouchTime = now;
+
+                // Finish swipe-down-to-exit fullscreen gesture
+                if (isPullingFs) {
+                    const elapsed = Math.max(1, now - touchStartAt);
+                    const velocity = pullDy / elapsed;
+                    const shouldExit = pullDy >= 90 || (pullDy >= 45 && velocity > 0.55);
+                    isPullingFs = false;
+                    pullDy = 0;
+                    if (shouldExit) {
+                        resetFsPullVisual(false);
+                        toggleFullscreen();
+                    } else {
+                        resetFsPullVisual(true);
+                    }
+                    return;
+                }
+
+                // Ignore accidental drags/scrolls
+                if (touchMoved) return;
+
                 const touch = e.changedTouches && e.changedTouches[0];
-                if (now - lastTapTime < 300 && touch) {
+                if (!touch) return;
+                const rect = playerHitLayer.getBoundingClientRect();
+                const relX = (touch.clientX - rect.left) / Math.max(1, rect.width);
+                const side = relX < 0.38 ? 'left' : (relX > 0.62 ? 'right' : 'center');
+
+                // Prevent browser synthetic click/dblclick zoom on rapid taps
+                if (e.cancelable) e.preventDefault();
+
+                if (now - lastTapTime < 280 && lastTapSide === side) {
+                    // Double-tap (or rapid consecutive taps on the same side for cumulative ±5s)
+                    clearTimeout(singleTapTimer);
+                    lastTapTime = side === 'center' ? 0 : now;
+                    if (side === 'left') {
+                        seekBy(-5);
+                    } else if (side === 'right') {
+                        seekBy(5);
+                    } else {
+                        togglePlay(true);
+                        armIdleHide();
+                    }
+                    return;
+                }
+
+                lastTapTime = now;
+                lastTapSide = side;
+                clearTimeout(singleTapTimer);
+                singleTapTimer = setTimeout(function () {
                     lastTapTime = 0;
-                    clearTimeout(singleTapTimer);
-                    const rect = playerHitLayer.getBoundingClientRect();
-                    const relX = (touch.clientX - rect.left) / rect.width;
-                    if (relX < 0.35) seekBy(-10);
-                    else if (relX > 0.65) seekBy(10);
-                    else togglePlay(true);
-                    armIdleHide();
-                } else {
-                    lastTapTime = now;
-                    clearTimeout(singleTapTimer);
-                    singleTapTimer = setTimeout(function () {
-                        if (playerWrap.classList.contains('hide-ui')) armIdleHide();
-                        else if (!video.paused) playerWrap.classList.add('hide-ui');
-                    }, 300);
+                    lastTapSide = null;
+                    if (wasHudHiddenAtStart) {
+                        armIdleHide();
+                    } else if (!video.paused) {
+                        playerWrap.classList.add('hide-ui');
+                    } else {
+                        showHud();
+                    }
+                }, 240);
+            }, { passive: false });
+
+            playerHitLayer.addEventListener('touchcancel', function () {
+                if (isPullingFs) {
+                    isPullingFs = false;
+                    pullDy = 0;
+                    resetFsPullVisual(true);
                 }
             }, { passive: true });
         }
@@ -2643,8 +2828,13 @@
         video.addEventListener('canplay', function () { if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
 
         if (playerWrap) {
-            playerWrap.addEventListener('mousemove', armIdleHide);
+            playerWrap.addEventListener('mousemove', function () {
+                // Ignore synthetic mousemove triggered right after touch taps on mobile
+                if (Date.now() - lastTouchTime < 750) return;
+                armIdleHide();
+            });
             playerWrap.addEventListener('mouseleave', function () {
+                if (Date.now() - lastTouchTime < 750) return;
                 if (!video.paused && !isScrubbing && (!ctlSpeedMenu || ctlSpeedMenu.classList.contains('hidden'))) {
                     playerWrap.classList.add('hide-ui');
                 }
@@ -2652,6 +2842,7 @@
         }
         function handleFsChange() {
             const fs = document.fullscreenElement || document.webkitFullscreenElement;
+            resetFsPullVisual(false);
             if (!fs) unlockOrientationSafe();
             paintFsIcon();
             armIdleHide();
