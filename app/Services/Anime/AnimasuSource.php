@@ -285,7 +285,7 @@ class AnimasuSource
             return [];
         }
 
-        $cacheKey = 'animasu_series_v1_'.$slug;
+        $cacheKey = 'animasu_series_v2_'.$slug;
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return $cached;
@@ -296,20 +296,29 @@ class AnimasuSource
             return [];
         }
 
+        $scope = $html;
+        if (preg_match('#<ul[^>]+id=["\']daftarepisode["\'][^>]*>(.*?)</ul>#is', $html, $listMatch)) {
+            $scope = $listMatch[1];
+        }
+
         preg_match_all(
             '#href="((?:https?://[^/]+)?/nonton-[^"]*?(?:-episode|-ep)-(\d+)(?:-[^"/]*)?/?)"#i',
-            $html,
+            $scope,
             $matches,
             PREG_SET_ORDER
         );
 
         $episodes = [];
         foreach ($matches as $row) {
+            $url = html_entity_decode($row[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $path = strtolower((string) parse_url($url, PHP_URL_PATH));
+            if (preg_match('/(?:^|[-\/])(ova|oad|special|specials|sp|batch|movie|trailer|pv)(?:$|[-\/])/', $path)) {
+                continue;
+            }
             $number = (int) $row[2];
             if ($number < 1 || isset($episodes[$number])) {
                 continue;
             }
-            $url = html_entity_decode($row[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
             if (str_starts_with($url, '/')) {
                 $url = $this->base.$url;
             }

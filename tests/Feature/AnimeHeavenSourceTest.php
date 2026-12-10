@@ -276,4 +276,25 @@ HTML;
         $this->assertSame('hls', $stream['kind']);
         $this->assertSame('en', $stream['hardsub_fallback']);
     }
+
+    public function test_it_rejects_unrelated_titles_that_only_share_a_weak_synonym(): void
+    {
+        $falsePositiveSearch = <<<'HTML'
+<div class='boldtext'><div class='info3 bc1'>
+<div class='similarimg'><div class='p1'><a href='anime.php?cpzun'><img class='coverimg' src='image.php?x' alt='Everyday Host Anime' loading='lazy'></a></div></div>
+</div></div>
+HTML;
+
+        $provider = $this->provider([
+            'search.php' => $falsePositiveSearch,
+            'anime.php?cpzun' => $this->animePage(),
+        ]);
+
+        $episodes = $provider->episodesForAniList(10165, [
+            'title' => 'Nichijou - My Ordinary Life',
+            'altTitles' => ['Nichijou', 'Everyday'],
+        ]);
+
+        $this->assertSame([], $episodes);
+    }
 }

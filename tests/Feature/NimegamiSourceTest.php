@@ -265,4 +265,35 @@ HTML;
         $this->assertNotNull($stream);
         $this->assertSame('https://stream-stor.berkasdrive.com/v/ep10-correct.mp4', $stream['sources'][0]['url']);
     }
+
+    public function test_it_shifts_episode_slot_for_airing_series_using_download_vs_streaming_counts(): void
+    {
+        // Even when AniList episode count is unknown (airing anime),
+        // download_episode_0..12 with /streaming/1..13 proves a +1 shift.
+        $airingHtml = '<div id="download_episode_0"><h3>Episode 0</h3></div>'
+            . '<div id="download_episode_12"><h3>Episode 12</h3></div>'
+            . '<script>self.__next_f.push([1,"{\"servers\":[\"/airing-show-sub-indo/streaming/1/720p/ep0id/\",\"/airing-show-sub-indo/streaming/12/720p/ep11id/\",\"/airing-show-sub-indo/streaming/13/720p/ep12id/\"]}"])</script>';
+
+        $provider = $this->provider([
+            '/anime/?q=' => '<a class="card-title" href="/airing-show-sub-indo/">Airing Show</a>',
+            '/airing-show-sub-indo/streaming/13/720p/ep12id/' => '<main id="player" data-embedded="0" data-src="https://stream-stor.berkasdrive.com/v/ep12-correct.mp4"></main>',
+            '/airing-show-sub-indo/streaming/12/720p/ep11id/' => '<main id="player" data-embedded="0" data-src="https://stream-stor.berkasdrive.com/v/ep11-wrong.mp4"></main>',
+            '/airing-show-sub-indo/' => $airingHtml,
+        ]);
+
+        $stream = $provider->streamForEpisode([
+            'title' => 'Airing Show',
+        ], 12);
+
+        $this->assertNotNull($stream);
+        $this->assertSame('https://stream-stor.berkasdrive.com/v/ep12-correct.mp4', $stream['sources'][0]['url']);
+
+        $episodes = $provider->episodesFor(['title' => 'Airing Show']);
+        $byNumber = [];
+        foreach ($episodes as $ep) {
+            $byNumber[$ep['number']] = $ep['id'];
+        }
+        $this->assertSame('ng|airing-show-sub-indo|13', $byNumber[12] ?? null);
+        $this->assertArrayNotHasKey(0, $byNumber);
+    }
 }

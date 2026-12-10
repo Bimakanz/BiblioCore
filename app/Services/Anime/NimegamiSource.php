@@ -59,11 +59,22 @@ class NimegamiSource
             return [];
         }
 
+        $series = $this->seriesData($slug);
+        $shifted = $this->hasEpisodeZeroShift($anime, $series);
         $out = [];
-        foreach ($this->seriesEpisodes($slug) as $number => $candidates) {
+        foreach ($series['episodes'] as $slot => $candidates) {
+            $slot = (int) $slot;
+            if ($shifted) {
+                if ($slot <= 1) {
+                    continue;
+                }
+                $displayNumber = $slot - 1;
+            } else {
+                $displayNumber = $slot;
+            }
             $out[] = [
-                'id' => 'ng|'.$slug.'|'.$number,
-                'number' => (int) $number,
+                'id' => 'ng|'.$slug.'|'.$slot,
+                'number' => $displayNumber,
                 'title' => '',
                 'image' => null,
                 'duration' => null,
@@ -270,24 +281,46 @@ class NimegamiSource
     }
 
     /**
-     * When a Nimegami title bundles Episode 0 (OVA) into its 1-based /streaming/
-     * numbering (e.g. Nichijou has 26 TV episodes on AniList, download_episode_0
-     * on Nimegami, and /streaming/1..27), every TV episode N sits at slot N + 1.
+     * Detect whether Nimegami bundled Episode 0 (OVA) into its 1-based
+     * /streaming/ numbering (e.g. Nichijou has 26 TV episodes on AniList,
+     * download_episode_0..26 on Nimegami, and /streaming/1..27), shifting
+     * every TV episode N to slot N + 1.
+     *
+     * Works for finished anime (AniList episode count known) and airing/unknown
+     * anime (by comparing Nimegami's own streaming slot max vs download ep max).
      *
      * @param  array<string, mixed>  $anime
-     * @param  array{episodes: array<int, array<int, array{path: string, quality: string, rank: int}>>, has_ep0: bool}  $series
+     * @param  array{episodes: array<int, array<int, array{path: string, quality: string, rank: int}>>, has_ep0: bool, max_streaming_ep?: int, max_download_ep?: int}  $series
      */
-    protected function resolveEpisodeSlot(array $anime, int $number, array $series): int
+    protected function hasEpisodeZeroShift(array $anime, array $series): bool
     {
         $episodes = $series['episodes'];
         if (empty($episodes) || ! $series['has_ep0']) {
-            return $number;
+            return false;
         }
 
-        $expected = (int) ($anime['episodes'] ?? 0);
         $maxSlot = (int) max(array_keys($episodes));
+        $expected = (int) ($anime['episodes'] ?? 0);
+        if ($expected > 1 && $maxSlot === $expected + 1) {
+            return true;
+        }
 
-        if ($expected > 1 && $maxSlot === $expected + 1 && isset($episodes[$number + 1])) {
+        $maxStreaming = (int) ($series['max_streaming_ep'] ?? 0);
+        $maxDownload = (int) ($series['max_download_ep'] ?? 0);
+        if ($maxDownload >= 1 && $maxStreaming === $maxDownload + 1) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $anime
+     * @param  array{episodes: array<int, array<int, array{path: string, quality: string, rank: int}>>, has_ep0: bool, max_streaming_ep?: int, max_download_ep?: int}  $series
+     */
+    protected function resolveEpisodeSlot(array $anime, int $number, array $series): int
+    {
+        if ($this->hasEpisodeZeroShift($anime, $series) && isset($series['episodes'][$number + 1])) {
             return $number + 1;
         }
 
@@ -305,29 +338,33 @@ class NimegamiSource
     }
 
     /**
-     * @return array{episodes: array<int, array<int, array{path: string, quality: string, rank: int}>>, has_ep0: bool}
+     * @return array{episodes: array<int, array<int, array{path: string, quality: string, rank: int}>>, has_ep0: bool, max_streaming_ep: int, max_download_ep: int}
      */
     protected function seriesData(string $slug): array
     {
         if (! $this->enabled()) {
-            return ['episodes' => [], 'has_ep0' => false];
+            return ['episodes' => [], 'has_ep0' => false, 'max_streaming_ep' => 0, 'max_download_ep' => 0];
         }
 
-        $cacheKey = 'nimegami_series_v5_'.$slug;
+        $cacheKey = 'nimegami_series_v6_'.$slug;
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && isset($cached['episodes'])) {
             return [
                 'episodes' => is_array($cached['episodes']) ? $cached['episodes'] : [],
                 'has_ep0' => (bool) ($cached['has_ep0'] ?? false),
+                'max_streaming_ep' => (int) ($cached['max_streaming_ep'] ?? 0),
+                'max_download_ep' => (int) ($cached['max_download_ep'] ?? 0),
             ];
         }
 
         $html = $this->fetch($this->base.'/'.rawurlencode($slug).'/');
         if ($html === null) {
-            return ['episodes' => [], 'has_ep0' => false];
+            return ['episodes' => [], 'has_ep0' => false, 'max_streaming_ep' => 0, 'max_download_ep' => 0];
         }
 
         $hasEp0 = (bool) preg_match('#id="download_episode_0"#i', $html);
+        $maxStreamingEp = 0;
+        $maxDownloadEp = 0;
         $byEpisode = [];
 
         // 1. Explicit /streaming/{ep}/{quality}/{mediaId}/ paths embedded in
@@ -344,6 +381,9 @@ class NimegamiSource
                 if ($ep < 1) {
                     continue;
                 }
+                if ($ep > $maxStreamingEp) {
+                    $maxStreamingEp = $ep;
+                }
                 $quality = strtolower((string) $row[2]);
                 $query = (string) ($row[4] ?? '');
                 $path = '/' . $slug . '/streaming/' . $ep . '/' . $quality . '/' . $row[3] . '/' . $query;
@@ -358,6 +398,7 @@ class NimegamiSource
 
         // 2. Older migrated titles expose "Berkasdrive" or "SR Utama" links in
         //    #download_episode_{n} instead of pre-listing /streaming/ in RSC.
+        $hasStreamingSlots = ! empty($byEpisode);
         if (preg_match_all(
             '#id="download_episode_(\d+)"(.*?)(?=id="download_episode_\d+"|</section>|$)#is',
             $html,
@@ -366,7 +407,10 @@ class NimegamiSource
         )) {
             foreach ($epBlocks as $block) {
                 $ep = (int) $block[1];
-                if ($ep < 1) {
+                if ($ep > $maxDownloadEp) {
+                    $maxDownloadEp = $ep;
+                }
+                if ($ep < 1 || ($hasEp0 && $hasStreamingSlots)) {
                     continue;
                 }
                 if (! preg_match_all(
@@ -419,6 +463,11 @@ class NimegamiSource
                     continue;
                 }
                 $ep = (int) ($item['episode'] ?? 0);
+                if ($ep === 0) {
+                    $hasEp0 = true;
+
+                    continue;
+                }
                 if ($ep < 1) {
                     continue;
                 }
@@ -464,6 +513,8 @@ class NimegamiSource
         $result = [
             'episodes' => $episodes,
             'has_ep0' => $hasEp0,
+            'max_streaming_ep' => $maxStreamingEp,
+            'max_download_ep' => $maxDownloadEp,
         ];
 
         if (! empty($episodes)) {

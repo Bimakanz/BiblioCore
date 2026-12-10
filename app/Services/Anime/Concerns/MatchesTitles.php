@@ -96,9 +96,35 @@ trait MatchesTitles
             $ratio = min($ratio, 0.55);
         }
 
+        // Guard against a single generic/common word ("everyday", "life",
+        // "hero") inflating character similarity against an unrelated title
+        // ("Everyday Host Anime").
+        $weak = $this->weakAnchorTokens();
+        $singleWeakA = count($tokensA) === 1 && (strlen($tokensA[0]) < 5 || in_array($tokensA[0], $weak, true));
+        $singleWeakB = count($tokensB) === 1 && (strlen($tokensB[0]) < 5 || in_array($tokensB[0], $weak, true));
+        if (($singleWeakA && count($tokensB) >= 2) || ($singleWeakB && count($tokensA) >= 2)) {
+            $ratio = min($ratio, 0.50);
+        }
+
         // "Frieren" inside "Frieren Beyond Journeys End Season 2" is a real
-        // match, but containment alone must stay below an exact token match.
-        $containment = (str_contains($na, $nb) || str_contains($nb, $na)) ? 0.75 : 0.0;
+        // match, but containment alone must stay below an exact token match
+        // and must not trigger on a single common/weak word ("everyday").
+        $containment = 0.0;
+        $shorter = strlen($na) <= strlen($nb) ? $na : $nb;
+        $longer = strlen($na) <= strlen($nb) ? $nb : $na;
+        if ($shorter !== '' && preg_match('/\b'.preg_quote($shorter, '/').'\b/', $longer) === 1) {
+            $shortTokens = $this->tokens($shorter);
+            $longTokens = $this->tokens($longer);
+            if (count($shortTokens) >= 2) {
+                $containment = 0.75;
+            } elseif (count($shortTokens) === 1) {
+                $only = $shortTokens[0];
+                $isWeak = strlen($only) < 5 || in_array($only, $weak, true);
+                if (! $isWeak) {
+                    $containment = count($longTokens) <= 6 ? 0.75 : 0.65;
+                }
+            }
+        }
 
         return max($ratio, $jaccard * 0.95, $containment);
     }
@@ -148,6 +174,12 @@ trait MatchesTitles
             'blood', 'sword', 'night', 'summer', 'winter', 'spring', 'another',
             'nichijou', 'monogatari', 'koukousei', 'gakuen', 'seishun', 'sensei',
             'isekai', 'tensei', 'mahou', 'yuusha', 'kawaii', 'kanojo', 'kareshi',
+            'everyday', 'ordinary', 'anime', 'host', 'monster', 'battle', 'game',
+            'dream', 'star', 'dark', 'light', 'fire', 'wind', 'dragon', 'demon',
+            'witch', 'knight', 'princess', 'prince', 'maid', 'wolf', 'secret',
+            'shadow', 'ghost', 'music', 'song', 'home', 'town', 'city', 'island',
+            'forest', 'ocean', 'space', 'future', 'past', 'today', 'tomorrow',
+            'yesterday',
         ];
     }
 

@@ -399,6 +399,11 @@ class AnimeExtraSources
         $episodes = (int) ($anime['episodes'] ?? 0);
         if ($episodes > 0) {
             Cache::put("anime_ep_count_{$anilistId}", $episodes, 2592000);
+        } else {
+            $nextAiring = (int) ($anime['nextAiring']['episode'] ?? 0);
+            if ($nextAiring > 1) {
+                Cache::put("anime_ep_count_{$anilistId}", $nextAiring - 1, 3600);
+            }
         }
     }
 

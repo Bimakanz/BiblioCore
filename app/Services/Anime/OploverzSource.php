@@ -161,7 +161,7 @@ class OploverzSource
             return null;
         }
 
-        $cacheKey = 'oploverz_slug_v1_'.md5(strtolower(implode('|', $titles)));
+        $cacheKey = 'oploverz_slug_v2_'.md5(strtolower(implode('|', $titles)));
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             return $cached === '' ? null : $cached;
@@ -175,7 +175,7 @@ class OploverzSource
             foreach ($candidates as $cand) {
                 $score = 0.0;
                 foreach ($titles as $t) {
-                    $s = $this->titleScore($t, $cand['title']);
+                    $s = $this->adjustForSeason($t, $cand['title'], $this->titleScore($t, $cand['title']));
                     if ($s > $score) {
                         $score = $s;
                     }

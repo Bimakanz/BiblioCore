@@ -189,4 +189,34 @@ HTML;
 
         $this->assertStringContainsString('/anime/proxy/file?t=', (string) $response->json('source.url'));
     }
+
+    public function test_it_skips_ova_and_sidebar_episode_links(): void
+    {
+        $htmlWithOvaAndSidebar = <<<'HTML'
+<aside class="sidebar">
+  <a href="https://animasu.love/nonton-other-anime-episode-1/">Other Ep 1</a>
+</aside>
+<ul id="daftarepisode">
+  <li><a href="https://animasu.love/nonton-my-show-ova-episode-1/">OVA 1</a></li>
+  <li><a href="https://animasu.love/nonton-my-show-episode-1/">Ep 1</a></li>
+  <li><a href="https://animasu.love/nonton-my-show-episode-2/">Ep 2</a></li>
+</ul>
+HTML;
+
+        $provider = $this->provider([
+            '/?s=' => '<a href="https://animasu.love/anime/my-show/" title="Nonton Anime My Show">My Show</a>',
+            '/anime/my-show/' => $htmlWithOvaAndSidebar,
+            '/nonton-my-show-episode-1/' => $this->episodePageWithYourUploadAndBlogger(),
+            'yourupload.com/embed/' => "<script>jwplayerOptions = { file: 'https://vidcache.net:8161/abc/ep1.mp4' };</script>",
+            'blogger.com/video.g' => '',
+        ]);
+
+        $episodes = $provider->episodesFor(['title' => 'My Show']);
+        $this->assertCount(2, $episodes);
+        $this->assertSame('am|my-show|1', $episodes[0]['id']);
+
+        $stream = $provider->streamForEpisode(['title' => 'My Show'], 1);
+        $this->assertNotNull($stream);
+        $this->assertStringContainsString('ep1.mp4', $stream['sources'][0]['url']);
+    }
 }

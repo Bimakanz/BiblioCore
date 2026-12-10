@@ -98,3 +98,15 @@ test('AnimeStreamProvider routes op prefix back to OploverzSource', function () 
     expect($stream['provider'])->toBe('oploverz');
     expect($stream['sources'][0]['url'])->toBe('https://rr1.googlevideo.com/videoplayback?id=route');
 });
+
+test('OploverzSource does not pick Season 2 when Season 1 is requested', function () {
+    $source = new FakeOploverzSource([
+        'https://oploverz.am/?s=Kaguya-sama' => <<<'HTML'
+            <a href="https://oploverz.am/anime/kaguya-sama-season-2/" title="Kaguya-sama Season 2">S2</a>
+            <a href="https://oploverz.am/anime/kaguya-sama-ova/" title="Kaguya-sama OVA">OVA</a>
+        HTML,
+        'https://oploverz.am/anime/kaguya-sama-season-2/' => '<a href="https://oploverz.am/kaguya-sama-season-2-episode-1/">Ep 1</a>',
+    ]);
+
+    expect($source->episodesFor(['title' => 'Kaguya-sama']))->toBe([]);
+});
