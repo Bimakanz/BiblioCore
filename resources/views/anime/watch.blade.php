@@ -127,18 +127,16 @@
                             </div>
                         </div>
 
-                        {{-- YouTube-style Mobile Center Transport Controls (absolutely centered so it never pushes bottom bar off-screen) --}}
-                        <div id="ytCenterControls" class="yt-center-controls pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-6 sm:gap-9">
-                            <button type="button" id="ctlMobileBack5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 flex-col items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition active:scale-90" aria-label="Rewind 5 seconds">
-                                <span class="text-[19px] leading-none" data-lucide="rotate-ccw"></span>
-                                <span class="text-[9px] font-extrabold leading-none tracking-tight mt-0.5">5s</span>
+                        {{-- YouTube-style Mobile Center Transport Controls (clean icons, no dark circle bg) --}}
+                        <div id="ytCenterControls" class="yt-center-controls pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-7 sm:gap-10">
+                            <button type="button" id="ctlMobileBack5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-white transition active:scale-90" aria-label="Rewind 5 seconds">
+                                <span class="text-[24px] sm:text-[28px] leading-none" data-lucide="rotate-ccw"></span>
                             </button>
-                            <button type="button" id="ctlMobilePlayBtn" class="yt-center-btn pointer-events-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-black/60 text-white shadow-lg backdrop-blur-sm transition active:scale-90" aria-label="Play or pause">
-                                <span id="ctlMobilePlayIcon" class="text-[26px] sm:text-[30px] leading-none" data-lucide="play"></span>
+                            <button type="button" id="ctlMobilePlayBtn" class="yt-center-btn pointer-events-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full text-white transition active:scale-90" aria-label="Play or pause">
+                                <span id="ctlMobilePlayIcon" class="text-[36px] sm:text-[42px] leading-none" data-lucide="play"></span>
                             </button>
-                            <button type="button" id="ctlMobileFwd5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 flex-col items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition active:scale-90" aria-label="Forward 5 seconds">
-                                <span class="text-[19px] leading-none" data-lucide="rotate-cw"></span>
-                                <span class="text-[9px] font-extrabold leading-none tracking-tight mt-0.5">5s</span>
+                            <button type="button" id="ctlMobileFwd5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-white transition active:scale-90" aria-label="Forward 5 seconds">
+                                <span class="text-[24px] sm:text-[28px] leading-none" data-lucide="rotate-cw"></span>
                             </button>
                         </div>
 
@@ -160,13 +158,13 @@
                             <div class="mt-0.5 sm:mt-1 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2 text-white">
                                 {{-- Left cluster --}}
                                 <div class="flex items-center gap-1 sm:gap-1.5">
-                                    <button type="button" id="ctlPlayBtn" class="ctl-btn" aria-label="Play or pause" title="Play / Pause (Space)">
+                                    <button type="button" id="ctlPlayBtn" class="ctl-btn ctl-desktop-only" aria-label="Play or pause" title="Play / Pause (Space)">
                                         <span id="ctlPlayIcon" class="text-[24px] leading-none" data-lucide="play"></span>
                                     </button>
-                                    <button type="button" id="ctlBack10Btn" class="ctl-btn hidden sm:inline-flex" aria-label="Rewind 10 seconds" title="Rewind 10s (J)">
+                                    <button type="button" id="ctlBack10Btn" class="ctl-btn ctl-desktop-only" aria-label="Rewind 10 seconds" title="Rewind 10s (J)">
                                         <span class="text-[20px] leading-none" data-lucide="rotate-ccw"></span>
                                     </button>
-                                    <button type="button" id="ctlFwd10Btn" class="ctl-btn hidden sm:inline-flex" aria-label="Forward 10 seconds" title="Forward 10s (L)">
+                                    <button type="button" id="ctlFwd10Btn" class="ctl-btn ctl-desktop-only" aria-label="Forward 10 seconds" title="Forward 10s (L)">
                                         <span class="text-[20px] leading-none" data-lucide="rotate-cw"></span>
                                     </button>
 
@@ -211,12 +209,12 @@
                                     </button>
 
                                     {{-- Picture-in-Picture --}}
-                                    <button type="button" id="ctlPipBtn" class="ctl-btn hidden sm:inline-flex" aria-label="Picture in Picture" title="Picture in Picture">
+                                    <button type="button" id="ctlPipBtn" class="ctl-btn ctl-desktop-only" aria-label="Picture in Picture" title="Picture in Picture">
                                         <span class="text-[20px] leading-none" data-lucide="picture-in-picture-2"></span>
                                     </button>
 
                                     {{-- Theater Mode --}}
-                                    <button type="button" id="ctlTheaterBtn" class="ctl-btn hidden lg:inline-flex" aria-label="Toggle theater mode" aria-pressed="false" title="Theater mode (T)">
+                                    <button type="button" id="ctlTheaterBtn" class="ctl-btn ctl-theater-only" aria-label="Toggle theater mode" aria-pressed="false" title="Theater mode (T)">
                                         <span class="text-[20px] leading-none" data-lucide="rectangle-horizontal"></span>
                                     </button>
 
@@ -622,8 +620,13 @@
 
         /* Show YouTube-style center transport controls on touch / small screens */
         .yt-center-controls { display: none; }
+        .yt-center-btn { filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.72)); }
         @media (pointer: coarse), (max-width: 639px) {
             .yt-center-controls { display: flex; }
+            .ctl-desktop-only { display: none !important; }
+        }
+        @media (max-width: 1023px) {
+            .ctl-theater-only { display: none !important; }
         }
 
         /* Touch-friendly scrubber thumb & compact mobile button sizing */
