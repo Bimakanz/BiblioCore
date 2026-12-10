@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Anime\AnimeProxyService;
 use App\Services\Manga\MangaService;
 use App\Services\Security\SafeUrlGuard;
 use Illuminate\Http\Request;
@@ -796,8 +797,14 @@ class MangaController extends Controller
             abort(404, 'Access denied to private or invalid host');
         }
 
-        // If requested as a fallback because external CDN failed, fetch directly through our Referer-preserving proxy
+        // If requested as a fallback because external CDN failed, offload to Cloudflare Worker
+        // when configured (avoids Vercel Fast Origin Transfer), otherwise fetch directly.
         if ($request->boolean('fallback')) {
+            $workerImageUrl = app(AnimeProxyService::class)->externalImageProxyUrl($url);
+            if ($workerImageUrl !== null) {
+                return redirect()->away($workerImageUrl, 302);
+            }
+
             $data = $this->mangaService->fetchImage($url);
             if ($data && ! empty($data['content'])) {
                 return response($data['content'])

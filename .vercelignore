@@ -2,6 +2,7 @@
 **/node_modules
 /.git
 /tests
+/workers
 .env
 .env.*
 phpunit.xml

@@ -436,19 +436,14 @@ class AnimeController extends Controller
                 || str_ends_with($host, 'komari.my.id');
             if ($needsFileProxy) {
                 $entry = ['url' => $url, 'referer' => $sourceReferer];
-                // Stateless signed token: each range request may land on a
-                // different serverless container, so it cannot rely on /tmp.
-                $fileToken = $this->signProxyPayload([
-                    'u' => $entry['url'],
-                    'r' => $entry['referer'],
-                ]);
                 Cache::put('anime_file_' . md5($url), $entry, 21600);
-                // The cache key is a belt-and-braces fallback for deployments
-                // where APP_KEY is only available to the HTTP runtime.
-                $playbackUrl = route('anime.proxy.file', [
-                    't' => $fileToken,
-                    'k' => md5($url),
-                ]);
+                // Uses the external Cloudflare Worker when MEDIA_PROXY_URL is set,
+                // otherwise falls back to the local stateless signed proxy route.
+                $playbackUrl = $this->proxyService->fileProxyUrl(
+                    $entry['url'],
+                    $entry['referer'],
+                    md5($url)
+                );
             }
 
             return response()->json([
@@ -527,14 +522,15 @@ class AnimeController extends Controller
 
         $subtitles = [];
         foreach ($stream['subtitles'] as $i => $sub) {
-            $subToken = $this->signProxyPayload([
-                'u' => $sub['url'],
-                'r' => $stream['referer'] ?? null,
-            ]);
             $subtitles[] = [
                 'lang' => $sub['lang'],
                 'label' => $sub['label'],
-                'url' => route('anime.proxy.subtitle', ['k' => $proxyKey, 'idx' => $i, 't' => $subToken]),
+                'url' => $this->proxyService->subtitleProxyUrl(
+                    $sub['url'],
+                    $stream['referer'] ?? null,
+                    $proxyKey,
+                    $i
+                ),
             ];
         }
 
@@ -596,14 +592,13 @@ class AnimeController extends Controller
         // upstream translation is rate-limited). Viewers can still pick native
         // Indonesian tracks when available or switch to "Burned-in · ID" mode.
 
-        $playlistToken = $this->signProxyPayload([
-            'u' => $stream['sources'][0]['url'],
-            'r' => $stream['referer'] ?? null,
-        ]);
-
         return response()->json([
             'source' => [
-                'url' => route('anime.proxy.playlist', ['k' => $proxyKey, 't' => $playlistToken]),
+                'url' => $this->proxyService->playlistProxyUrl(
+                    $stream['sources'][0]['url'],
+                    $stream['referer'] ?? null,
+                    $proxyKey
+                ),
                 'quality' => $stream['sources'][0]['quality'] ?? 'auto',
                 'type' => 'hls',
             ],

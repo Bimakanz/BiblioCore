@@ -1,0 +1,11 @@
+name = "bibliocore-media-proxy"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# Optional: restrict CORS to your Vercel domain, e.g. "https://bibliocore.vercel.app"
+# Leave "*" if you access from multiple preview domains or localhost.
+ALLOWED_ORIGIN = "*"
+
+# Set the shared signing secret via Wrangler (never commit secrets here):
+#   npx wrangler secret put PROXY_SECRET

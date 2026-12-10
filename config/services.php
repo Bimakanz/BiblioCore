@@ -35,4 +35,20 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | External Media Proxy (Cloudflare Worker)
+    |--------------------------------------------------------------------------
+    |
+    | When configured, bandwidth-heavy media (HLS playlists/segments, MP4 range
+    | streams, subtitles, and fallback manga images) are signed with MEDIA_PROXY_SECRET
+    | and routed directly through the Cloudflare Worker instead of Vercel's
+    | Serverless Functions (avoiding the 10 GB/mo Fast Origin Transfer cap).
+    |
+    */
+    'media_proxy' => [
+        'url' => rtrim((string) env('MEDIA_PROXY_URL', ''), '/'),
+        'secret' => (string) env('MEDIA_PROXY_SECRET', ''),
+    ],
+
 ];

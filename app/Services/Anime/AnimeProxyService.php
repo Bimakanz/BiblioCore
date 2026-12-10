@@ -18,18 +18,43 @@ class AnimeProxyService
     public const PROXY_TOKEN_TTL = 43200;
 
     /**
+     * External Cloudflare Worker base URL when MEDIA_PROXY_URL is configured
+     * with a signing secret (returns null when disabled).
+     */
+    public function externalProxyUrl(): ?string
+    {
+        $url = rtrim((string) config('services.media_proxy.url', ''), '/');
+        if ($url === '' || ! str_starts_with($url, 'http')) {
+            return null;
+        }
+
+        return $url;
+    }
+
+    /**
+     * Signing secret for external worker tokens (falls back to APP_KEY if unset).
+     */
+    protected function externalSigningKey(): string
+    {
+        $secret = (string) config('services.media_proxy.secret', '');
+
+        return $secret !== '' ? $secret : (string) config('app.key');
+    }
+
+    /**
      * Build an HMAC-signed, URL-safe token with expiry so proxy URLs work across stateless Vercel lambdas.
      *
      * @param  array<string, mixed>  $payload
      */
-    public function signPayload(array $payload, int $ttl = self::PROXY_TOKEN_TTL): string
+    public function signPayload(array $payload, int $ttl = self::PROXY_TOKEN_TTL, ?string $secret = null): string
     {
         if (! isset($payload['exp'])) {
             $payload['exp'] = time() + max(60, $ttl);
         }
         $json = json_encode($payload, JSON_UNESCAPED_SLASHES);
         $b64 = rtrim(strtr(base64_encode((string) $json), '+/', '-_'), '=');
-        $sig = substr(hash_hmac('sha256', $b64, (string) config('app.key')), 0, 24);
+        $key = $secret !== null && $secret !== '' ? $secret : (string) config('app.key');
+        $sig = substr(hash_hmac('sha256', $b64, $key), 0, 24);
 
         return $b64 . '.' . $sig;
     }
@@ -79,8 +104,7 @@ class AnimeProxyService
             if ($trim[0] !== '#') {
                 $absolute = $this->resolveUrl($baseUrl, $trim);
                 if (str_contains($absolute, '.m3u8')) {
-                    $subToken = $this->signPayload(['u' => $absolute, 'r' => $referer]);
-                    $line = route('anime.proxy.playlist', ['t' => $subToken]);
+                    $line = $this->playlistProxyUrl($absolute, $referer);
                 } else {
                     $line = $this->segmentProxyUrl($absolute, $referer);
                 }
@@ -88,9 +112,7 @@ class AnimeProxyService
                 $line = preg_replace_callback('/URI="([^"]+)"/', function ($m) use ($baseUrl, $referer) {
                     $absolute = $this->resolveUrl($baseUrl, $m[1]);
                     if (str_contains($absolute, '.m3u8')) {
-                        $subToken = $this->signPayload(['u' => $absolute, 'r' => $referer]);
-
-                        return 'URI="' . route('anime.proxy.playlist', ['t' => $subToken]) . '"';
+                        return 'URI="' . $this->playlistProxyUrl($absolute, $referer) . '"';
                     }
 
                     return 'URI="' . $this->segmentProxyUrl($absolute, $referer) . '"';
@@ -102,15 +124,92 @@ class AnimeProxyService
         return implode("\n", $lines);
     }
 
+    /** Return a stateless HMAC-signed proxy URL for an HLS playlist. */
+    public function playlistProxyUrl(string $absolute, ?string $referer, ?string $proxyKey = null): string
+    {
+        $worker = $this->externalProxyUrl();
+        if ($worker !== null) {
+            $token = $this->signPayload(['u' => $absolute, 'r' => $referer], self::PROXY_TOKEN_TTL, $this->externalSigningKey());
+
+            return $worker . '/playlist?t=' . rawurlencode($token);
+        }
+
+        $params = ['t' => $this->signPayload(['u' => $absolute, 'r' => $referer])];
+        if ($proxyKey !== null) {
+            $params['k'] = $proxyKey;
+        }
+
+        return route('anime.proxy.playlist', $params);
+    }
+
     /** Return a stateless HMAC-signed proxy URL for a segment or encryption key. */
     public function segmentProxyUrl(string $absolute, ?string $referer): string
     {
+        $worker = $this->externalProxyUrl();
+        if ($worker !== null) {
+            $token = $this->signPayload(['u' => $absolute, 'r' => $referer], self::PROXY_TOKEN_TTL, $this->externalSigningKey());
+
+            return $worker . '/segment?t=' . rawurlencode($token);
+        }
+
         $segToken = $this->signPayload([
             'u' => $absolute,
             'r' => $referer,
         ]);
 
         return route('anime.proxy.segment', ['t' => $segToken]);
+    }
+
+    /** Return a stateless HMAC-signed proxy URL for a range-streamed MP4 file. */
+    public function fileProxyUrl(string $absolute, ?string $referer, ?string $cacheKey = null): string
+    {
+        $worker = $this->externalProxyUrl();
+        if ($worker !== null) {
+            $token = $this->signPayload(['u' => $absolute, 'r' => $referer], self::PROXY_TOKEN_TTL, $this->externalSigningKey());
+
+            return $worker . '/file?t=' . rawurlencode($token);
+        }
+
+        $params = ['t' => $this->signPayload(['u' => $absolute, 'r' => $referer])];
+        if ($cacheKey !== null) {
+            $params['k'] = $cacheKey;
+        }
+
+        return route('anime.proxy.file', $params);
+    }
+
+    /** Return a stateless HMAC-signed proxy URL for a VTT subtitle track. */
+    public function subtitleProxyUrl(string $absolute, ?string $referer, ?string $proxyKey = null, ?int $idx = null): string
+    {
+        $worker = $this->externalProxyUrl();
+        if ($worker !== null) {
+            $token = $this->signPayload(['u' => $absolute, 'r' => $referer], self::PROXY_TOKEN_TTL, $this->externalSigningKey());
+
+            return $worker . '/subtitle?t=' . rawurlencode($token);
+        }
+
+        $params = ['t' => $this->signPayload(['u' => $absolute, 'r' => $referer])];
+        if ($proxyKey !== null) {
+            $params['k'] = $proxyKey;
+        }
+        if ($idx !== null) {
+            $params['idx'] = $idx;
+        }
+
+        return route('anime.proxy.subtitle', $params);
+    }
+
+    /** Return a stateless HMAC-signed external worker URL for a manga fallback image (null when disabled). */
+    public function externalImageProxyUrl(string $absolute, ?string $referer = null): ?string
+    {
+        $worker = $this->externalProxyUrl();
+        if ($worker === null) {
+            return null;
+        }
+
+        $token = $this->signPayload(['u' => $absolute, 'r' => $referer], self::PROXY_TOKEN_TTL, $this->externalSigningKey());
+
+        return $worker . '/image?t=' . rawurlencode($token);
     }
 
     public function resolveUrl(string $base, string $relative): string
