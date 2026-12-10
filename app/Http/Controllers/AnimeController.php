@@ -337,7 +337,7 @@ class AnimeController extends Controller
         // Watch pages are edge-cached and serverless containers may not share
         // /tmp cache, so re-seed the title cache on demand whenever a burned-in
         // mode is requested and the cache is cold.
-        if ($server !== null && $numericId > 0 && ! Cache::has("anime_titles_{$numericId}")) {
+        if ($server !== null && $numericId > 0 && (! Cache::has("anime_titles_{$numericId}") || ! Cache::has("anime_ep_count_{$numericId}"))) {
             try {
                 $anime = $this->animeService->getDetail($id);
                 if (is_array($anime) && ! empty($anime)) {

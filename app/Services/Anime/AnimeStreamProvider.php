@@ -760,9 +760,11 @@ $headers = ['Accept: application/json'];
             return null;
         }
 
+        $expectedEpisodes = (int) Cache::get("anime_ep_count_{$anilistId}", 0);
         $anime = [
             'title' => (string) ($titles[0] ?? ''),
             'altTitles' => array_values(array_slice($titles, 1)),
+            'episodes' => $expectedEpisodes > 0 ? $expectedEpisodes : null,
         ];
 
         if ($source === 'animeheaven') {

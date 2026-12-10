@@ -395,6 +395,11 @@ class AnimeExtraSources
         if (! empty($titles)) {
             Cache::put("anime_titles_{$anilistId}", $titles, 2592000);
         }
+
+        $episodes = (int) ($anime['episodes'] ?? 0);
+        if ($episodes > 0) {
+            Cache::put("anime_ep_count_{$anilistId}", $episodes, 2592000);
+        }
     }
 
     /**
