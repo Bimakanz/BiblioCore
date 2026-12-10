@@ -10,7 +10,7 @@
             <span class="text-sm" data-lucide="chevron-right"></span>
             <a href="{{ route('anime.show', ['id' => $anime['id']]) }}" class="hover:text-[#0f766e]">{{ $anime['title'] }}</a>
             <span class="text-sm" data-lucide="chevron-right"></span>
-            <span class="text-[#172a37]">Episode {{ $episodeNumber }}</span>
+            <span id="breadcrumbEpLabel" class="text-[#172a37]">Episode {{ $episodeNumber }}</span>
         </div>
 
         <div id="watchGrid" class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
@@ -61,7 +61,7 @@
                             <img src="{{ asset('images/loading/loading-1.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-1">
                             <img src="{{ asset('images/loading/loading-2.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-2">
                         </div>
-                        <p class="text-sm font-semibold">Loading episode stream...</p>
+                        <p id="playerLoadingText" class="text-sm font-semibold">Loading episode stream...</p>
                         <p class="text-xs text-white/60">Direct source, no ads</p>
                     </div>
 
@@ -92,8 +92,8 @@
                     </a>
 
                     {{-- Up Next 5-second countdown overlay --}}
-                    <div id="upNextOverlay" class="pointer-events-auto absolute inset-0 z-[35] hidden items-center justify-center bg-black/80 p-5 backdrop-blur-sm">
-                        <div class="w-full max-w-sm rounded-2xl border border-white/15 bg-[#121d24]/95 p-5 text-white shadow-2xl">
+                    <div id="upNextOverlay" class="pointer-events-auto absolute inset-0 z-[35] hidden items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-sm">
+                        <div class="w-full max-w-xs sm:max-w-sm rounded-2xl border border-white/15 bg-[#121d24]/95 p-4 sm:p-5 text-white shadow-2xl">
                             <div class="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-white/60">
                                 <span>Up next</span>
                                 <span id="upNextCountdownText" class="font-mono text-[#2dd4bf] tabular-nums">Playing in 5s</span>
@@ -117,13 +117,17 @@
 
                     {{-- Custom Cinema HUD (Top title scrim + Center mobile controls + Bottom interactive controls) --}}
                     <div id="playerHud" class="player-hud pointer-events-none absolute inset-0 z-[25] flex flex-col justify-between transition-opacity duration-200">
-                        {{-- Top scrim (title + episode badge) --}}
+                        {{-- Top scrim (title + episode badge + quick Next Ep pill for mobile/fullscreen) --}}
                         <div class="player-hud-top bg-gradient-to-b from-black/75 via-black/25 to-transparent px-3 pt-2.5 pb-4 sm:px-4 sm:pt-3 sm:pb-7">
                             <div class="flex items-center justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="truncate text-xs font-bold text-white/95 sm:text-sm drop-shadow">{{ $anime['title'] }}</p>
-                                    <p class="text-[11px] font-semibold text-white/65">Episode {{ $episodeNumber }}</p>
+                                    <p id="hudEpLabel" class="text-[11px] font-semibold text-white/65">Episode {{ $episodeNumber }}</p>
                                 </div>
+                                <button type="button" id="hudNextEpBtn" class="pointer-events-auto hidden flex-shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md transition hover:bg-white/25 active:scale-95" aria-label="Next episode" title="Next Episode (Shift+N)">
+                                    <span id="hudNextEpText">Next Ep</span>
+                                    <span class="text-[15px] leading-none" data-lucide="skip-forward"></span>
+                                </button>
                             </div>
                         </div>
 
@@ -160,6 +164,9 @@
                                 <div class="flex items-center gap-1 sm:gap-1.5">
                                     <button type="button" id="ctlPlayBtn" class="ctl-btn ctl-desktop-only" aria-label="Play or pause" title="Play / Pause (Space)">
                                         <span id="ctlPlayIcon" class="text-[24px] leading-none" data-lucide="play"></span>
+                                    </button>
+                                    <button type="button" id="ctlNextEpBtn" class="ctl-btn ctl-desktop-only hidden" aria-label="Next episode" title="Next Episode (Shift+N)">
+                                        <span class="text-[20px] leading-none" data-lucide="skip-forward"></span>
                                     </button>
                                     <button type="button" id="ctlBack10Btn" class="ctl-btn ctl-desktop-only" aria-label="Rewind 10 seconds" title="Rewind 10s (J)">
                                         <span class="text-[20px] leading-none" data-lucide="rotate-ccw"></span>
@@ -351,7 +358,7 @@
                 <div class="rounded-2xl sm:rounded-3xl border border-[#e0d9c8] bg-white p-4 sm:p-5 shadow-sm">
                     <div class="flex flex-wrap items-center gap-2">
                         <h1 class="text-lg sm:text-xl font-bold text-[#172a37]">{{ $anime['title'] }}</h1>
-                        <span class="rounded-full bg-[#0f766e]/10 px-2.5 py-0.5 text-xs font-bold text-[#0f766e]">Episode {{ $episodeNumber }}</span>
+                        <span id="infoEpBadge" class="rounded-full bg-[#0f766e]/10 px-2.5 py-0.5 text-xs font-bold text-[#0f766e]">Episode {{ $episodeNumber }}</span>
                     </div>
                     <div class="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#6f7e75]">
                         <span class="rounded-md bg-[#f6f1e8] px-2 py-0.5">{{ $anime['format'] }}</span>
@@ -440,6 +447,7 @@
             transition: background-color 0.15s, color 0.15s, transform 0.12s;
             cursor: pointer;
         }
+        .ctl-btn.hidden { display: none !important; }
         .ctl-btn:hover { background-color: rgba(255, 255, 255, 0.14); color: #ffffff; }
         .ctl-btn:active { transform: scale(0.92); }
         .ctl-btn:focus { outline: none; }
@@ -730,13 +738,13 @@
             // saved progress of embed-only sources.
             durationSec: {{ max(0, (int) ($anime['duration'] ?? 0)) * 60 }},
         };
-        const EPISODE_ID = @json($episodeId);
-        const EPISODE_NUMBER = {{ (int) $episodeNumber }};
-        const STREAM_URL = @json($streamUrl);
+        let EPISODE_ID = @json($episodeId);
+        let EPISODE_NUMBER = {{ (int) $episodeNumber }};
+        const STREAM_BASE_URL = @json(route('anime.stream.json', ['id' => $anime['id']]));
         const EPISODES_URL = @json($episodesUrl);
         const SKIP_TIMES_URL = @json(route('anime.skip-times.json', ['id' => $anime['id']]));
         const MODES_URL = @json(route('anime.modes.json', ['id' => $anime['id']]));
-        const URL_T = {{ (int) request()->query('t', 0) }};
+        let URL_T = {{ (int) request()->query('t', 0) }};
         const HISTORY_KEY = 'biblioanime_history';
         // Subtitle sync is remembered per anime: every episode of a series
         // usually comes from the same release, so it carries the same
@@ -1024,10 +1032,12 @@
             const modeWrap = document.getElementById('modeWrap');
             const modeDivider = document.getElementById('modeDivider');
             if (!modeWrap || !modeDropdown || audioValue === 'dub') return;
+            const targetEp = EPISODE_NUMBER;
             try {
-                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(EPISODE_NUMBER));
-                if (!res.ok) return;
+                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(targetEp));
+                if (!res.ok || targetEp !== EPISODE_NUMBER) return;
                 const data = await res.json();
+                if (targetEp !== EPISODE_NUMBER) return;
                 const modes = Array.isArray(data.modes) ? data.modes : [];
                 if (modes.length <= 1) {
                     modeWrap.classList.add('hidden');
@@ -1062,10 +1072,13 @@
         }
 
         function streamUrl() {
-            if (!hardsubServer) return STREAM_URL;
-            return STREAM_URL
-                + (STREAM_URL.indexOf('?') === -1 ? '?' : '&')
-                + 'server=' + encodeURIComponent(hardsubServer);
+            let url = STREAM_BASE_URL
+                + '?ep=' + encodeURIComponent(EPISODE_ID)
+                + '&n=' + encodeURIComponent(EPISODE_NUMBER);
+            if (hardsubServer) {
+                url += '&server=' + encodeURIComponent(hardsubServer);
+            }
+            return url;
         }
 
         function watchHref(epId, number, audio) {
@@ -1652,19 +1665,32 @@
         // exposes a server picker. A failed manifest gets one cheap retry in
         // case a flaky provider is behind the first response.
         let fatalRecoveries = 0;
+        let streamLoadSeq = 0;
+        let streamAbortController = null;
 
-        async function loadStream() {
+        async function loadStream(preservePosition) {
+            if (preservePosition === undefined) preservePosition = true;
+            const seq = ++streamLoadSeq;
+            if (streamAbortController) {
+                try { streamAbortController.abort(); } catch (e) {}
+            }
+            streamAbortController = typeof AbortController === 'function' ? new AbortController() : null;
             hideOverlays();
             hideModeNotice();
             const oldFrame = document.getElementById('embedFrame');
             if (oldFrame) oldFrame.remove();
-            if (video.currentTime > 5) resumeOverride = Math.floor(video.currentTime);
+            if (preservePosition && video.currentTime > 5) resumeOverride = Math.floor(video.currentTime);
             resumeApplied = false;
             let data = null;
             try {
-                const res = await fetch(streamUrl());
+                const res = await fetch(streamUrl(), {
+                    signal: streamAbortController ? streamAbortController.signal : undefined,
+                });
+                if (seq !== streamLoadSeq) return;
                 data = await res.json();
+                if (seq !== streamLoadSeq) return;
             } catch (e) {
+                if ((e && e.name === 'AbortError') || seq !== streamLoadSeq) return;
                 showError('Could not reach the streaming service. Check your connection and try again.');
                 return;
             }
@@ -1713,9 +1739,12 @@
         async function loadSkipTimes() {
             if (skipTimesLoaded) return;
             skipTimesLoaded = true;
+            const targetEp = EPISODE_NUMBER;
             try {
-                const res = await fetch(SKIP_TIMES_URL + '?n=' + encodeURIComponent(EPISODE_NUMBER));
+                const res = await fetch(SKIP_TIMES_URL + '?n=' + encodeURIComponent(targetEp));
+                if (targetEp !== EPISODE_NUMBER) return;
                 const data = await res.json();
+                if (targetEp !== EPISODE_NUMBER) return;
                 intro = data.intro || intro;
                 outro = data.outro || null;
                 paintTimelineMarkers();
@@ -1948,6 +1977,12 @@
         const upNextBar = document.getElementById('upNextBar');
         const upNextPlayBtn = document.getElementById('upNextPlayBtn');
         const upNextCancelBtn = document.getElementById('upNextCancelBtn');
+        const ctlNextEpBtn = document.getElementById('ctlNextEpBtn');
+        const hudNextEpBtn = document.getElementById('hudNextEpBtn');
+        const hudNextEpText = document.getElementById('hudNextEpText');
+        const playerLoadingText = document.getElementById('playerLoadingText');
+        let allEpisodes = [];
+        let prevEpisodeMeta = null;
         let nextEpisodeMeta = null;
         let upNextTimer = null;
         let upNextCancelled = false;
@@ -1960,6 +1995,176 @@
             if (upNextOverlay) {
                 upNextOverlay.classList.add('hidden');
                 upNextOverlay.classList.remove('flex');
+            }
+        }
+
+        function goNextEpisode(fromEnded) {
+            if (nextEpisodeMeta && nextEpisodeMeta.id) {
+                switchEpisode(nextEpisodeMeta, { fromEnded: !!fromEnded });
+                return;
+            }
+            if (nextEpisodeUrl) {
+                window.location.href = nextEpisodeUrl;
+            }
+        }
+
+        function goPrevEpisode() {
+            if (prevEpisodeMeta && prevEpisodeMeta.id) {
+                switchEpisode(prevEpisodeMeta);
+            }
+        }
+
+        // Seamless in-place episode switch: keeps the <video> element and
+        // #playerWrap mounted so fullscreen (and mobile landscape orientation)
+        // stays active across episodes on both laptop and mobile.
+        function switchEpisode(ep, opts) {
+            if (!ep || !ep.id) return;
+            opts = opts || {};
+            const targetId = String(ep.id);
+            const targetNumber = Number(ep.number);
+            if (!targetNumber || (targetId === String(EPISODE_ID) && targetNumber === Number(EPISODE_NUMBER))) {
+                return;
+            }
+
+            // Persist current episode progress before moving on.
+            saveProgress(!!opts.fromEnded);
+            cancelUpNextCountdown();
+
+            // Reset per-episode playback state while keeping fullscreen alive.
+            autoNextDone = false;
+            upNextCancelled = false;
+            skipTimesLoaded = false;
+            intro = null;
+            outro = null;
+            resumeOverride = 0;
+            URL_T = 0;
+            resumeApplied = false;
+            fatalRecoveries = 0;
+            mp4Failed = false;
+
+            if (hls) {
+                try { hls.destroy(); } catch (e) {}
+                hls = null;
+            }
+            stopEmbedClock();
+            try { video.pause(); } catch (e) {}
+            try {
+                video.removeAttribute('src');
+                video.load();
+            } catch (e) {}
+
+            // Clear subtitles, timeline markers, and skip/next overlays.
+            const subEl = document.getElementById('subOverlay');
+            if (subEl) subEl.innerHTML = '';
+            skipIntroBtn.classList.add('hidden');
+            skipOutroBtn.classList.add('hidden');
+            nextOverlay.classList.add('hidden');
+            nextOverlay.classList.remove('flex');
+            const introMark = document.getElementById('scrubIntroMark');
+            const outroMark = document.getElementById('scrubOutroMark');
+            if (introMark) introMark.classList.add('hidden');
+            if (outroMark) outroMark.classList.add('hidden');
+            const playedBar = document.getElementById('scrubPlayed');
+            const bufBar = document.getElementById('scrubBuffered');
+            const thumb = document.getElementById('scrubThumb');
+            const curT = document.getElementById('ctlCurTime');
+            const durT = document.getElementById('ctlDurTime');
+            if (playedBar) playedBar.style.width = '0%';
+            if (bufBar) bufBar.style.width = '0%';
+            if (thumb) thumb.style.left = '0%';
+            if (curT) curT.textContent = '0:00';
+            if (durT) durT.textContent = '0:00';
+
+            // Update active episode identity + browser URL.
+            EPISODE_ID = targetId;
+            EPISODE_NUMBER = targetNumber;
+            const nextUrl = watchHref(EPISODE_ID, EPISODE_NUMBER, audioValue);
+            if (!opts.fromPopState && window.history && history.pushState) {
+                try {
+                    history.pushState({ epId: EPISODE_ID, epNumber: EPISODE_NUMBER, audio: audioValue }, '', nextUrl);
+                } catch (e) {}
+            }
+
+            // Update page & HUD labels.
+            const epText = 'Episode ' + EPISODE_NUMBER;
+            document.title = ANIME.title + ' ' + epText + ' — BiblioAnime';
+            const breadcrumbEp = document.getElementById('breadcrumbEpLabel');
+            const hudEp = document.getElementById('hudEpLabel');
+            const infoBadge = document.getElementById('infoEpBadge');
+            if (breadcrumbEp) breadcrumbEp.textContent = epText;
+            if (hudEp) hudEp.textContent = epText;
+            if (infoBadge) infoBadge.textContent = epText;
+            if (playerLoadingText) playerLoadingText.textContent = 'Loading ' + epText + '...';
+
+            updateEpisodeNavigation();
+            saveProgress(false);
+            loadStream(false);
+            loadAvailableModes();
+        }
+
+        function updateEpisodeNavigation() {
+            const listEl = document.getElementById('epList');
+            if (listEl) {
+                listEl.querySelectorAll('a[data-ep-n]').forEach(function (item) {
+                    const isActive = Number(item.dataset.epN) === Number(EPISODE_NUMBER);
+                    item.className = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition '
+                        + (isActive ? 'bg-[#0f766e] font-bold text-white' : 'font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]');
+                    const badge = item.querySelector('span:first-child');
+                    if (badge) {
+                        badge.className = 'flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full '
+                            + (isActive ? 'bg-white/20' : 'bg-[#172a37] text-white');
+                    }
+                });
+            }
+
+            const idx = allEpisodes.findIndex(function (e) { return Number(e.number) === Number(EPISODE_NUMBER); });
+            const prev = idx > 0 ? allEpisodes[idx - 1] : null;
+            const next = idx >= 0 && idx < allEpisodes.length - 1 ? allEpisodes[idx + 1] : null;
+
+            prevEpisodeMeta = prev ? { id: prev.id, number: prev.number, title: prev.title || '' } : null;
+            nextEpisodeMeta = next ? { id: next.id, number: next.number, title: next.title || '' } : null;
+
+            const prevBtn = document.getElementById('prevEpBtn');
+            const nextBtn = document.getElementById('nextEpBtn');
+            if (prevBtn) {
+                if (prev) {
+                    prevBtn.dataset.epId = prev.id;
+                    prevBtn.dataset.epN = prev.number;
+                    prevBtn.dataset.epAudio = audioValue;
+                    prevBtn.href = watchHref(prev.id, prev.number, audioValue);
+                    prevBtn.classList.remove('hidden');
+                    prevBtn.classList.add('inline-flex');
+                } else {
+                    prevBtn.classList.add('hidden');
+                    prevBtn.classList.remove('inline-flex');
+                }
+            }
+            if (nextBtn) {
+                if (next) {
+                    nextBtn.dataset.epId = next.id;
+                    nextBtn.dataset.epN = next.number;
+                    nextBtn.dataset.epAudio = audioValue;
+                    nextBtn.href = watchHref(next.id, next.number, audioValue);
+                    nextBtn.classList.remove('hidden');
+                    nextBtn.classList.add('inline-flex');
+                    nextEpisodeUrl = nextBtn.href;
+                } else {
+                    nextBtn.classList.add('hidden');
+                    nextBtn.classList.remove('inline-flex');
+                    nextEpisodeUrl = null;
+                }
+            }
+
+            if (ctlNextEpBtn) {
+                ctlNextEpBtn.classList.toggle('hidden', !next);
+                if (next) ctlNextEpBtn.title = 'Next: Episode ' + next.number + ' (Shift+N)';
+            }
+            if (hudNextEpBtn) {
+                hudNextEpBtn.classList.toggle('hidden', !next);
+                hudNextEpBtn.classList.toggle('inline-flex', !!next);
+                if (next && hudNextEpText) {
+                    hudNextEpText.textContent = 'Ep ' + next.number;
+                }
             }
         }
 
@@ -2000,13 +2205,66 @@
                 if (remaining <= 0) {
                     clearInterval(upNextTimer);
                     upNextTimer = null;
-                    window.location.href = nextEpisodeUrl;
+                    goNextEpisode(true);
                     return;
                 }
                 if (upNextCountdownText) upNextCountdownText.textContent = 'Playing in ' + remaining + 's';
                 if (upNextBar) upNextBar.style.width = Math.max(0, ((remaining - 1) / 5) * 100) + '%';
             }, 1000);
         }
+
+        if (upNextPlayBtn) {
+            upNextPlayBtn.addEventListener('click', function (e) {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                goNextEpisode(true);
+            });
+        }
+        if (nextOverlay) {
+            nextOverlay.addEventListener('click', function (e) {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                goNextEpisode(false);
+            });
+        }
+        if (ctlNextEpBtn) {
+            ctlNextEpBtn.addEventListener('click', function () { goNextEpisode(false); });
+        }
+        if (hudNextEpBtn) {
+            hudNextEpBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                goNextEpisode(false);
+            });
+        }
+        const prevEpBtnEl = document.getElementById('prevEpBtn');
+        const nextEpBtnEl = document.getElementById('nextEpBtn');
+        if (prevEpBtnEl) {
+            prevEpBtnEl.addEventListener('click', function (e) {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                if (!prevEpisodeMeta) return;
+                e.preventDefault();
+                goPrevEpisode();
+            });
+        }
+        if (nextEpBtnEl) {
+            nextEpBtnEl.addEventListener('click', function (e) {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                if (!nextEpisodeMeta) return;
+                e.preventDefault();
+                goNextEpisode(false);
+            });
+        }
+        window.addEventListener('popstate', function () {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const epId = params.get('ep');
+                const epN = parseInt(params.get('n') || '0', 10);
+                if (epId && epN > 0 && (epId !== EPISODE_ID || epN !== EPISODE_NUMBER)) {
+                    const found = allEpisodes.find(function (e) { return Number(e.number) === epN; });
+                    switchEpisode(found || { id: epId, number: epN, title: '' }, { fromPopState: true });
+                }
+            } catch (err) {}
+        });
 
         if (upNextCancelBtn) {
             upNextCancelBtn.addEventListener('click', function () {
@@ -2110,6 +2368,7 @@
                 const res = await fetch(EPISODES_URL + '?audio=' + encodeURIComponent(audioValue));
                 const data = await res.json();
                 const eps = data.episodes || [];
+                allEpisodes = eps;
                 paintAudioButtons();
                 if (!eps.length) {
                     listEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-[#84948a]">No episodes available yet.</p>';
@@ -2130,6 +2389,11 @@
                     a.href = watchHref(ep.id, ep.number, audioValue);
                     a.className = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ' + (ep.number === EPISODE_NUMBER ? 'bg-[#0f766e] font-bold text-white' : 'font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]');
                     a.innerHTML = '<span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ' + (ep.number === EPISODE_NUMBER ? 'bg-white/20' : 'bg-[#172a37] text-white') + '"><span class="text-sm" data-lucide="play"></span></span><span class="min-w-0"><span class="block">Episode ' + ep.number + '</span>' + (ep.title ? '<span class="block truncate text-[11px] font-medium opacity-70">' + ep.title.replace(/</g, '&lt;') + '</span>' : '') + '</span>';
+                    a.addEventListener('click', function (ev) {
+                        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+                        ev.preventDefault();
+                        switchEpisode(ep);
+                    });
                     listEl.appendChild(a);
                 });
 
@@ -2162,29 +2426,7 @@
                     }
                 }
 
-                const idx = eps.findIndex(e => e.number === EPISODE_NUMBER);
-                const prev = idx > 0 ? eps[idx - 1] : null;
-                const next = idx >= 0 && idx < eps.length - 1 ? eps[idx + 1] : null;
-                const prevBtn = document.getElementById('prevEpBtn');
-                const nextBtn = document.getElementById('nextEpBtn');
-                if (prev) {
-                    prevBtn.dataset.epId = prev.id;
-                    prevBtn.dataset.epN = prev.number;
-                    prevBtn.dataset.epAudio = audioValue;
-                    prevBtn.href = watchHref(prev.id, prev.number, audioValue);
-                    prevBtn.classList.remove('hidden');
-                    prevBtn.classList.add('inline-flex');
-                }
-                if (next) {
-                    nextBtn.dataset.epId = next.id;
-                    nextBtn.dataset.epN = next.number;
-                    nextBtn.dataset.epAudio = audioValue;
-                    nextBtn.href = watchHref(next.id, next.number, audioValue);
-                    nextBtn.classList.remove('hidden');
-                    nextBtn.classList.add('inline-flex');
-                    nextEpisodeUrl = nextBtn.href;
-                    nextEpisodeMeta = { number: next.number, title: next.title || '' };
-                }
+                updateEpisodeNavigation();
             } catch (e) {
                 listEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-[#84948a]">Failed to load the episode list.</p>';
             }
@@ -2818,7 +3060,15 @@
         video.addEventListener('ended', function () { paintPlayIcon(); showHud(); });
         video.addEventListener('timeupdate', function () { paintTimeline(); renderActiveSubtitles(); });
         video.addEventListener('progress', paintTimeline);
-        video.addEventListener('loadedmetadata', function () { paintTimeline(); paintTimelineMarkers(); nudgePastStartGap(); });
+        video.addEventListener('loadedmetadata', function () {
+            try {
+                const savedSpd = parseFloat(localStorage.getItem('biblioanime_speed') || '1');
+                if (savedSpd && isFinite(savedSpd) && savedSpd > 0 && Math.abs(video.playbackRate - savedSpd) > 0.01) {
+                    video.playbackRate = savedSpd;
+                }
+            } catch (e) {}
+            paintTimeline(); paintTimelineMarkers(); nudgePastStartGap();
+        });
         video.addEventListener('loadeddata', function () { nudgePastStartGap(); });
         video.addEventListener('seeked', function () { nudgePastStartGap(); });
         video.addEventListener('durationchange', function () { paintTimeline(); paintTimelineMarkers(); });
@@ -2897,6 +3147,20 @@
             if (key === 'c' || key === 'C') { e.preventDefault(); toggleCC(); armIdleHide(); return; }
             if (key === 't' || key === 'T') { e.preventDefault(); toggleTheaterMode(); armIdleHide(); return; }
             if (key === 'f' || key === 'F') { e.preventDefault(); toggleFullscreen(); return; }
+            if (e.shiftKey && (key === 'N' || key === 'n')) {
+                if (nextEpisodeMeta) {
+                    e.preventDefault();
+                    goNextEpisode(false);
+                }
+                return;
+            }
+            if (e.shiftKey && (key === 'P' || key === 'p')) {
+                if (prevEpisodeMeta) {
+                    e.preventDefault();
+                    goPrevEpisode();
+                }
+                return;
+            }
             // YouTube-style 0-9 percentage seek
             if (key >= '0' && key <= '9' && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 if (video.duration && isFinite(video.duration)) {
