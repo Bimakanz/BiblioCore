@@ -57,10 +57,8 @@ Route::get('/anime/api/live-search', [AnimeController::class, 'liveSearch'])
     ->middleware('throttle:60,1')
     ->name('anime.api.live-search');
 Route::get('/anime/proxy/playlist', [AnimeController::class, 'playlistProxy'])
-    ->middleware('throttle:120,1')
     ->name('anime.proxy.playlist');
 Route::get('/anime/proxy/segment', [AnimeController::class, 'segmentProxy'])
-    ->middleware('throttle:300,1')
     ->name('anime.proxy.segment');
 Route::get('/anime/proxy/file', [AnimeController::class, 'fileProxy'])
     ->middleware('throttle:180,1')

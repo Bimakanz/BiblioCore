@@ -832,8 +832,10 @@ class AnimeController extends Controller
         $ext = strtolower(pathinfo((string) parse_url($entry['url'], PHP_URL_PATH), PATHINFO_EXTENSION));
         $type = $ext === 'ts' ? 'video/mp2t' : 'application/octet-stream';
 
-        // Convert SRT tracks (e.g. OpenSubtitles) into WebVTT automatically.
-        $content = OpenSubtitlesSource::srtToVtt($content);
+        // Only run SRT->VTT conversion on actual subtitle files, never on binary video segments
+        if (in_array($ext, ['srt', 'vtt', 'txt'], true)) {
+            $content = OpenSubtitlesSource::srtToVtt($content);
+        }
 
         return response($content)
             ->header('Content-Type', $type)

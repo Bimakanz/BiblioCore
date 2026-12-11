@@ -13,6 +13,20 @@ const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const DEFAULT_TOKEN_TTL = 43200; // 12 hours
+const TOKEN_BUCKET_SECONDS = 21600; // 6-hour bucket for stable CDN cache keys
+
+// Hosts that reject Cloudflare Worker egress IPs with 403/429.
+// Pointing segments directly to FALLBACK_ORIGIN avoids a wasted 302 round-trip per chunk.
+const DIRECT_FALLBACK_SEGMENT_HOSTS = ['nekotube.cc'];
+
+function shouldUseDirectFallback(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return DIRECT_FALLBACK_SEGMENT_HOSTS.some((h) => host === h || host.endsWith('.' + h));
+  } catch {
+    return false;
+  }
+}
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -100,7 +114,10 @@ async function importHmacKey(secret) {
 export async function signPayload(payload, secret, ttl = DEFAULT_TOKEN_TTL) {
   const data = { ...payload };
   if (data.exp === undefined) {
-    data.exp = Math.floor(Date.now() / 1000) + Math.max(60, ttl);
+    const now = Math.floor(Date.now() / 1000);
+    // Quantize exp into 6-hour buckets so identical segments share one CDN-cacheable URL
+    const bucketed = Math.ceil(now / TOKEN_BUCKET_SECONDS) * TOKEN_BUCKET_SECONDS + Math.max(TOKEN_BUCKET_SECONDS, ttl);
+    data.exp = bucketed;
   }
   const b64 = toBase64Url(textEncoder.encode(JSON.stringify(data)));
   const key = await importHmacKey(secret);
@@ -234,9 +251,20 @@ function resolveRelativeUrl(base, relative) {
   }
 }
 
-async function rewritePlaylist(content, baseUrl, referer, workerOrigin, secret) {
+async function rewritePlaylist(content, baseUrl, referer, workerOrigin, secret, fallbackOrigin = '') {
   const lines = content.split('\n');
   const rewritten = [];
+  const fallbackBase = fallbackOrigin ? fallbackOrigin.replace(/\/+$/, '') : '';
+
+  const buildProxyUrl = async (absolute) => {
+    const token = await signPayload({ u: absolute, r: referer ?? null }, secret);
+    const isPlaylist = absolute.includes('.m3u8');
+    if (!isPlaylist && fallbackBase && shouldUseDirectFallback(absolute)) {
+      return `${fallbackBase}/anime/proxy/segment?t=${encodeURIComponent(token)}`;
+    }
+    const path = isPlaylist ? '/playlist' : '/segment';
+    return `${workerOrigin}${path}?t=${encodeURIComponent(token)}`;
+  };
 
   for (let line of lines) {
     const trim = line.trim();
@@ -247,17 +275,14 @@ async function rewritePlaylist(content, baseUrl, referer, workerOrigin, secret) 
 
     if (!trim.startsWith('#')) {
       const absolute = resolveRelativeUrl(baseUrl, trim);
-      const token = await signPayload({ u: absolute, r: referer ?? null }, secret);
-      const path = absolute.includes('.m3u8') ? '/playlist' : '/segment';
-      rewritten.push(`${workerOrigin}${path}?t=${encodeURIComponent(token)}`);
+      rewritten.push(await buildProxyUrl(absolute));
     } else if (trim.includes('URI="')) {
       const matches = [...line.matchAll(/URI="([^"]+)"/g)];
       let updated = line;
       for (const m of matches) {
         const absolute = resolveRelativeUrl(baseUrl, m[1]);
-        const token = await signPayload({ u: absolute, r: referer ?? null }, secret);
-        const path = absolute.includes('.m3u8') ? '/playlist' : '/segment';
-        updated = updated.replace(m[0], `URI="${workerOrigin}${path}?t=${encodeURIComponent(token)}"`);
+        const proxied = await buildProxyUrl(absolute);
+        updated = updated.replace(m[0], `URI="${proxied}"`);
       }
       rewritten.push(updated);
     } else {
@@ -288,7 +313,8 @@ async function handlePlaylist(tokenData, requestUrl, env, fetchImpl) {
     tokenData.u,
     tokenData.r ?? null,
     requestUrl.origin,
-    env.PROXY_SECRET
+    env.PROXY_SECRET,
+    env.FALLBACK_ORIGIN || ''
   );
 
   return new Response(rewritten, {
