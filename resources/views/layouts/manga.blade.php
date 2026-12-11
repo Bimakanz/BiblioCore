@@ -352,15 +352,38 @@
                               x-show="favorites.length > 0" x-text="favorites.length"></span>
                     </button>
 
-                    <!-- Mobile/tablet Settings button -->
-                    <button type="button" @click="settingsModalOpen = true"
+                    <!-- Mobile/tablet Theme toggle button (Moon in Light mode, Sun in Dark mode) -->
+                    <button type="button" @click="toggleTheme()"
                             class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
-                            @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md' : ''" @endif
-                            aria-label="Settings">
-                        <span class="text-[20px]" data-lucide="settings"></span>
+                            @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]' : ''" @endif
+                            :aria-label="darkMode ? 'Aktifkan Light Mode' : 'Aktifkan Dark Mode'"
+                            :title="darkMode ? 'Light Mode' : 'Dark Mode'">
+                        <span x-show="!darkMode" class="text-[19px]" data-lucide="moon"></span>
+                        <span x-show="darkMode" x-cloak class="text-[19px]" data-lucide="sun"></span>
                     </button>
 
-                    <!-- Desktop actions: History, Favorites, Settings (with text labels) -->
+                    <!-- Mobile/tablet Profile button -->
+                    <div class="relative lg:hidden" @click.away="profileMenuOpen = false">
+                        <button type="button" @click="toggleProfileMenu()"
+                                class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e]"
+                                :class="{
+                                    '!border-[#0f766e] !bg-[#0f766e] !text-white': authUser && !profileMenuOpen,
+                                    '!border-[#0f766e] text-[#0f766e]': profileMenuOpen,
+                                    @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md': !scrolled && !authUser && !profileMenuOpen @endif
+                                }"
+                                :aria-label="authUser ? ('Profil ' + authUser.username) : 'Akun'"
+                                aria-haspopup="true"
+                                :aria-expanded="profileMenuOpen ? 'true' : 'false'">
+                            <template x-if="authUser">
+                                <span class="text-xs font-extrabold tracking-tight" x-text="authUser.initials"></span>
+                            </template>
+                            <template x-if="!authUser">
+                                <span class="text-[19px]" data-lucide="user"></span>
+                            </template>
+                        </button>
+                    </div>
+
+                    <!-- Desktop actions: History, Favorites, Theme Toggle, Profile -->
                     <div class="hidden flex-shrink-0 items-center gap-4 lg:flex">
                         <button type="button" @click="openHistory()"
                                 class="relative flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#0f766e]"
@@ -386,15 +409,161 @@
                                   x-show="totalFavoritesCount > 0" x-text="totalFavoritesCount"></span>
                         </button>
 
-                        <button type="button" @click="settingsModalOpen = true"
+                        <button type="button" @click="toggleTheme()"
                                 class="flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#0f766e]"
-                                :class="{
-                                    'text-[#0f766e]': settingsModalOpen,
-                                    @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && !settingsModalOpen @endif
-                                }">
-                            <span class="text-[21px] leading-none" data-lucide="settings"></span>
-                            <span class="text-[11px] font-semibold leading-none">Settings</span>
+                                @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]' : ''" @endif
+                                :aria-label="darkMode ? 'Aktifkan Light Mode' : 'Aktifkan Dark Mode'"
+                                :title="darkMode ? 'Light Mode' : 'Dark Mode'">
+                            <span x-show="!darkMode" class="text-[21px] leading-none" data-lucide="moon"></span>
+                            <span x-show="darkMode" x-cloak class="text-[21px] leading-none" data-lucide="sun"></span>
+                            <span class="text-[11px] font-semibold leading-none" x-text="darkMode ? 'Light' : 'Dark'">Dark</span>
                         </button>
+
+                        <div class="relative">
+                            <button type="button" @click="toggleProfileMenu()"
+                                    class="flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#0f766e]"
+                                    :class="{
+                                        'text-[#0f766e]': profileMenuOpen,
+                                        @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && !profileMenuOpen @endif
+                                    }"
+                                    aria-haspopup="true"
+                                    :aria-expanded="profileMenuOpen ? 'true' : 'false'">
+                                <template x-if="authUser">
+                                    <span class="grid h-[22px] w-[22px] place-items-center rounded-full bg-[#0f766e] text-[10px] font-extrabold leading-none text-white ring-2 ring-[#0f766e]/25" x-text="authUser.initials"></span>
+                                </template>
+                                <template x-if="!authUser">
+                                    <span class="text-[21px] leading-none" data-lucide="user"></span>
+                                </template>
+                                <span class="max-w-[72px] truncate text-[11px] font-semibold leading-none" x-text="authUser ? authUser.username : 'Profile'">Profile</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Shared Profile Popover (anchored top-right for both mobile & desktop) -->
+                    <div x-show="profileMenuOpen" x-cloak
+                         @click.away="profileMenuOpen = false"
+                         x-transition:enter="transition ease-out duration-150"
+                         x-transition:enter-start="opacity-0 -translate-y-1.5 scale-95"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         x-transition:leave="transition ease-in duration-100"
+                         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                         x-transition:leave-end="opacity-0 -translate-y-1 scale-95"
+                         class="fixed right-3 top-[60px] z-50 w-[308px] max-w-[calc(100vw-24px)] origin-top-right rounded-2xl border border-[#dcd2bd] bg-[#fbf9f4] p-4 text-[#172a37] shadow-2xl dark:border-[#24323f] dark:bg-[#141d24] dark:text-[#e8eef2] sm:right-6 lg:top-[68px] lg:right-7">
+
+                        <!-- Guest State: Register or Login -->
+                        <template x-if="!authUser">
+                            <div class="space-y-4">
+                                <div class="flex items-start gap-3">
+                                    <div class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl border border-[#e0d9c8] bg-[#f6f1e8] text-[#0f766e] dark:border-[#253543] dark:bg-[#1b2731] dark:text-[#2dd4bf]">
+                                        <span class="text-[20px]" data-lucide="user"></span>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p class="text-sm font-extrabold tracking-tight text-[#172a37] dark:text-white">Simpan riwayatmu</p>
+                                        <p class="mt-0.5 text-xs leading-relaxed text-[#5f6b63] dark:text-[#94a7b5]">
+                                            Daftar pakai username &amp; password. History browser langsung ikut pindah ke akunmu.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Live local progress preview -->
+                                <div x-show="animeHistory.length > 0 || readingHistory.length > 0 || totalFavoritesCount > 0"
+                                     class="flex items-center justify-between rounded-xl border border-[#e5dcc9] bg-[#f6f1e8]/80 px-3 py-2 text-[11px] font-semibold text-[#37474f] dark:border-[#23323e] dark:bg-[#0e151b] dark:text-[#b5c4cf]">
+                                    <span>Di browser ini</span>
+                                    <span class="font-bold tabular-nums text-[#0f766e] dark:text-[#2dd4bf]"
+                                          x-text="animeHistory.length + ' anime · ' + readingHistory.length + ' manga'"></span>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-2">
+                                    <a href="{{ route('register') }}"
+                                       class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#0f766e] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59]">
+                                        <span class="text-[15px]" data-lucide="user-plus"></span>
+                                        <span>Register</span>
+                                    </a>
+                                    <a href="{{ route('login') }}"
+                                       class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#d6cbb4] bg-white px-3 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#e8eef2] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                                        <span class="text-[15px]" data-lucide="log-in"></span>
+                                        <span>Login</span>
+                                    </a>
+                                </div>
+
+                                <div class="flex items-center justify-between border-t border-[#e5dcc9] pt-2.5 text-[11px] dark:border-[#23323e]">
+                                    <button type="button" @click="exportLocalData()"
+                                            class="inline-flex items-center gap-1 font-semibold text-[#5f6b63] transition hover:text-[#0f766e] dark:text-[#8ea1af] dark:hover:text-[#2dd4bf]">
+                                        <span class="text-[13px]" data-lucide="download"></span>
+                                        <span>Export JSON</span>
+                                    </button>
+                                    <label class="inline-flex cursor-pointer items-center gap-1 font-semibold text-[#5f6b63] transition hover:text-[#0f766e] dark:text-[#8ea1af] dark:hover:text-[#2dd4bf]">
+                                        <span class="text-[13px]" data-lucide="upload"></span>
+                                        <span>Import JSON</span>
+                                        <input type="file" accept="application/json,.json" class="hidden" @change="importLocalData($event)">
+                                    </label>
+                                </div>
+                                <p x-show="dataStatusMsg" x-cloak class="text-[11px] font-semibold"
+                                   :class="dataStatusType === 'error' ? 'text-red-500' : 'text-[#0f766e] dark:text-[#2dd4bf]'"
+                                   x-text="dataStatusMsg"></p>
+                            </div>
+                        </template>
+
+                        <!-- Logged-in State: User Details + Stats + Logout -->
+                        <template x-if="authUser">
+                            <div class="space-y-4">
+                                <div class="flex items-center gap-3">
+                                    <div class="grid h-11 w-11 flex-shrink-0 place-items-center rounded-xl bg-[#0f766e] text-sm font-extrabold text-white shadow-sm"
+                                         x-text="authUser.initials"></div>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-extrabold text-[#172a37] dark:text-white" x-text="'@' + authUser.username"></p>
+                                        <div class="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#5f6b63] dark:text-[#8ea1af]">
+                                            <span class="inline-block h-1.5 w-1.5 rounded-full"
+                                                  :class="syncState === 'syncing' ? 'bg-amber-500' : (syncState === 'error' ? 'bg-red-500' : 'bg-[#0f766e] dark:bg-[#2dd4bf]')"></span>
+                                            <span x-text="syncState === 'syncing' ? 'Menyinkronkan...' : (syncState === 'error' ? 'Sync tertunda' : 'Tersinkron ke akun')"></span>
+                                            <template x-if="authUser.joinedAt">
+                                                <span x-text="'· ' + authUser.joinedAt"></span>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button type="button" @click="profileMenuOpen = false; isAnimeMode = true; openHistory();"
+                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#0f766e] dark:border-[#24323f] dark:bg-[#1a252f] dark:hover:border-[#2dd4bf]">
+                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-white" x-text="animeHistory.length"></p>
+                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Anime</p>
+                                    </button>
+                                    <button type="button" @click="profileMenuOpen = false; isAnimeMode = false; openHistory();"
+                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#0f766e] dark:border-[#24323f] dark:bg-[#1a252f] dark:hover:border-[#2dd4bf]">
+                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-white" x-text="readingHistory.length"></p>
+                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Manga</p>
+                                    </button>
+                                    <button type="button" @click="profileMenuOpen = false; openFavorites();"
+                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#ea580c] dark:border-[#24323f] dark:bg-[#1a252f] dark:hover:border-[#fb923c]">
+                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-white" x-text="totalFavoritesCount"></p>
+                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Favorit</p>
+                                    </button>
+                                </div>
+
+                                <div class="flex items-center justify-between gap-2 border-t border-[#e5dcc9] pt-3 dark:border-[#23323e]">
+                                    <button type="button" @click="syncToServer('merge', true)"
+                                            class="inline-flex items-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 py-2 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#cbd5df] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                                        <span class="text-[14px]" data-lucide="refresh-cw"></span>
+                                        <span>Sync</span>
+                                    </button>
+                                    <button type="button" @click="exportLocalData()"
+                                            class="inline-flex items-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 py-2 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#cbd5df] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                                        <span class="text-[14px]" data-lucide="download"></span>
+                                        <span>Backup</span>
+                                    </button>
+                                    <button type="button" @click="logoutAccount()"
+                                            class="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c]/10 px-3 py-2 text-xs font-bold text-[#c2410c] transition hover:bg-[#ea580c] hover:text-white dark:bg-[#ea580c]/15 dark:text-[#fb923c] dark:hover:bg-[#ea580c] dark:hover:text-white">
+                                        <span class="text-[14px]" data-lucide="log-out"></span>
+                                        <span>Keluar</span>
+                                    </button>
+                                </div>
+
+                                <p x-show="dataStatusMsg" x-cloak class="text-[11px] font-semibold"
+                                   :class="dataStatusType === 'error' ? 'text-red-500' : 'text-[#0f766e] dark:text-[#2dd4bf]'"
+                                   x-text="dataStatusMsg"></p>
+                            </div>
+                        </template>
                     </div>
                 </div>
             </div>
@@ -661,93 +830,6 @@
                             class="text-xs font-bold hover:underline"
                             :class="confirmClearHistory ? 'text-red-600' : 'text-[#ea580c]'"
                             x-text="confirmClearHistory ? 'Click again to confirm clear' : 'Clear all history'"></button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Settings Modal -->
-    <div x-cloak x-show="settingsModalOpen"
-         role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle"
-         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0"
-         x-transition:enter-end="opacity-100"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100"
-         x-transition:leave-end="opacity-0">
-        <div class="w-full max-w-md rounded-3xl border border-[#dcd2bd] bg-white p-6 shadow-2xl space-y-5"
-             @click.away="settingsModalOpen = false">
-            <div class="flex items-center justify-between border-b border-[#e0d9c8] pb-3">
-                <div class="flex items-center gap-2">
-                    <span class="text-[#0f766e]" data-lucide="settings"></span>
-                    <h3 id="settingsModalTitle" class="text-lg font-bold text-[#172a37]">Settings</h3>
-                </div>
-                <button type="button" @click="settingsModalOpen = false" aria-label="Close settings" class="text-gray-400 hover:text-gray-600 transition">
-                    <span  data-lucide="x"></span>
-                </button>
-            </div>
-
-            <div class="space-y-4">
-                <!-- Appearance / Theme Mode -->
-                <div class="space-y-2.5 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] p-3.5">
-                    <div>
-                        <p class="text-sm font-bold text-[#172a37]">Appearance</p>
-                        <p class="text-xs text-[#6f7e75]">Choose Light, Dark, or follow your device theme</p>
-                    </div>
-                    <div class="grid grid-cols-3 gap-1 rounded-full border border-[#dcd2bd] bg-white p-1">
-                        <button type="button" @click="setTheme('light')"
-                                class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
-                                :class="themeMode === 'light' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                            <span class="text-[15px]" data-lucide="sun"></span>
-                            Light
-                        </button>
-                        <button type="button" @click="setTheme('dark')"
-                                class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
-                                :class="themeMode === 'dark' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                            <span class="text-[15px]" data-lucide="moon"></span>
-                            Dark
-                        </button>
-                        <button type="button" @click="setTheme('system')"
-                                class="inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition"
-                                :class="themeMode === 'system' ? 'bg-[#0f766e] text-white shadow-sm' : 'text-[#5f6b63] hover:text-[#172a37]'">
-                            <span class="text-[15px]" data-lucide="monitor"></span>
-                            System
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Local data management -->
-                <div class="space-y-2.5 rounded-2xl border border-[#eaddc2] bg-[#fbf9f4] p-3.5">
-                    <p class="text-sm font-bold text-[#172a37]">Saved Data</p>
-                    <p class="text-xs text-[#6f7e75]">History and favorites are stored locally in your browser. Export a JSON backup anytime.</p>
-                    <div class="flex flex-wrap gap-2 pt-1">
-                        <button type="button" @click="exportLocalData()"
-                                class="inline-flex items-center gap-1 rounded-xl bg-[#0f766e] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#115e59]">
-                            <span class="text-[15px]" data-lucide="download"></span>
-                            Export Backup
-                        </button>
-                        <label class="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#dcd2bd] bg-white px-3 py-1.5 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e]">
-                            <span class="text-[15px]" data-lucide="upload"></span>
-                            Import Backup
-                            <input type="file" accept="application/json,.json" class="hidden" @change="importLocalData($event)">
-                        </label>
-                    </div>
-                    <div class="flex flex-wrap gap-2 border-t border-[#eaddc2] pt-2.5">
-                        <button type="button" @click="requestClearAllHistory()"
-                                class="rounded-xl border px-3 py-1.5 text-xs font-bold transition"
-                                :class="confirmClearHistory ? 'border-red-500 bg-red-600 text-white' : 'border-[#dcd2bd] bg-white text-[#37474f] hover:border-[#ea580c] hover:text-[#ea580c]'"
-                                x-text="confirmClearHistory ? 'Confirm Clear History?' : 'Clear History'">
-                        </button>
-                        <button type="button" @click="requestClearFavs()"
-                                class="rounded-xl border px-3 py-1.5 text-xs font-bold transition"
-                                :class="confirmClearFavs ? 'border-red-500 bg-red-600 text-white' : 'border-[#dcd2bd] bg-white text-[#37474f] hover:border-[#ea580c] hover:text-[#ea580c]'"
-                                x-text="confirmClearFavs ? 'Confirm Clear Favorites?' : 'Clear Favorites'">
-                        </button>
-                    </div>
-                    <p x-show="dataStatusMsg" x-cloak class="text-xs font-semibold"
-                       :class="dataStatusType === 'error' ? 'text-red-500' : 'text-[#0f766e]'"
-                       x-text="dataStatusMsg"></p>
                 </div>
             </div>
         </div>

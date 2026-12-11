@@ -1173,6 +1173,13 @@
             list.unshift(entry);
             list = list.slice(0, 30);
             try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch (e) {}
+            const nowMs = Date.now();
+            if (finished || !window._biblioLastAnimeSyncEmit || (nowMs - window._biblioLastAnimeSyncEmit) >= 10000) {
+                window._biblioLastAnimeSyncEmit = nowMs;
+                window.dispatchEvent(new CustomEvent('biblio:library-changed', {
+                    detail: { kind: 'anime_history', mode: 'merge', immediate: !!finished }
+                }));
+            }
         }
 
         // Embed pages never fire timeupdate on our <video>, so count the

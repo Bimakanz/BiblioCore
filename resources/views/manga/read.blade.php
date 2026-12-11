@@ -260,6 +260,9 @@
                 });
                 if (hist.length > 50) hist = hist.slice(0, 50);
                 localStorage.setItem('bibliomanga_history', JSON.stringify(hist));
+                window.dispatchEvent(new CustomEvent('biblio:library-changed', {
+                    detail: { kind: 'manga_history', mode: 'merge' }
+                }));
             } catch(e) {}
         },
 
