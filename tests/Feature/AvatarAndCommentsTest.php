@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Comment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AvatarAndCommentsTest extends TestCase
@@ -69,6 +70,59 @@ class AvatarAndCommentsTest extends TestCase
         $this->assertNull($user->fresh()->avatar_data);
     }
 
+    public function test_profile_settings_page_username_and_password_updates(): void
+    {
+        $user = User::factory()->create([
+            'username' => 'mimi_old',
+            'password' => Hash::make('oldpass123'),
+        ]);
+        User::factory()->create(['username' => 'taken_name']);
+
+        // Guest redirected to login
+        $this->get('/profile')->assertRedirect('/login');
+
+        // Authenticated user can view profile settings
+        $this->actingAs($user)
+            ->get('/profile')
+            ->assertOk()
+            ->assertSee('Profile Settings');
+
+        // Reject taken username
+        $this->actingAs($user)
+            ->postJson('/account/username', ['username' => 'taken_name'])
+            ->assertStatus(422);
+
+        // Update username successfully
+        $this->actingAs($user)
+            ->postJson('/account/username', ['username' => 'mimi_new'])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('user.username', 'mimi_new');
+
+        $this->assertSame('mimi_new', $user->fresh()->username);
+
+        // Reject wrong current password
+        $this->actingAs($user)
+            ->postJson('/account/password', [
+                'current_password' => 'wrongpass',
+                'password' => 'newpass123',
+                'password_confirmation' => 'newpass123',
+            ])
+            ->assertStatus(422);
+
+        // Update password successfully
+        $this->actingAs($user)
+            ->postJson('/account/password', [
+                'current_password' => 'oldpass123',
+                'password' => 'newpass123',
+                'password_confirmation' => 'newpass123',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertTrue(Hash::check('newpass123', $user->fresh()->password));
+    }
+
     public function test_comments_support_text_gif_spoiler_replies_likes_and_owner_delete(): void
     {
         $alice = User::factory()->create(['username' => 'alice_dev']);
@@ -76,14 +130,14 @@ class AvatarAndCommentsTest extends TestCase
         $gif = $this->makeGifDataUrl();
 
         // Guest cannot post
-        $this->postJson('/api/comments', [
+        $this->postJson('/discussion/comments', [
             'type' => 'anime',
             'id' => '10165',
             'body' => 'Hello!',
         ])->assertStatus(401);
 
         // Alice posts a GIF-only spoiler comment on episode 12
-        $createRes = $this->actingAs($alice)->postJson('/api/comments', [
+        $createRes = $this->actingAs($alice)->postJson('/discussion/comments', [
             'type' => 'anime',
             'id' => '10165',
             'ep' => 'ep-12',
@@ -98,17 +152,17 @@ class AvatarAndCommentsTest extends TestCase
         $commentId = (int) $createRes->json('comment.id');
 
         // Series-level thread should NOT contain ep-12 comment
-        $this->getJson('/api/comments?type=anime&id=10165')
+        $this->getJson('/discussion/comments?type=anime&id=10165')
             ->assertOk()
             ->assertJsonPath('totalCount', 0);
 
         // Episode 12 thread DOES contain it
-        $this->getJson('/api/comments?type=anime&id=10165&ep=ep-12')
+        $this->getJson('/discussion/comments?type=anime&id=10165&ep=ep-12')
             ->assertOk()
             ->assertJsonPath('totalCount', 1);
 
         // Bob replies to Alice's comment
-        $this->actingAs($bob)->postJson('/api/comments', [
+        $this->actingAs($bob)->postJson('/discussion/comments', [
             'type' => 'anime',
             'id' => '10165',
             'ep' => 'ep-12',
@@ -118,25 +172,68 @@ class AvatarAndCommentsTest extends TestCase
             ->assertJsonPath('comment.parentId', $commentId);
 
         // Bob likes Alice's comment, then unlikes it
-        $this->actingAs($bob)->postJson("/api/comments/{$commentId}/like")
+        $this->actingAs($bob)->postJson("/discussion/comments/{$commentId}/like")
             ->assertOk()
             ->assertJsonPath('liked', true)
             ->assertJsonPath('likesCount', 1);
 
-        $this->actingAs($bob)->postJson("/api/comments/{$commentId}/like")
+        $this->actingAs($bob)->postJson("/discussion/comments/{$commentId}/like")
             ->assertOk()
             ->assertJsonPath('liked', false)
             ->assertJsonPath('likesCount', 0);
 
         // Bob cannot delete Alice's comment
-        $this->actingAs($bob)->deleteJson("/api/comments/{$commentId}")
+        $this->actingAs($bob)->deleteJson("/discussion/comments/{$commentId}")
             ->assertStatus(403);
 
         // Alice can delete her own comment (cascades reply)
-        $this->actingAs($alice)->deleteJson("/api/comments/{$commentId}")
+        $this->actingAs($alice)->deleteJson("/discussion/comments/{$commentId}")
             ->assertOk()
             ->assertJsonPath('deletedCount', 2);
 
         $this->assertSame(0, Comment::count());
+    }
+
+    public function test_comments_enforce_anti_spam_honeypot_cooldown_and_duplicate_guard(): void
+    {
+        $user = User::factory()->create(['username' => 'spam_tester']);
+
+        // 1. Honeypot filled -> rejected
+        $this->actingAs($user)->postJson('/discussion/comments', [
+            'type' => 'anime',
+            'id' => '21',
+            'body' => 'Bot comment',
+            'website' => 'https://spam.example',
+        ])->assertStatus(422);
+
+        // 2. First legitimate comment succeeds
+        $this->actingAs($user)->postJson('/discussion/comments', [
+            'type' => 'anime',
+            'id' => '21',
+            'body' => 'Great episode!',
+        ])->assertStatus(201);
+
+        // 3. Immediate second comment hits cooldown (429)
+        $this->actingAs($user)->postJson('/discussion/comments', [
+            'type' => 'anime',
+            'id' => '21',
+            'body' => 'Second rapid comment!',
+        ])->assertStatus(429)
+            ->assertJsonStructure(['error', 'retryAfter']);
+
+        // 4. After cooldown passes, duplicate text on same thread is still rejected (422)
+        $this->travel(10)->seconds();
+        $this->actingAs($user)->postJson('/discussion/comments', [
+            'type' => 'anime',
+            'id' => '21',
+            'body' => '  great   episode! ',
+        ])->assertStatus(422);
+
+        // 5. After cooldown passes, a different comment succeeds
+        $this->actingAs($user)->postJson('/discussion/comments', [
+            'type' => 'anime',
+            'id' => '21',
+            'body' => 'Loved the ending theme too.',
+        ])->assertStatus(201);
     }
 }

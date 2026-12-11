@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\Account\LibrarySyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class AccountSyncController extends Controller
 {
@@ -101,6 +105,84 @@ class AccountSyncController extends Controller
         return response()->json([
             'ok' => true,
             'avatarUrl' => $cleanDataUrl,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * Update the authenticated user's username.
+     */
+    public function updateUsername(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $request->merge([
+            'username' => trim((string) $request->input('username', '')),
+        ]);
+
+        $validated = $request->validate([
+            'username' => [
+                'required',
+                'string',
+                'min:3',
+                'max:24',
+                'alpha_dash',
+                Rule::unique(User::class, 'username')->ignore($user->id),
+            ],
+        ], [
+            'username.required' => 'Username is required.',
+            'username.min' => 'Username must be at least 3 characters.',
+            'username.max' => 'Username may not exceed 24 characters.',
+            'username.alpha_dash' => 'Username may only contain letters, numbers, underscores, and dashes.',
+            'username.unique' => 'That username is already taken.',
+        ]);
+
+        $user->username = $validated['username'];
+        $user->name = $validated['username'];
+        $user->save();
+
+        $initials = strtoupper(mb_substr($user->username, 0, 2));
+
+        return response()->json([
+            'ok' => true,
+            'user' => [
+                'id' => $user->id,
+                'username' => $user->username,
+                'initials' => $initials,
+                'avatarUrl' => $user->avatar_data,
+            ],
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * Update the authenticated user's password.
+     */
+    public function updatePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['error' => 'Unauthenticated'], 401);
+        }
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'current_password'],
+            'password' => ['required', 'string', 'confirmed', Password::min(6)],
+        ], [
+            'current_password.required' => 'Current password is required.',
+            'current_password.current_password' => 'Current password is incorrect.',
+            'password.required' => 'New password is required.',
+            'password.confirmed' => 'Password confirmation does not match.',
+            'password.min' => 'New password must be at least 6 characters.',
+        ]);
+
+        $user->password = Hash::make($validated['password']);
+        $user->save();
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'Password updated.',
         ])->header('Cache-Control', 'private, no-store');
     }
 

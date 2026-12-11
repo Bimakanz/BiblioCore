@@ -23,17 +23,23 @@ Route::post('/account/sync', [AccountSyncController::class, 'sync'])
 Route::post('/account/avatar', [AccountSyncController::class, 'updateAvatar'])
     ->middleware(['auth', 'throttle:15,1'])
     ->name('account.avatar');
+Route::post('/account/username', [AccountSyncController::class, 'updateUsername'])
+    ->middleware(['auth', 'throttle:10,1'])
+    ->name('account.username');
+Route::post('/account/password', [AccountSyncController::class, 'updatePassword'])
+    ->middleware(['auth', 'throttle:10,1'])
+    ->name('account.password');
 
-// Manga & Anime comments API (session-aware, supports images & short GIFs)
-Route::get('/api/comments', [CommentController::class, 'index'])->name('comments.index');
-Route::post('/api/comments', [CommentController::class, 'store'])
-    ->middleware(['auth', 'throttle:15,1'])
+// Manga & Anime comments endpoints (kept outside /api/* so Vercel's /api/index.php rewrite does not strip the prefix)
+Route::get('/discussion/comments', [CommentController::class, 'index'])->name('comments.index');
+Route::post('/discussion/comments', [CommentController::class, 'store'])
+    ->middleware(['auth', 'throttle:12,1'])
     ->name('comments.store');
-Route::post('/api/comments/{comment}/like', [CommentController::class, 'toggleLike'])
-    ->middleware(['auth', 'throttle:60,1'])
+Route::post('/discussion/comments/{comment}/like', [CommentController::class, 'toggleLike'])
+    ->middleware(['auth', 'throttle:45,1'])
     ->name('comments.like');
-Route::delete('/api/comments/{comment}', [CommentController::class, 'destroy'])
-    ->middleware(['auth', 'throttle:30,1'])
+Route::delete('/discussion/comments/{comment}', [CommentController::class, 'destroy'])
+    ->middleware(['auth', 'throttle:20,1'])
     ->name('comments.destroy');
 
 // Optional User Profile & Auth routes (untuk kompatibilitas)

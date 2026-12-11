@@ -44,10 +44,12 @@
         {{-- Composer (logged-in vs guest) --}}
         <template x-if="authUser">
             <form @submit.prevent="submitMain()" class="space-y-3">
+                {{-- Anti-bot honeypot --}}
+                <input type="text" x-model="honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" />
                 <div class="flex items-start gap-3">
-                    <div class="grid h-9 w-9 flex-shrink-0 place-items-center overflow-hidden rounded-full bg-[#0f766e] text-xs font-extrabold text-white shadow-sm">
+                    <div class="grid h-9 w-9 aspect-square shrink-0 place-items-center overflow-hidden rounded-full bg-[#0f766e] text-xs font-extrabold text-white shadow-sm">
                         <template x-if="authUser.avatarUrl">
-                            <img :src="authUser.avatarUrl" :alt="authUser.username" class="h-full w-full object-cover" />
+                            <img :src="authUser.avatarUrl" :alt="authUser.username" class="block h-full w-full object-cover" />
                         </template>
                         <template x-if="!authUser.avatarUrl">
                             <span x-text="authUser.initials"></span>
@@ -98,10 +100,10 @@
                                 <span class="font-mono text-[10px] font-semibold tabular-nums text-[#84948a] dark:text-[#7f91a0]"
                                       x-text="body.length + '/1000'"></span>
                                 <button type="submit"
-                                        :disabled="submitting || (!body.trim() && !mediaData)"
+                                        :disabled="submitting || cooldownLeft > 0 || (!body.trim() && !mediaData)"
                                         class="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#0f766e] px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59] disabled:cursor-not-allowed disabled:opacity-50">
                                     <span class="text-[14px]" data-lucide="send"></span>
-                                    <span x-text="submitting ? 'Posting...' : 'Post'">Post</span>
+                                    <span x-text="submitting ? 'Posting...' : (cooldownLeft > 0 ? ('Wait ' + cooldownLeft + 's') : 'Post')">Post</span>
                                 </button>
                             </div>
                         </div>
@@ -161,9 +163,9 @@
                 <article class="rounded-2xl border border-[#efe8da] bg-[#fbf9f4]/75 p-3.5 dark:border-[#26323e] dark:bg-[#1c252e]/65 sm:p-4">
                     <div class="flex items-start gap-3">
                         {{-- Author avatar --}}
-                        <div class="grid h-9 w-9 flex-shrink-0 place-items-center overflow-hidden rounded-full bg-[#0f766e] text-xs font-extrabold text-white shadow-sm">
+                        <div class="grid h-9 w-9 aspect-square shrink-0 place-items-center overflow-hidden rounded-full bg-[#0f766e] text-xs font-extrabold text-white shadow-sm">
                             <template x-if="comment.author && comment.author.avatarUrl">
-                                <img :src="comment.author.avatarUrl" :alt="comment.author.username" class="h-full w-full object-cover" />
+                                <img :src="comment.author.avatarUrl" :alt="comment.author.username" class="block h-full w-full object-cover" />
                             </template>
                             <template x-if="!comment.author || !comment.author.avatarUrl">
                                 <span x-text="comment.author ? comment.author.initials : 'U'"></span>
@@ -272,10 +274,10 @@
                                             Cancel
                                         </button>
                                         <button type="button"
-                                                :disabled="replySubmitting || (!replyBody.trim() && !replyMediaData)"
+                                                :disabled="replySubmitting || cooldownLeft > 0 || (!replyBody.trim() && !replyMediaData)"
                                                 @click="submitReply(comment)"
                                                 class="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0f766e] px-3 text-[11px] font-bold text-white transition hover:bg-[#115e59] disabled:opacity-50">
-                                            <span x-text="replySubmitting ? 'Sending...' : 'Reply'">Reply</span>
+                                            <span x-text="replySubmitting ? 'Sending...' : (cooldownLeft > 0 ? ('Wait ' + cooldownLeft + 's') : 'Reply')">Reply</span>
                                         </button>
                                     </div>
                                 </div>
@@ -286,9 +288,9 @@
                                  class="mt-3 space-y-2.5 border-l-2 border-[#e0d9c8] pl-3 dark:border-[#26323e] sm:pl-4">
                                 <template x-for="reply in comment.replies" :key="reply.id">
                                     <div class="flex items-start gap-2.5 pt-0.5">
-                                        <div class="grid h-7 w-7 flex-shrink-0 place-items-center overflow-hidden rounded-full bg-[#0f766e] text-[10px] font-extrabold text-white">
+                                        <div class="grid h-7 w-7 aspect-square shrink-0 place-items-center overflow-hidden rounded-full bg-[#0f766e] text-[10px] font-extrabold text-white">
                                             <template x-if="reply.author && reply.author.avatarUrl">
-                                                <img :src="reply.author.avatarUrl" :alt="reply.author.username" class="h-full w-full object-cover" />
+                                                <img :src="reply.author.avatarUrl" :alt="reply.author.username" class="block h-full w-full object-cover" />
                                             </template>
                                             <template x-if="!reply.author || !reply.author.avatarUrl">
                                                 <span x-text="reply.author ? reply.author.initials : 'U'"></span>

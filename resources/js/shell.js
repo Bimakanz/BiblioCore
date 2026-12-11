@@ -129,6 +129,14 @@ export function biblioShell(isAnimeMode = false) {
 
             this.hydrateAccount();
 
+            window.addEventListener('biblio:auth-updated', (ev) => {
+                const detail = ev?.detail || {};
+                if (detail.checked) {
+                    this.authUser = detail.user || null;
+                    if (detail.csrfToken) this.csrfToken = detail.csrfToken;
+                }
+            });
+
             window.addEventListener('biblio:library-changed', (ev) => {
                 this.animeHistory = safeReadJson('biblioanime_history');
                 this.readingHistory = safeReadJson('bibliomanga_history');
@@ -203,6 +211,14 @@ export function biblioShell(isAnimeMode = false) {
             } catch {
                 this.setTheme(nextMode);
             }
+        },
+
+        onProfileClick() {
+            if (this.authUser) {
+                window.location.href = '/profile';
+                return;
+            }
+            this.toggleProfileMenu();
         },
 
         toggleProfileMenu() {

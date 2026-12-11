@@ -6,6 +6,7 @@ use App\Models\Comment;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class CommentController extends Controller
@@ -13,6 +14,9 @@ class CommentController extends Controller
     private const PER_PAGE = 15;
     private const MAX_STATIC_BYTES = 262144; // 256 KB
     private const MAX_GIF_BYTES = 1572864;   // 1.5 MB
+    private const COOLDOWN_SECONDS = 5;
+    private const MAX_PER_MINUTE = 5;
+    private const MAX_PER_HOUR = 30;
 
     public function index(Request $request): JsonResponse
     {
@@ -98,6 +102,11 @@ class CommentController extends Controller
             return response()->json(['error' => 'Please sign in to post a comment.'], 401);
         }
 
+        // Honeypot check: bots often auto-fill hidden fields
+        if (trim((string) $request->input('website', '')) !== '') {
+            return response()->json(['error' => 'Unable to post comment.'], 422);
+        }
+
         $validated = $request->validate([
             'type' => ['required', 'string', 'in:manga,anime'],
             'id' => ['required', 'string', 'max:120'],
@@ -117,54 +126,190 @@ class CommentController extends Controller
             ], 422);
         }
 
-        $mediaData = null;
-        $mediaMime = null;
-
-        if ($rawMedia !== '') {
-            $parsed = $this->validateMediaDataUrl($rawMedia);
-            if ($parsed['error'] !== null) {
-                return response()->json(['error' => $parsed['error']], 422);
+        // Atomic concurrency lock prevents parallel F12/fetch burst bypasses
+        $lock = null;
+        $lockAcquired = false;
+        try {
+            $lock = Cache::lock('comment_post_user_' . $user->id, self::COOLDOWN_SECONDS);
+            $lockAcquired = $lock->get();
+            if (! $lockAcquired) {
+                return response()->json([
+                    'error' => 'Slow down! Please wait a few seconds before posting again.',
+                    'retryAfter' => self::COOLDOWN_SECONDS,
+                ], 429)->header('Retry-After', (string) self::COOLDOWN_SECONDS);
             }
-            $mediaData = $parsed['dataUrl'];
-            $mediaMime = $parsed['mime'];
+        } catch (\Throwable) {
+            // Fall through to DB-backed anti-spam checks if cache lock is unavailable
         }
 
-        $ep = isset($validated['ep']) && trim($validated['ep']) !== '' ? trim($validated['ep']) : null;
-        $parentId = $validated['parent_id'] ?? null;
+        try {
+            $spamBlock = $this->checkAntiSpam(
+                $user,
+                $validated['type'],
+                trim($validated['id']),
+                isset($validated['ep']) && trim($validated['ep']) !== '' ? trim($validated['ep']) : null,
+                $body
+            );
+            if ($spamBlock !== null) {
+                if ($lockAcquired && $lock) {
+                    try {
+                        $lock->release();
+                    } catch (\Throwable) {
+                    }
+                }
 
-        if ($parentId !== null) {
-            $parent = Comment::query()->find($parentId);
-            if (! $parent || $parent->media_type !== $validated['type'] || $parent->media_id !== trim($validated['id'])) {
-                return response()->json(['error' => 'Parent comment not found.'], 404);
+                return $spamBlock;
             }
-            // Enforce 1-level nesting: replying to a reply attaches to its top-level parent
-            $parentId = $parent->parent_id ?? $parent->id;
-            $ep = $parent->episode_key;
+
+            $mediaData = null;
+            $mediaMime = null;
+
+            if ($rawMedia !== '') {
+                $parsed = $this->validateMediaDataUrl($rawMedia);
+                if ($parsed['error'] !== null) {
+                    if ($lockAcquired && $lock) {
+                        try {
+                            $lock->release();
+                        } catch (\Throwable) {
+                        }
+                    }
+
+                    return response()->json(['error' => $parsed['error']], 422);
+                }
+                $mediaData = $parsed['dataUrl'];
+                $mediaMime = $parsed['mime'];
+            }
+
+            $ep = isset($validated['ep']) && trim($validated['ep']) !== '' ? trim($validated['ep']) : null;
+            $parentId = $validated['parent_id'] ?? null;
+
+            if ($parentId !== null) {
+                $parent = Comment::query()->find($parentId);
+                if (! $parent || $parent->media_type !== $validated['type'] || $parent->media_id !== trim($validated['id'])) {
+                    if ($lockAcquired && $lock) {
+                        try {
+                            $lock->release();
+                        } catch (\Throwable) {
+                        }
+                    }
+
+                    return response()->json(['error' => 'Parent comment not found.'], 404);
+                }
+                // Enforce 1-level nesting: replying to a reply attaches to its top-level parent
+                $parentId = $parent->parent_id ?? $parent->id;
+                $ep = $parent->episode_key;
+            }
+
+            $comment = Comment::create([
+                'user_id' => $user->id,
+                'media_type' => $validated['type'],
+                'media_id' => trim($validated['id']),
+                'episode_key' => $ep,
+                'parent_id' => $parentId,
+                'body' => $body !== '' ? $body : null,
+                'media_data' => $mediaData,
+                'media_mime' => $mediaMime,
+                'is_spoiler' => (bool) ($validated['is_spoiler'] ?? false),
+                'likes_count' => 0,
+            ]);
+
+            $comment->setRelation('user', $user);
+            $formatted = $this->serializeComment($comment, $user, []);
+            if ($parentId === null) {
+                $formatted['replies'] = [];
+            }
+
+            return response()->json([
+                'ok' => true,
+                'comment' => $formatted,
+                'cooldownSeconds' => self::COOLDOWN_SECONDS,
+            ], 201)->header('Cache-Control', 'private, no-store');
+        } catch (\Throwable $e) {
+            if ($lockAcquired && $lock) {
+                try {
+                    $lock->release();
+                } catch (\Throwable) {
+                }
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Database-backed anti-spam guard (works reliably across serverless instances).
+     */
+    private function checkAntiSpam(User $user, string $mediaType, string $mediaId, ?string $ep, string $body): ?JsonResponse
+    {
+        $now = now();
+
+        // 1. Per-user cooldown between consecutive comments
+        $latest = Comment::query()
+            ->where('user_id', $user->id)
+            ->orderByDesc('created_at')
+            ->first(['id', 'created_at']);
+
+        if ($latest && $latest->created_at) {
+            $elapsed = $latest->created_at->diffInSeconds($now, false);
+            if ($elapsed < self::COOLDOWN_SECONDS) {
+                $wait = max(1, (int) ceil(self::COOLDOWN_SECONDS - $elapsed));
+
+                return response()->json([
+                    'error' => "Slow down! Please wait {$wait}s before posting again.",
+                    'retryAfter' => $wait,
+                ], 429)->header('Retry-After', (string) $wait);
+            }
         }
 
-        $comment = Comment::create([
-            'user_id' => $user->id,
-            'media_type' => $validated['type'],
-            'media_id' => trim($validated['id']),
-            'episode_key' => $ep,
-            'parent_id' => $parentId,
-            'body' => $body !== '' ? $body : null,
-            'media_data' => $mediaData,
-            'media_mime' => $mediaMime,
-            'is_spoiler' => (bool) ($validated['is_spoiler'] ?? false),
-            'likes_count' => 0,
-        ]);
+        // 2. Short-window burst limit (max 5 comments per minute)
+        $recentMinuteCount = Comment::query()
+            ->where('user_id', $user->id)
+            ->where('created_at', '>=', $now->copy()->subMinute())
+            ->count();
 
-        $comment->setRelation('user', $user);
-        $formatted = $this->serializeComment($comment, $user, []);
-        if ($parentId === null) {
-            $formatted['replies'] = [];
+        if ($recentMinuteCount >= self::MAX_PER_MINUTE) {
+            return response()->json([
+                'error' => 'Too many comments in a short time. Please wait a minute before posting again.',
+                'retryAfter' => 60,
+            ], 429)->header('Retry-After', '60');
         }
 
-        return response()->json([
-            'ok' => true,
-            'comment' => $formatted,
-        ], 201)->header('Cache-Control', 'private, no-store');
+        // 3. Hourly flood limit (max 30 comments per hour)
+        $recentHourCount = Comment::query()
+            ->where('user_id', $user->id)
+            ->where('created_at', '>=', $now->copy()->subHour())
+            ->count();
+
+        if ($recentHourCount >= self::MAX_PER_HOUR) {
+            return response()->json([
+                'error' => 'Hourly comment limit reached. Please try again later.',
+                'retryAfter' => 300,
+            ], 429)->header('Retry-After', '300');
+        }
+
+        // 4. Duplicate text flood guard on the same thread within 10 minutes
+        if ($body !== '') {
+            $normalized = mb_strtolower(preg_replace('/\s+/u', ' ', $body) ?? $body);
+            $recentBodies = Comment::query()
+                ->where('user_id', $user->id)
+                ->where('media_type', $mediaType)
+                ->where('media_id', $mediaId)
+                ->when($ep !== null, fn ($q) => $q->where('episode_key', $ep))
+                ->when($ep === null, fn ($q) => $q->whereNull('episode_key'))
+                ->where('created_at', '>=', $now->copy()->subMinutes(10))
+                ->whereNotNull('body')
+                ->pluck('body');
+
+            foreach ($recentBodies as $prevBody) {
+                $prevNorm = mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $prevBody)) ?? '');
+                if ($prevNorm === $normalized) {
+                    return response()->json([
+                        'error' => 'You already posted this exact comment recently.',
+                    ], 422);
+                }
+            }
+        }
+
+        return null;
     }
 
     public function toggleLike(Request $request, Comment $comment): JsonResponse

@@ -100,6 +100,9 @@ export function biblioComments(config = {}) {
         mediaError: '',
         submitting: false,
         submitError: '',
+        honeypot: '',
+        cooldownLeft: 0,
+        _cooldownTimer: null,
 
         // Reply composer
         replyToId: null,
@@ -206,7 +209,7 @@ export function biblioComments(config = {}) {
                     params.set('ep', this.episodeKey);
                 }
 
-                const res = await fetch('/api/comments?' + params.toString(), {
+                const res = await fetch('/discussion/comments?' + params.toString(), {
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
                 });
@@ -281,8 +284,23 @@ export function biblioComments(config = {}) {
             }
         },
 
+        startCooldown(seconds) {
+            const secs = Math.max(0, Math.ceil(Number(seconds) || 0));
+            if (secs <= 0) return;
+            this.cooldownLeft = secs;
+            clearInterval(this._cooldownTimer);
+            this._cooldownTimer = setInterval(() => {
+                if (this.cooldownLeft <= 1) {
+                    this.cooldownLeft = 0;
+                    clearInterval(this._cooldownTimer);
+                } else {
+                    this.cooldownLeft -= 1;
+                }
+            }, 1000);
+        },
+
         async submitMain() {
-            if (!this.authUser || this.submitting) return;
+            if (!this.authUser || this.submitting || this.cooldownLeft > 0) return;
             const trimmed = this.body.trim();
             if (!trimmed && !this.mediaData) {
                 this.submitError = 'Write something or attach an image/GIF.';
@@ -293,7 +311,7 @@ export function biblioComments(config = {}) {
             this.submitError = '';
 
             try {
-                const res = await fetch('/api/comments', {
+                const res = await fetch('/discussion/comments', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: {
@@ -308,10 +326,14 @@ export function biblioComments(config = {}) {
                         body: trimmed || null,
                         media: this.mediaData || null,
                         is_spoiler: this.isSpoiler,
+                        website: this.honeypot || '',
                     }),
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
+                    if (res.status === 429 && data.retryAfter) {
+                        this.startCooldown(data.retryAfter);
+                    }
                     this.submitError = data.error || data.message || 'Failed to post comment.';
                     return;
                 }
@@ -323,6 +345,9 @@ export function biblioComments(config = {}) {
                 this.body = '';
                 this.isSpoiler = false;
                 this.clearMedia(false);
+                if (data.cooldownSeconds) {
+                    this.startCooldown(data.cooldownSeconds);
+                }
                 this.refreshIcons();
             } catch {
                 this.submitError = 'Network error. Please try again.';
@@ -347,7 +372,7 @@ export function biblioComments(config = {}) {
         },
 
         async submitReply(parentComment) {
-            if (!this.authUser || this.replySubmitting) return;
+            if (!this.authUser || this.replySubmitting || this.cooldownLeft > 0) return;
             const trimmed = this.replyBody.trim();
             if (!trimmed && !this.replyMediaData) {
                 this.replyMediaError = 'Write a reply or attach an image/GIF.';
@@ -358,7 +383,7 @@ export function biblioComments(config = {}) {
             this.replyMediaError = '';
 
             try {
-                const res = await fetch('/api/comments', {
+                const res = await fetch('/discussion/comments', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: {
@@ -374,10 +399,14 @@ export function biblioComments(config = {}) {
                         body: trimmed || null,
                         media: this.replyMediaData || null,
                         is_spoiler: this.replySpoiler,
+                        website: this.honeypot || '',
                     }),
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
+                    if (res.status === 429 && data.retryAfter) {
+                        this.startCooldown(data.retryAfter);
+                    }
                     this.replyMediaError = data.error || data.message || 'Failed to post reply.';
                     return;
                 }
@@ -391,6 +420,9 @@ export function biblioComments(config = {}) {
                 this.replyBody = '';
                 this.replySpoiler = false;
                 this.clearMedia(true);
+                if (data.cooldownSeconds) {
+                    this.startCooldown(data.cooldownSeconds);
+                }
                 this.refreshIcons();
             } catch {
                 this.replyMediaError = 'Network error. Please try again.';
@@ -411,7 +443,7 @@ export function biblioComments(config = {}) {
             item.likesCount = Math.max(0, prevCount + (item.likedByMe ? 1 : -1));
 
             try {
-                const res = await fetch(`/api/comments/${item.id}/like`, {
+                const res = await fetch(`/discussion/comments/${item.id}/like`, {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: {
@@ -441,7 +473,7 @@ export function biblioComments(config = {}) {
 
             this.confirmDeleteId = null;
             try {
-                const res = await fetch(`/api/comments/${item.id}`, {
+                const res = await fetch(`/discussion/comments/${item.id}`, {
                     method: 'DELETE',
                     credentials: 'same-origin',
                     headers: {
