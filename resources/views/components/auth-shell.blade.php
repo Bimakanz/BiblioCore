@@ -18,7 +18,7 @@
                 if (t === 'dark' || (t === 'system' && prefersDark)) {
                     document.documentElement.classList.add('dark');
                     var meta = document.querySelector('meta[name="theme-color"]');
-                    if (meta) meta.setAttribute('content', '#0e1419');
+                    if (meta) meta.setAttribute('content', '#0f1419');
                 }
             } catch (e) {}
         })();
@@ -29,7 +29,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-[#fbf9f4] text-[#172a37] antialiased selection:bg-[#0f766e] selection:text-white dark:bg-[#0e1419] dark:text-[#e8eef2]"
+<body class="min-h-screen bg-[#fbf9f4] text-[#172a37] antialiased selection:bg-[#0f766e] selection:text-white dark:bg-[#0f1419] dark:text-[#edf2f6]"
       style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif;">
     {{ $slot }}
 </body>

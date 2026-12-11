@@ -30,7 +30,7 @@ function applyTheme(mode) {
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-        meta.setAttribute('content', isDark ? '#0e1419' : '#0f766e');
+        meta.setAttribute('content', isDark ? '#0f1419' : '#0f766e');
     }
 
     return isDark;
@@ -148,8 +148,57 @@ export function biblioShell(isAnimeMode = false) {
             });
         },
 
-        toggleTheme() {
-            this.setTheme(this.darkMode ? 'light' : 'dark');
+        toggleTheme(event) {
+            const nextMode = this.darkMode ? 'light' : 'dark';
+            const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            if (reduceMotion || typeof document.startViewTransition !== 'function') {
+                this.setTheme(nextMode);
+                return;
+            }
+
+            let x = window.innerWidth / 2;
+            let y = 0;
+            const target = event?.currentTarget;
+            if (target && typeof target.getBoundingClientRect === 'function') {
+                const rect = target.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    x = rect.left + rect.width / 2;
+                    y = rect.top + rect.height / 2;
+                }
+            } else if (event && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+                x = event.clientX;
+                y = event.clientY;
+            }
+
+            const endRadius = Math.hypot(
+                Math.max(x, window.innerWidth - x),
+                Math.max(y, window.innerHeight - y)
+            );
+
+            try {
+                const transition = document.startViewTransition(() => {
+                    this.setTheme(nextMode);
+                });
+
+                transition.ready.then(() => {
+                    document.documentElement.animate(
+                        {
+                            clipPath: [
+                                `circle(0px at ${x}px ${y}px)`,
+                                `circle(${endRadius}px at ${x}px ${y}px)`,
+                            ],
+                        },
+                        {
+                            duration: 540,
+                            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                            pseudoElement: '::view-transition-new(root)',
+                        }
+                    );
+                }).catch(() => {});
+            } catch {
+                this.setTheme(nextMode);
+            }
         },
 
         toggleProfileMenu() {

@@ -199,7 +199,7 @@
                                 <span class="text-[18px] sm:text-xl" data-lucide="book-open"></span> Read Now
                             </a>
                             <a href="{{ route('manga.index', ['category' => 'trending']) }}"
-                               class="flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-white/40 bg-black/40 sm:bg-black/20 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20 sm:gap-2 sm:text-sm">
+                               class="hero-glass-btn flex-1 sm:flex-initial inline-flex h-[46px] sm:h-auto sm:min-h-[44px] items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold text-white transition sm:gap-2 sm:text-sm">
                                 All Trending
                             </a>
                         </div>
@@ -216,7 +216,7 @@
                         class="group flex min-w-[32px] h-11 sm:w-11 items-center justify-center focus:outline-none"
                         :class="active === {{ $i }} ? '-mx-1 sm:mx-0' : '-mx-2.5 sm:mx-0'">
                     <span class="block h-1.5 rounded-full drop-shadow-sm transition-all duration-300"
-                          :class="active === {{ $i }} ? 'w-5 bg-white sm:w-6' : 'w-1.5 bg-white/50 sm:bg-white/40 group-hover:bg-white/70'"></span>
+                          :class="active === {{ $i }} ? 'w-5 bg-white dark:bg-white sm:w-6' : 'w-1.5 bg-white/50 dark:bg-white/50 sm:bg-white/40 group-hover:bg-white/70'"></span>
                 </button>
             @endforeach
         </div>

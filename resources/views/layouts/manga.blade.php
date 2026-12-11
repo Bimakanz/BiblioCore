@@ -41,7 +41,7 @@
                 if (isDark) {
                     document.documentElement.classList.add('dark');
                     var meta = document.querySelector('meta[name="theme-color"]');
-                    if (meta) meta.setAttribute('content', '#0e1419');
+                    if (meta) meta.setAttribute('content', '#0f1419');
                 }
             } catch (e) {}
         })();
@@ -60,9 +60,6 @@
 
     <style>
         [x-cloak] { display: none !important; }
-        .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-        .custom-scroll::-webkit-scrollbar-track { background: #f1ebd8; border-radius: 9999px; }
-        .custom-scroll::-webkit-scrollbar-thumb { background: #0f766e; border-radius: 9999px; }
         .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
@@ -207,13 +204,8 @@
       x-data="biblioShell({{ request()->is('anime') || request()->is('anime/*') ? 'true' : 'false' }})"
       @keydown.escape.window="closeAllModals()">
 
-    <!-- Ambient background glows (pure radial gradients: same look, zero blur-3xl GPU cost) -->
-    <div class="pointer-events-none fixed inset-0 -z-10"
-         style="background:
-             radial-gradient(36rem circle at 4% -6%, rgba(241, 188, 122, 0.28), transparent 65%),
-             radial-gradient(40rem circle at 98% 22%, rgba(15, 118, 110, 0.16), transparent 65%),
-             radial-gradient(30rem circle at 50% 94%, rgba(253, 230, 138, 0.28), transparent 65%);">
-    </div>
+    <!-- Ambient background glows (pure radial gradients: light & dark aware via app.css) -->
+    <div class="ambient-bg-glow pointer-events-none fixed inset-0 -z-10"></div>
 
     @php
         $isAnimeMode = request()->is('anime') || request()->is('anime/*');
@@ -326,34 +318,8 @@
                         @include('partials.live-search', ['variant' => 'topbar', 'hasHero' => $hasHero])
                     </div>
 
-                    <!-- Mobile/tablet History button -->
-                    <button type="button" @click="openHistory()"
-                            class="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
-                            :class="{
-                                'text-[#0f766e]': historyModalOpen,
-                                @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]': !scrolled && !historyModalOpen @endif
-                            }"
-                            aria-label="History">
-                        <span class="text-[20px] leading-none" data-lucide="history"></span>
-                        <span class="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#0f766e] px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white"
-                              x-show="visibleHistory.length > 0" x-text="visibleHistory.length"></span>
-                    </button>
-
-                    <!-- Mobile/tablet Favorites button -->
-                    <button type="button" @click="favModalOpen = true"
-                            class="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#ea580c] lg:hidden"
-                            :class="{
-                                'text-[#ea580c]': favModalOpen,
-                                @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#fb923c]': !scrolled && !favModalOpen @endif
-                            }"
-                            aria-label="Favorites">
-                        <span class="text-[20px] leading-none" data-lucide="bookmark"></span>
-                        <span class="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#ea580c] px-1 text-[9px] font-bold leading-none text-white ring-1 ring-white"
-                              x-show="favorites.length > 0" x-text="favorites.length"></span>
-                    </button>
-
                     <!-- Mobile/tablet Theme toggle button (Moon in Light mode, Sun in Dark mode) -->
-                    <button type="button" @click="toggleTheme()"
+                    <button type="button" @click="toggleTheme($event)"
                             class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
                             @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]' : ''" @endif
                             :aria-label="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
@@ -409,10 +375,10 @@
                                   x-show="totalFavoritesCount > 0" x-text="totalFavoritesCount"></span>
                         </button>
 
-                        <button type="button" @click="toggleTheme()"
+                        <button type="button" @click="toggleTheme($event)"
                                 class="flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#0f766e]"
                                 @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]' : ''" @endif
-                                :aria-label="darkMode ? 'Aktifkan Light Mode' : 'Aktifkan Dark Mode'"
+                                :aria-label="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
                                 :title="darkMode ? 'Light Mode' : 'Dark Mode'">
                             <span x-show="!darkMode" class="text-[21px] leading-none" data-lucide="moon"></span>
                             <span x-show="darkMode" x-cloak class="text-[21px] leading-none" data-lucide="sun"></span>
@@ -448,18 +414,18 @@
                          x-transition:leave="transition ease-in duration-100"
                          x-transition:leave-start="opacity-100 translate-y-0 scale-100"
                          x-transition:leave-end="opacity-0 -translate-y-1 scale-95"
-                         class="fixed right-3 top-[60px] z-50 w-[308px] max-w-[calc(100vw-24px)] origin-top-right rounded-2xl border border-[#dcd2bd] bg-[#fbf9f4] p-4 text-[#172a37] shadow-2xl dark:border-[#24323f] dark:bg-[#141d24] dark:text-[#e8eef2] sm:right-6 lg:top-[68px] lg:right-7">
+                         class="fixed right-3 top-[60px] z-50 w-[308px] max-w-[calc(100vw-24px)] origin-top-right rounded-2xl border border-[#dcd2bd] bg-[#fbf9f4] p-4 text-[#172a37] shadow-2xl dark:border-[#26323e] dark:bg-[#151c23] dark:text-[#edf2f6] sm:right-6 lg:top-[68px] lg:right-7">
 
                         <!-- Guest State: Register or Login -->
                         <template x-if="!authUser">
                             <div class="space-y-4">
                                 <div class="flex items-start gap-3">
-                                    <div class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl border border-[#e0d9c8] bg-[#f6f1e8] text-[#0f766e] dark:border-[#253543] dark:bg-[#1b2731] dark:text-[#2dd4bf]">
+                                    <div class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl border border-[#e0d9c8] bg-[#f6f1e8] text-[#0f766e] dark:border-[#26323e] dark:bg-[#1c252e] dark:text-[#2dd4bf]">
                                         <span class="text-[20px]" data-lucide="user"></span>
                                     </div>
                                     <div class="min-w-0">
-                                        <p class="text-sm font-extrabold tracking-tight text-[#172a37] dark:text-white">Save your progress</p>
-                                        <p class="mt-0.5 text-xs leading-relaxed text-[#5f6b63] dark:text-[#94a7b5]">
+                                        <p class="text-sm font-extrabold tracking-tight text-[#172a37] dark:text-[#edf2f6]">Save your progress</p>
+                                        <p class="mt-0.5 text-xs leading-relaxed text-[#5f6b63] dark:text-[#b5c3ce]">
                                             Register with a username &amp; password. Your browser history moves straight into your account.
                                         </p>
                                     </div>
@@ -467,7 +433,7 @@
 
                                 <!-- Live local progress preview -->
                                 <div x-show="animeHistory.length > 0 || readingHistory.length > 0 || totalFavoritesCount > 0"
-                                     class="flex items-center justify-between rounded-xl border border-[#e5dcc9] bg-[#f6f1e8]/80 px-3 py-2 text-[11px] font-semibold text-[#37474f] dark:border-[#23323e] dark:bg-[#0e151b] dark:text-[#b5c4cf]">
+                                     class="flex items-center justify-between rounded-xl border border-[#e5dcc9] bg-[#f6f1e8]/80 px-3 py-2 text-[11px] font-semibold text-[#37474f] dark:border-[#26323e] dark:bg-[#0f1419] dark:text-[#b5c3ce]">
                                     <span>In this browser</span>
                                     <span class="font-bold tabular-nums text-[#0f766e] dark:text-[#2dd4bf]"
                                           x-text="animeHistory.length + ' anime · ' + readingHistory.length + ' manga'"></span>
@@ -480,7 +446,7 @@
                                         <span>Register</span>
                                     </a>
                                     <a href="{{ route('login') }}"
-                                       class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#d6cbb4] bg-white px-3 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#e8eef2] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                                       class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#d6cbb4] bg-white px-3 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#edf2f6] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
                                         <span class="text-[15px]" data-lucide="log-in"></span>
                                         <span>Login</span>
                                     </a>
@@ -495,8 +461,8 @@
                                     <div class="grid h-11 w-11 flex-shrink-0 place-items-center rounded-xl bg-[#0f766e] text-sm font-extrabold text-white shadow-sm"
                                          x-text="authUser.initials"></div>
                                     <div class="min-w-0 flex-1">
-                                        <p class="truncate text-sm font-extrabold text-[#172a37] dark:text-white" x-text="'@' + authUser.username"></p>
-                                        <div class="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#5f6b63] dark:text-[#8ea1af]">
+                                        <p class="truncate text-sm font-extrabold text-[#172a37] dark:text-[#edf2f6]" x-text="'@' + authUser.username"></p>
+                                        <div class="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#5f6b63] dark:text-[#7f91a0]">
                                             <span class="inline-block h-1.5 w-1.5 rounded-full"
                                                   :class="syncState === 'syncing' ? 'bg-amber-500' : (syncState === 'error' ? 'bg-red-500' : 'bg-[#0f766e] dark:bg-[#2dd4bf]')"></span>
                                             <span x-text="syncState === 'syncing' ? 'Syncing...' : (syncState === 'error' ? 'Sync pending' : 'Synced to account')"></span>
@@ -509,25 +475,25 @@
 
                                 <div class="grid grid-cols-3 gap-2">
                                     <button type="button" @click="profileMenuOpen = false; isAnimeMode = true; openHistory();"
-                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#0f766e] dark:border-[#24323f] dark:bg-[#1a252f] dark:hover:border-[#2dd4bf]">
-                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-white" x-text="animeHistory.length"></p>
-                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Anime</p>
+                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#0f766e] dark:border-[#26323e] dark:bg-[#1c252e] dark:hover:border-[#2dd4bf]">
+                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-[#edf2f6]" x-text="animeHistory.length"></p>
+                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#7f91a0]">Anime</p>
                                     </button>
                                     <button type="button" @click="profileMenuOpen = false; isAnimeMode = false; openHistory();"
-                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#0f766e] dark:border-[#24323f] dark:bg-[#1a252f] dark:hover:border-[#2dd4bf]">
-                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-white" x-text="readingHistory.length"></p>
-                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Manga</p>
+                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#0f766e] dark:border-[#26323e] dark:bg-[#1c252e] dark:hover:border-[#2dd4bf]">
+                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-[#edf2f6]" x-text="readingHistory.length"></p>
+                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#7f91a0]">Manga</p>
                                     </button>
                                     <button type="button" @click="profileMenuOpen = false; openFavorites();"
-                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#ea580c] dark:border-[#24323f] dark:bg-[#1a252f] dark:hover:border-[#fb923c]">
-                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-white" x-text="totalFavoritesCount"></p>
-                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Favorites</p>
+                                            class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#ea580c] dark:border-[#26323e] dark:bg-[#1c252e] dark:hover:border-[#fb923c]">
+                                        <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-[#edf2f6]" x-text="totalFavoritesCount"></p>
+                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#7f91a0]">Favorites</p>
                                     </button>
                                 </div>
 
-                                <div class="grid grid-cols-2 gap-2 border-t border-[#e5dcc9] pt-3 dark:border-[#23323e]">
+                                <div class="grid grid-cols-2 gap-2 border-t border-[#e5dcc9] pt-3 dark:border-[#26323e]">
                                     <button type="button" @click="syncToServer('merge', true)"
-                                            class="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#cbd5df] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                                            class="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#b5c3ce] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
                                         <span class="text-[14px]" data-lucide="refresh-cw"></span>
                                         <span>Sync Now</span>
                                     </button>
@@ -570,7 +536,7 @@
 
     <!-- Mobile bottom navigation (sleek docked bar) -->
     <nav class="mobile-dock fixed inset-x-0 bottom-0 z-40 border-t border-[#e0d9c8] bg-[#faf7f0]/95 shadow-[0_-6px_24px_-12px_rgba(23,42,55,0.16)] backdrop-blur-md pb-safe lg:hidden"
-         aria-label="Navigasi utama">
+         aria-label="Main navigation">
         <div class="mx-auto grid max-w-md grid-cols-4">
             <a href="{{ route('manga.index') }}"
                class="relative flex flex-col items-center justify-center gap-0.5 pt-2 pb-1.5 text-[10px] transition active:scale-95 {{ !$isAnimeMode ? 'font-bold text-[#0f766e]' : 'font-medium text-[#6f7e75]' }}"

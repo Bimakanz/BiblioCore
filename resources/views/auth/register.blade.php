@@ -39,12 +39,12 @@
          }">
 
         <!-- Left full-height editorial panel -->
-        <aside class="relative flex flex-col justify-between border-b border-[#e5dcc9] bg-[#f3ecde] px-6 py-8 dark:border-[#1d2a34] dark:bg-[#0b1116] sm:px-10 lg:col-span-5 lg:border-b-0 lg:border-r lg:px-12 lg:py-10">
+        <aside class="relative flex flex-col justify-between border-b border-[#e5dcc9] bg-[#f3ecde] px-6 py-8 dark:border-[#26323e] dark:bg-[#0b1014] sm:px-10 lg:col-span-5 lg:border-b-0 lg:border-r lg:px-12 lg:py-10">
             <div class="flex items-center justify-between">
                 <a href="{{ route('manga.index') }}" class="select-none text-2xl font-extrabold tracking-tight">
                     <span class="text-[#0f766e] dark:text-[#2dd4bf]">Biblio</span><span class="text-[#172a37] dark:text-white">Core</span><span class="text-[#f97316]">.</span>
                 </a>
-                <a href="{{ route('manga.index') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-[#4c5b54] transition hover:text-[#0f766e] dark:text-[#8ea1af] dark:hover:text-[#2dd4bf]">
+                <a href="{{ route('manga.index') }}" class="inline-flex items-center gap-1.5 text-xs font-bold text-[#4c5b54] transition hover:text-[#0f766e] dark:text-[#7f91a0] dark:hover:text-[#2dd4bf]">
                     <span class="text-[16px]" data-lucide="arrow-left"></span>
                     <span>Back</span>
                 </a>
@@ -53,18 +53,18 @@
             <div class="my-10 space-y-6 lg:my-0">
                 <div class="space-y-3">
                     <p class="text-xs font-bold uppercase tracking-[0.14em] text-[#0f766e] dark:text-[#2dd4bf]">Account Sync</p>
-                    <h1 class="text-3xl font-extrabold tracking-tight text-[#172a37] dark:text-white sm:text-4xl sm:leading-[1.15]">
+                    <h1 class="text-3xl font-extrabold tracking-tight text-[#172a37] dark:text-[#edf2f6] sm:text-4xl sm:leading-[1.15]">
                         Keep your watch &amp; reading history anywhere.
                     </h1>
-                    <p class="max-w-md text-sm leading-relaxed text-[#526059] dark:text-[#94a7b5]">
+                    <p class="max-w-md text-sm leading-relaxed text-[#526059] dark:text-[#b5c3ce]">
                         Pick a username and password. Every anime episode timestamp, manga chapter, and bookmark stored in this browser moves directly into your new account.
                     </p>
                 </div>
 
                 <!-- Live snapshot preview from browser localStorage -->
-                <div class="rounded-2xl border border-[#dfd5c2] bg-[#fbf9f4] p-4 dark:border-[#1f2e3a] dark:bg-[#111a21]">
+                <div class="rounded-2xl border border-[#dfd5c2] bg-[#fbf9f4] p-4 dark:border-[#26323e] dark:bg-[#151c23]">
                     <div class="flex items-center justify-between gap-2">
-                        <p class="text-xs font-extrabold text-[#172a37] dark:text-white">Ready to import from this browser</p>
+                        <p class="text-xs font-extrabold text-[#172a37] dark:text-[#edf2f6]">Ready to import from this browser</p>
                         <span class="rounded-full bg-[#0f766e]/10 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#0f766e] dark:bg-[#2dd4bf]/15 dark:text-[#2dd4bf]"
                               x-text="totalLocal > 0 ? (totalLocal + ' items') : 'Fresh start'"></span>
                     </div>
@@ -72,43 +72,43 @@
                     <template x-if="totalLocal > 0">
                         <div class="mt-3 space-y-2">
                             <template x-for="item in animeHistory.slice(0, 3)" :key="'a-' + item.id">
-                                <div class="flex items-center justify-between gap-3 rounded-xl bg-[#f3ecde]/75 px-3 py-2 text-xs dark:bg-[#0c1318]">
-                                    <span class="truncate font-bold text-[#172a37] dark:text-[#e8eef2]" x-text="item.title"></span>
+                                <div class="flex items-center justify-between gap-3 rounded-xl bg-[#f3ecde]/75 px-3 py-2 text-xs dark:bg-[#1c252e]">
+                                    <span class="truncate font-bold text-[#172a37] dark:text-[#edf2f6]" x-text="item.title"></span>
                                     <span class="flex-shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[#0f766e] dark:text-[#2dd4bf]"
                                           x-text="'Ep ' + (item.episodeNumber || 1) + ' · ' + fmtSec(item.positionSec)"></span>
                                 </div>
                             </template>
                             <template x-for="item in mangaHistory.slice(0, 3)" :key="'m-' + item.id">
-                                <div class="flex items-center justify-between gap-3 rounded-xl bg-[#f3ecde]/75 px-3 py-2 text-xs dark:bg-[#0c1318]">
-                                    <span class="truncate font-bold text-[#172a37] dark:text-[#e8eef2]" x-text="item.title"></span>
+                                <div class="flex items-center justify-between gap-3 rounded-xl bg-[#f3ecde]/75 px-3 py-2 text-xs dark:bg-[#1c252e]">
+                                    <span class="truncate font-bold text-[#172a37] dark:text-[#edf2f6]" x-text="item.title"></span>
                                     <span class="flex-shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[#ea580c] dark:text-[#fb923c]"
                                           x-text="'Ch. ' + (item.chapterNumber || '1') + ' · Pg ' + (item.page || 1)"></span>
                                 </div>
                             </template>
-                            <p class="pt-1 text-[11px] font-medium text-[#6f7e75] dark:text-[#8ea1af]"
+                            <p class="pt-1 text-[11px] font-medium text-[#6f7e75] dark:text-[#7f91a0]"
                                x-text="animeHistory.length + ' anime · ' + mangaHistory.length + ' manga · ' + (animeFavs.length + mangaFavs.length) + ' favorites'"></p>
                         </div>
                     </template>
 
                     <template x-if="totalLocal === 0">
-                        <p class="mt-2 text-xs leading-relaxed text-[#6f7e75] dark:text-[#8ea1af]">
+                        <p class="mt-2 text-xs leading-relaxed text-[#6f7e75] dark:text-[#7f91a0]">
                             No local history yet. Once you create your account, every episode and chapter you open will sync automatically.
                         </p>
                     </template>
                 </div>
             </div>
 
-            <p class="hidden text-xs font-medium text-[#6f7e75] dark:text-[#6e8291] lg:block">
+            <p class="hidden text-xs font-medium text-[#6f7e75] dark:text-[#7f91a0] lg:block">
                 No email required. Syncs across desktop and mobile.
             </p>
         </aside>
 
         <!-- Right full-height form panel -->
-        <main class="flex items-center justify-center bg-[#fbf9f4] px-6 py-12 dark:bg-[#0e1419] sm:px-10 lg:col-span-7 lg:px-16">
+        <main class="flex items-center justify-center bg-[#fbf9f4] px-6 py-12 dark:bg-[#0f1419] sm:px-10 lg:col-span-7 lg:px-16">
             <div class="w-full max-w-md">
                 <div class="mb-8">
-                    <h2 class="text-2xl font-extrabold tracking-tight text-[#172a37] dark:text-white">Create an account</h2>
-                    <p class="mt-1.5 text-sm text-[#5f6b63] dark:text-[#8ea1af]">Choose a username and password to get started.</p>
+                    <h2 class="text-2xl font-extrabold tracking-tight text-[#172a37] dark:text-[#edf2f6]">Create an account</h2>
+                    <p class="mt-1.5 text-sm text-[#5f6b63] dark:text-[#7f91a0]">Choose a username and password to get started.</p>
                 </div>
 
                 <form method="POST" action="{{ route('register') }}" @submit="submitting = true" class="space-y-5">
@@ -117,7 +117,7 @@
 
                     <!-- Username -->
                     <div>
-                        <label for="username" class="block text-xs font-bold text-[#37474f] dark:text-[#cbd5df]">Username</label>
+                        <label for="username" class="block text-xs font-bold text-[#37474f] dark:text-[#b5c3ce]">Username</label>
                         <div class="relative mt-1.5">
                             <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-sm font-bold text-[#84948a]">@</span>
                             <input id="username"
@@ -130,9 +130,9 @@
                                    minlength="3"
                                    maxlength="24"
                                    placeholder="your_username"
-                                   class="block h-12 w-full rounded-xl border border-[#d6cbb4] bg-white pl-8 pr-4 text-sm font-semibold text-[#172a37] placeholder:font-normal placeholder:text-[#98a69d] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 dark:border-[#24323f] dark:bg-[#131c23] dark:text-white dark:placeholder:text-[#5c7180] dark:focus:border-[#2dd4bf] dark:focus:ring-[#2dd4bf]/20" />
+                                   class="block h-12 w-full rounded-xl border border-[#d6cbb4] bg-white pl-8 pr-4 text-sm font-semibold text-[#172a37] placeholder:font-normal placeholder:text-[#98a69d] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#edf2f6] dark:placeholder:text-[#7f91a0] dark:focus:border-[#2dd4bf] dark:focus:ring-[#2dd4bf]/20" />
                         </div>
-                        <p class="mt-1.5 text-[11px] text-[#6f7e75] dark:text-[#8499a8]">3–24 characters. Letters, numbers, underscores, and hyphens.</p>
+                        <p class="mt-1.5 text-[11px] text-[#6f7e75] dark:text-[#7f91a0]">3–24 characters. Letters, numbers, underscores, and hyphens.</p>
                         @error('username')
                             <p class="mt-1.5 text-xs font-semibold text-red-600 dark:text-red-400">{{ $message }}</p>
                         @enderror
@@ -140,7 +140,7 @@
 
                     <!-- Password -->
                     <div>
-                        <label for="password" class="block text-xs font-bold text-[#37474f] dark:text-[#cbd5df]">Password</label>
+                        <label for="password" class="block text-xs font-bold text-[#37474f] dark:text-[#b5c3ce]">Password</label>
                         <div class="relative mt-1.5">
                             <input id="password"
                                    :type="showPass ? 'text' : 'password'"
@@ -149,7 +149,7 @@
                                    minlength="6"
                                    autocomplete="new-password"
                                    placeholder="At least 6 characters"
-                                   class="block h-12 w-full rounded-xl border border-[#d6cbb4] bg-white pl-4 pr-11 text-sm font-semibold text-[#172a37] placeholder:font-normal placeholder:text-[#98a69d] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 dark:border-[#24323f] dark:bg-[#131c23] dark:text-white dark:placeholder:text-[#5c7180] dark:focus:border-[#2dd4bf] dark:focus:ring-[#2dd4bf]/20" />
+                                   class="block h-12 w-full rounded-xl border border-[#d6cbb4] bg-white pl-4 pr-11 text-sm font-semibold text-[#172a37] placeholder:font-normal placeholder:text-[#98a69d] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#edf2f6] dark:placeholder:text-[#7f91a0] dark:focus:border-[#2dd4bf] dark:focus:ring-[#2dd4bf]/20" />
                             <button type="button" @click="showPass = !showPass"
                                     class="absolute inset-y-0 right-3.5 flex items-center text-[#7a8a82] transition hover:text-[#172a37] dark:hover:text-white"
                                     :aria-label="showPass ? 'Hide password' : 'Show password'">
@@ -164,7 +164,7 @@
 
                     <!-- Confirm Password -->
                     <div>
-                        <label for="password_confirmation" class="block text-xs font-bold text-[#37474f] dark:text-[#cbd5df]">Confirm Password</label>
+                        <label for="password_confirmation" class="block text-xs font-bold text-[#37474f] dark:text-[#b5c3ce]">Confirm Password</label>
                         <div class="relative mt-1.5">
                             <input id="password_confirmation"
                                    :type="showConfirm ? 'text' : 'password'"
@@ -173,7 +173,7 @@
                                    minlength="6"
                                    autocomplete="new-password"
                                    placeholder="Re-enter your password"
-                                   class="block h-12 w-full rounded-xl border border-[#d6cbb4] bg-white pl-4 pr-11 text-sm font-semibold text-[#172a37] placeholder:font-normal placeholder:text-[#98a69d] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 dark:border-[#24323f] dark:bg-[#131c23] dark:text-white dark:placeholder:text-[#5c7180] dark:focus:border-[#2dd4bf] dark:focus:ring-[#2dd4bf]/20" />
+                                   class="block h-12 w-full rounded-xl border border-[#d6cbb4] bg-white pl-4 pr-11 text-sm font-semibold text-[#172a37] placeholder:font-normal placeholder:text-[#98a69d] focus:border-[#0f766e] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/20 dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#edf2f6] dark:placeholder:text-[#7f91a0] dark:focus:border-[#2dd4bf] dark:focus:ring-[#2dd4bf]/20" />
                             <button type="button" @click="showConfirm = !showConfirm"
                                     class="absolute inset-y-0 right-3.5 flex items-center text-[#7a8a82] transition hover:text-[#172a37] dark:hover:text-white"
                                     :aria-label="showConfirm ? 'Hide confirm password' : 'Show confirm password'">
@@ -191,8 +191,8 @@
                     </button>
                 </form>
 
-                <div class="mt-8 flex items-center justify-between border-t border-[#e5dcc9] pt-6 text-xs dark:border-[#1f2c36]">
-                    <span class="text-[#6f7e75] dark:text-[#8ea1af]">Already have an account?</span>
+                <div class="mt-8 flex items-center justify-between border-t border-[#e5dcc9] pt-6 text-xs dark:border-[#26323e]">
+                    <span class="text-[#6f7e75] dark:text-[#7f91a0]">Already have an account?</span>
                     <a href="{{ route('login') }}" class="font-bold text-[#0f766e] transition hover:underline dark:text-[#2dd4bf]">
                         Sign in &rarr;
                     </a>

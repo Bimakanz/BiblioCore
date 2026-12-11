@@ -202,19 +202,78 @@ html.dark .anime-type-label {
     color: #2dd4bf !important;
 }
 
-/* ===== Dark Mode theme (toggled via html.dark) ===== */
+/* ===== Ambient background glow (warm parchment in light, calm deep teal in dark) ===== */
+.ambient-bg-glow {
+    background:
+        radial-gradient(36rem circle at 4% -6%, rgba(241, 188, 122, 0.28), transparent 65%),
+        radial-gradient(40rem circle at 98% 22%, rgba(15, 118, 110, 0.16), transparent 65%),
+        radial-gradient(30rem circle at 50% 94%, rgba(253, 230, 138, 0.28), transparent 65%);
+}
+
+html.dark .ambient-bg-glow {
+    background:
+        radial-gradient(40rem circle at 6% -8%, rgba(20, 184, 166, 0.08), transparent 62%),
+        radial-gradient(42rem circle at 96% 18%, rgba(15, 118, 110, 0.09), transparent 65%),
+        radial-gradient(32rem circle at 50% 96%, rgba(249, 115, 22, 0.035), transparent 62%);
+}
+
+/* Custom scroll track (light & dark aware) */
+.custom-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+    background: #f1ebd8;
+    border-radius: 9999px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+    background: #0f766e;
+    border-radius: 9999px;
+}
+
+/* ===== Circular spreading theme transition (View Transitions API) ===== */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+    z-index: 1;
+}
+
+::view-transition-new(root) {
+    z-index: 9999;
+}
+
+/* ===== Dark Mode theme (Warm Ink Charcoal — toggled via html.dark) ===== */
 html.dark {
     color-scheme: dark;
+    --bc-dark-canvas: #0f1419;
+    --bc-dark-canvas-alt: #0b1014;
+    --bc-dark-surface: #151c23;
+    --bc-dark-surface-2: #1c252e;
+    --bc-dark-surface-3: #24303c;
+    --bc-dark-border: #26323e;
+    --bc-dark-border-strong: #334353;
+    --bc-dark-text: #edf2f6;
+    --bc-dark-text-secondary: #b5c3ce;
+    --bc-dark-text-muted: #7f91a0;
+    --bc-dark-teal: #2dd4bf;
+    --bc-dark-teal-solid: #0f766e;
+    --bc-dark-warm: #fb923c;
 }
 
 html.dark body {
-    background-color: #0e1419 !important;
-    color: #e6edf3 !important;
+    background-color: var(--bc-dark-canvas) !important;
+    color: var(--bc-dark-text) !important;
 }
 
 html.dark header:not(.nav-transparent) {
-    background-color: rgba(14, 20, 25, 0.92) !important;
-    border-color: #24303c !important;
+    background-color: rgba(15, 20, 25, 0.92) !important;
+    border-color: var(--bc-dark-border) !important;
 }
 
 html.dark header.nav-transparent {
@@ -222,46 +281,89 @@ html.dark header.nav-transparent {
     border-color: transparent !important;
 }
 
-html.dark header.nav-transparent input[type="text"] {
-    background-color: rgba(0, 0, 0, 0.35) !important;
-    border-color: rgba(255, 255, 255, 0.25) !important;
-    color: #ffffff !important;
-}
-
 html.dark .mobile-dock {
-    background-color: rgba(18, 25, 32, 0.96) !important;
-    border-color: #24303c !important;
-    box-shadow: 0 -8px 24px -10px rgba(0, 0, 0, 0.55) !important;
+    background-color: rgba(17, 23, 29, 0.96) !important;
+    border-color: var(--bc-dark-border) !important;
+    box-shadow: 0 -8px 24px -10px rgba(0, 0, 0, 0.6) !important;
 }
 
 html.dark .mobile-dock .ring-\[\#faf7f0\] {
-    --tw-ring-color: #121920 !important;
+    --tw-ring-color: #11171d !important;
 }
 
-/* Surfaces */
-html.dark .bg-white,
-html.dark .bg-white\/95,
-html.dark .bg-white\/90,
-html.dark .bg-white\/85,
-html.dark .bg-white\/80,
-html.dark .bg-white\/75,
-html.dark .bg-white\/70,
-html.dark .bg-white\/60,
-html.dark .bg-white\/50 {
-    background-color: #16202a !important;
+/* Primary elevated surfaces (cards, modals, dropdowns) — respect explicit dark:bg-* */
+html.dark .bg-white:not([class*="dark:bg-"]),
+html.dark .bg-white\/95:not([class*="dark:bg-"]),
+html.dark .bg-white\/90:not([class*="dark:bg-"]),
+html.dark .bg-white\/85:not([class*="dark:bg-"]),
+html.dark .bg-white\/80:not([class*="dark:bg-"]),
+html.dark .bg-white\/75:not([class*="dark:bg-"]),
+html.dark .bg-white\/70:not([class*="dark:bg-"]),
+html.dark .bg-white\/60:not([class*="dark:bg-"]),
+html.dark .bg-white\/50:not([class*="dark:bg-"]) {
+    background-color: var(--bc-dark-surface) !important;
 }
 
-html.dark .bg-\[\#f6f1e8\],
-html.dark .bg-\[\#faf7f0\],
-html.dark .bg-\[\#fbf9f4\],
-html.dark .bg-\[\#f1ebd8\],
-html.dark .bg-\[\#ede6d6\],
-html.dark .bg-\[\#eaddc2\] {
-    background-color: #1c2834 !important;
+/* Secondary / nested surfaces, chips, skeletons — respect explicit dark:bg-* */
+html.dark .bg-\[\#f6f1e8\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#f6f1e8\]\/95:not([class*="dark:bg-"]),
+html.dark .bg-\[\#f6f1e8\]\/80:not([class*="dark:bg-"]),
+html.dark .bg-\[\#faf7f0\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#faf7f0\]\/95:not([class*="dark:bg-"]),
+html.dark .bg-\[\#fbf9f4\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#f3ecde\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#f3ecde\]\/75:not([class*="dark:bg-"]),
+html.dark .bg-\[\#f1ebd8\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#ede6d6\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#ece6d7\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#e6dfcd\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#eaddc2\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#e0d9c8\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#f6ecda\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#e2e8f0\]:not([class*="dark:bg-"]) {
+    background-color: var(--bc-dark-surface-2) !important;
 }
 
+/* Keep dark-filled micro buttons (play circle, pagination Go) readable on dark cards */
+html.dark .bg-\[\#172a37\]:not([class*="dark:bg-"]) {
+    background-color: var(--bc-dark-surface-3) !important;
+}
+
+/* Frosted-glass secondary CTA on hero banners (consistent in light & dark) */
+.hero-glass-btn {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08)) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    color: #ffffff !important;
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 20px -6px rgba(0, 0, 0, 0.35);
+}
+
+.hero-glass-btn:hover {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.14)) !important;
+    border-color: rgba(255, 255, 255, 0.48) !important;
+}
+
+/* Keep hero primary CTA crisp white on top of dark hero imagery in dark mode */
+html.dark .hero-mobile-btn-primary {
+    background-color: #ffffff !important;
+    color: #172a37 !important;
+}
+
+html.dark .hero-mobile-btn-primary:hover {
+    background-color: #f97316 !important;
+    color: #ffffff !important;
+}
+
+/* Hover surfaces */
 html.dark .hover\:bg-\[\#f6f1e8\]:hover,
+html.dark .hover\:bg-\[\#f6f1e8\]\/90:hover,
+html.dark .hover\:bg-\[\#f6f1e8\]\/80:hover,
+html.dark .hover\:bg-\[\#f6f1e8\]\/70:hover,
+html.dark .hover\:bg-\[\#f6f1e8\]\/60:hover,
+html.dark .hover\:bg-\[\#f6f1e8\]\/50:hover,
 html.dark .hover\:bg-\[\#faf6ee\]:hover,
+html.dark .hover\:bg-\[\#faf7f0\]:hover,
 html.dark .hover\:bg-\[\#fbf9f4\]:hover,
 html.dark .hover\:bg-\[\#f6ecda\]:hover,
 html.dark .hover\:bg-\[\#f6ecda\]\/60:hover,
@@ -270,7 +372,12 @@ html.dark .hover\:bg-\[\#fde68a\]\/60:hover,
 html.dark .hover\:bg-white:hover,
 html.dark .hover\:bg-white\/70:hover,
 html.dark .hover\:bg-white\/80:hover {
-    background-color: #233240 !important;
+    background-color: var(--bc-dark-surface-3) !important;
+}
+
+/* Prevent focus:bg-white from flashing bright white in dark mode */
+html.dark .focus\:bg-white:focus:not([class*="dark:bg-"]) {
+    background-color: var(--bc-dark-surface-2) !important;
 }
 
 /* Warm amber / warning surfaces in dark mode */
@@ -278,105 +385,172 @@ html.dark .bg-\[\#fef3c7\],
 html.dark .bg-\[\#fffbeb\],
 html.dark .bg-\[\#fff7ec\],
 html.dark .bg-\[\#fff7ed\],
-html.dark .bg-\[\#fff8ec\] {
+html.dark .bg-\[\#fff8ec\],
+html.dark .bg-\[\#fde68a\] {
     background-color: rgba(245, 158, 11, 0.14) !important;
 }
 
 html.dark .text-\[\#78350f\],
 html.dark .text-\[\#92400e\],
 html.dark .text-\[\#9a3412\],
-html.dark .text-\[\#b45309\] {
+html.dark .text-\[\#b45309\],
+html.dark .text-\[\#b95d23\],
+html.dark .text-\[\#d97706\],
+html.dark .text-amber-700 {
     color: #fde68a !important;
 }
 
-/* Borders */
-html.dark .border-\[\#dcd2bd\],
-html.dark .border-\[\#e0d9c8\],
-html.dark .border-\[\#eaddc2\],
-html.dark .border-\[\#e6decb\],
-html.dark .border-\[\#efe7d6\],
-html.dark .border-\[\#f0d9b5\] {
-    border-color: #293846 !important;
+/* Warm terracotta / orange badges readable on dark surfaces */
+html.dark .text-\[\#c2410c\]:not([class*="dark:text-"]) {
+    color: var(--bc-dark-warm) !important;
+}
+
+/* Borders & dividers — respect explicit dark:border-* */
+html.dark .border-\[\#d6cbb4\]:not([class*="dark:border-"]),
+html.dark .border-\[\#dcd2bd\]:not([class*="dark:border-"]),
+html.dark .border-\[\#dfd5c2\]:not([class*="dark:border-"]),
+html.dark .border-\[\#e0d9c8\]:not([class*="dark:border-"]),
+html.dark .border-\[\#e0d9c8\]\/85:not([class*="dark:border-"]),
+html.dark .border-\[\#e5dcc9\]:not([class*="dark:border-"]),
+html.dark .border-\[\#eaddc2\]:not([class*="dark:border-"]),
+html.dark .border-\[\#e6decb\]:not([class*="dark:border-"]),
+html.dark .border-\[\#efe7d6\]:not([class*="dark:border-"]),
+html.dark .border-\[\#efe8da\]:not([class*="dark:border-"]),
+html.dark .border-\[\#f0d9b5\]:not([class*="dark:border-"]),
+html.dark .border-\[\#f4bb7a\]:not([class*="dark:border-"]),
+html.dark .border-\[\#f5c99b\]:not([class*="dark:border-"]) {
+    border-color: var(--bc-dark-border) !important;
+}
+
+html.dark .divide-\[\#efe8da\] > :not([hidden]) ~ :not([hidden]) {
+    border-color: var(--bc-dark-border) !important;
 }
 
 /* Hover text colors */
-html.dark .hover\:text-\[\#172a37\]:hover {
+html.dark .hover\:text-\[\#172a37\]:hover:not([class*="dark:hover:text-"]) {
     color: #ffffff !important;
 }
 
 html.dark .hover\:text-\[\#0f766e\]:hover,
 html.dark .group:hover .group-hover\:text-\[\#0f766e\] {
-    color: #2dd4bf !important;
+    color: var(--bc-dark-teal) !important;
 }
 
 html.dark .hover\:text-\[\#ea580c\]:hover {
-    color: #fb923c !important;
+    color: var(--bc-dark-warm) !important;
 }
 
-/* Text */
-html.dark .text-\[\#172a37\],
-html.dark .text-\[\#24323f\],
-html.dark .text-\[\#263640\] {
-    color: #f0f5f9 !important;
+/* Text hierarchy — respect explicit dark:text-* */
+html.dark .text-\[\#172a37\]:not([class*="dark:text-"]),
+html.dark .text-\[\#24323f\]:not([class*="dark:text-"]),
+html.dark .text-\[\#263640\]:not([class*="dark:text-"]) {
+    color: var(--bc-dark-text) !important;
 }
 
-html.dark .text-\[\#37474f\],
-html.dark .text-\[\#4c5b54\],
-html.dark .text-\[\#5f6b63\] {
-    color: #c2cfd9 !important;
+html.dark .text-\[\#37474f\]:not([class*="dark:text-"]),
+html.dark .text-\[\#4c5b54\]:not([class*="dark:text-"]),
+html.dark .text-\[\#526059\]:not([class*="dark:text-"]),
+html.dark .text-\[\#5f6b63\]:not([class*="dark:text-"]),
+html.dark .text-gray-600:not([class*="dark:text-"]) {
+    color: var(--bc-dark-text-secondary) !important;
 }
 
-html.dark .text-\[\#6f7e75\],
-html.dark .text-\[\#7b8a82\],
-html.dark .text-\[\#84948a\],
-html.dark .text-\[\#9aa29a\] {
-    color: #8c9eab !important;
+html.dark .text-\[\#6b766f\]:not([class*="dark:text-"]),
+html.dark .text-\[\#6f7e75\]:not([class*="dark:text-"]),
+html.dark .text-\[\#7a8a82\]:not([class*="dark:text-"]),
+html.dark .text-\[\#7b8a82\]:not([class*="dark:text-"]),
+html.dark .text-\[\#84948a\]:not([class*="dark:text-"]),
+html.dark .text-\[\#98a69d\]:not([class*="dark:text-"]),
+html.dark .text-\[\#9aa29a\]:not([class*="dark:text-"]),
+html.dark .text-\[\#b0bab4\]:not([class*="dark:text-"]),
+html.dark .text-\[\#c1cbbb\]:not([class*="dark:text-"]),
+html.dark .text-gray-400:not([class*="dark:text-"]) {
+    color: var(--bc-dark-text-muted) !important;
 }
 
-/* Inputs & custom pill controls */
-html.dark input[type="text"],
-html.dark input[type="number"],
+/* Inputs & custom pill controls — unified across text/password/search/number */
+html.dark input[type="text"]:not([class*="dark:bg-"]):not(.bg-transparent),
+html.dark input[type="password"]:not([class*="dark:bg-"]):not(.bg-transparent),
+html.dark input[type="search"]:not([class*="dark:bg-"]):not(.bg-transparent),
+html.dark input[type="number"]:not([class*="dark:bg-"]):not(.bg-transparent),
 html.dark .pill-btn {
-    background-color: #1c2834 !important;
-    border-color: #2b3b4a !important;
-    color: #f0f5f9 !important;
+    background-color: var(--bc-dark-surface-2) !important;
+    border-color: var(--bc-dark-border-strong) !important;
+    color: var(--bc-dark-text) !important;
+}
+
+/* Keep hero topbar search bar transparent & frosted in dark mode (higher specificity than general input rule) */
+html.dark header.nav-transparent input[type="text"]:not(.bg-transparent),
+html.dark header.nav-transparent input[type="search"]:not(.bg-transparent) {
+    background-color: rgba(0, 0, 0, 0.3) !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+}
+
+html.dark header.nav-transparent input[type="text"]:focus,
+html.dark header.nav-transparent input[type="search"]:focus {
+    background-color: rgba(0, 0, 0, 0.46) !important;
+    border-color: rgba(255, 255, 255, 0.4) !important;
+}
+
+html.dark header.nav-transparent input::placeholder {
+    color: rgba(255, 255, 255, 0.65) !important;
+}
+
+html.dark input::placeholder {
+    color: var(--bc-dark-text-muted);
 }
 
 html.dark .pill-menu {
-    background-color: #16202a !important;
-    border-color: #293846 !important;
+    background-color: var(--bc-dark-surface) !important;
+    border-color: var(--bc-dark-border) !important;
 }
 
 html.dark .pill-option {
-    color: #c2cfd9 !important;
+    color: var(--bc-dark-text-secondary) !important;
 }
 
 html.dark .pill-option:hover {
-    background-color: #233240 !important;
+    background-color: var(--bc-dark-surface-3) !important;
     color: #ffffff !important;
 }
 
 html.dark .pill-option.is-active {
-    background-color: #0f766e !important;
+    background-color: var(--bc-dark-teal-solid) !important;
     color: #ffffff !important;
 }
 
 /* Keep solid teal/orange buttons crisp in dark mode */
 html.dark .bg-\[\#0f766e\] {
-    background-color: #0f766e !important;
+    background-color: var(--bc-dark-teal-solid) !important;
 }
 
-html.dark .text-\[\#0f766e\] {
-    color: #2dd4bf !important;
+html.dark .text-\[\#0f766e\]:not([class*="dark:text-"]),
+html.dark .text-\[\#115e59\]:not([class*="dark:text-"]),
+html.dark .text-\[\#166534\]:not([class*="dark:text-"]) {
+    color: var(--bc-dark-teal) !important;
 }
 
 html.dark .bg-\[\#0f766e\] .text-\[\#0f766e\] {
-    color: #0f766e !important;
+    color: var(--bc-dark-teal-solid) !important;
 }
 
-/* Scrollbar in dark mode */
-html.dark ::-webkit-scrollbar-track {
-    background: rgba(255, 255, 255, 0.05);
+/* Scrollbars in dark mode */
+html.dark ::-webkit-scrollbar-track,
+html.dark .custom-scroll::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.04) !important;
+}
+
+html.dark ::-webkit-scrollbar-thumb,
+html.dark .custom-scroll::-webkit-scrollbar-thumb {
+    background: #14b8a6;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover,
+html.dark .custom-scroll::-webkit-scrollbar-thumb:hover {
+    background: #2dd4bf;
 }
 
 html.dark,
