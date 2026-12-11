@@ -485,22 +485,6 @@
                                         <span>Login</span>
                                     </a>
                                 </div>
-
-                                <div class="flex items-center justify-between border-t border-[#e5dcc9] pt-2.5 text-[11px] dark:border-[#23323e]">
-                                    <button type="button" @click="exportLocalData()"
-                                            class="inline-flex items-center gap-1 font-semibold text-[#5f6b63] transition hover:text-[#0f766e] dark:text-[#8ea1af] dark:hover:text-[#2dd4bf]">
-                                        <span class="text-[13px]" data-lucide="download"></span>
-                                        <span>Export JSON</span>
-                                    </button>
-                                    <label class="inline-flex cursor-pointer items-center gap-1 font-semibold text-[#5f6b63] transition hover:text-[#0f766e] dark:text-[#8ea1af] dark:hover:text-[#2dd4bf]">
-                                        <span class="text-[13px]" data-lucide="upload"></span>
-                                        <span>Import JSON</span>
-                                        <input type="file" accept="application/json,.json" class="hidden" @change="importLocalData($event)">
-                                    </label>
-                                </div>
-                                <p x-show="dataStatusMsg" x-cloak class="text-[11px] font-semibold"
-                                   :class="dataStatusType === 'error' ? 'text-red-500' : 'text-[#0f766e] dark:text-[#2dd4bf]'"
-                                   x-text="dataStatusMsg"></p>
                             </div>
                         </template>
 
@@ -541,19 +525,14 @@
                                     </button>
                                 </div>
 
-                                <div class="flex items-center justify-between gap-2 border-t border-[#e5dcc9] pt-3 dark:border-[#23323e]">
+                                <div class="grid grid-cols-2 gap-2 border-t border-[#e5dcc9] pt-3 dark:border-[#23323e]">
                                     <button type="button" @click="syncToServer('merge', true)"
-                                            class="inline-flex items-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 py-2 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#cbd5df] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                                            class="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#cbd5df] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
                                         <span class="text-[14px]" data-lucide="refresh-cw"></span>
-                                        <span>Sync</span>
-                                    </button>
-                                    <button type="button" @click="exportLocalData()"
-                                            class="inline-flex items-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 py-2 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#2a3b48] dark:bg-[#1a252f] dark:text-[#cbd5df] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
-                                        <span class="text-[14px]" data-lucide="download"></span>
-                                        <span>Backup</span>
+                                        <span>Sync Now</span>
                                     </button>
                                     <button type="button" @click="logoutAccount()"
-                                            class="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c]/10 px-3 py-2 text-xs font-bold text-[#c2410c] transition hover:bg-[#ea580c] hover:text-white dark:bg-[#ea580c]/15 dark:text-[#fb923c] dark:hover:bg-[#ea580c] dark:hover:text-white">
+                                            class="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#ea580c]/10 px-3 text-xs font-bold text-[#c2410c] transition hover:bg-[#ea580c] hover:text-white dark:bg-[#ea580c]/15 dark:text-[#fb923c] dark:hover:bg-[#ea580c] dark:hover:text-white">
                                         <span class="text-[14px]" data-lucide="log-out"></span>
                                         <span>Log Out</span>
                                     </button>
