@@ -8,6 +8,7 @@ use App\Services\Manga\Providers\AniListProvider;
 use App\Services\Manga\Providers\AsuraScansProvider;
 use App\Services\Manga\Providers\AtsumaruProvider;
 use App\Services\Manga\Providers\BatoProvider;
+use App\Services\Manga\Providers\KiryuuProvider;
 use App\Services\Manga\Providers\MangaDexProvider;
 use App\Services\Manga\Providers\KomikuProvider;
 use App\Services\Manga\Providers\KomikIndoProvider;
@@ -16,13 +17,15 @@ use App\Services\Manga\Providers\MangaNatoProvider;
 use App\Services\Manga\Providers\MultiSourceProvider;
 use App\Services\Manga\Providers\ShinigamiProvider;
 use App\Services\Metadata\JikanFallbackService;
+use App\Services\Metadata\KitsuCatalogService;
+use App\Services\Metadata\MangaUpdatesCatalogService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class MangaService
 {
     /** Cache namespace for aggregated chapter lists. Bump after parser changes. */
-    public const CACHE_VERSION = 'v14';
+    public const CACHE_VERSION = 'v15';
 
     protected AniListProvider $aniListProvider;
     protected MangaDexProvider $mangaDexProvider;
@@ -36,7 +39,10 @@ class MangaService
     protected AllAnimeMangaProvider $allAnimeMangaProvider;
     protected BatoProvider $batoProvider;
     protected ShinigamiProvider $shinigamiProvider;
+    protected KiryuuProvider $kiryuuProvider;
     protected JikanFallbackService $jikanFallback;
+    protected KitsuCatalogService $kitsuCatalog;
+    protected MangaUpdatesCatalogService $mangaUpdatesCatalog;
 
     public function __construct(
         ?AniListProvider $aniList = null,
@@ -51,7 +57,10 @@ class MangaService
         ?AllAnimeMangaProvider $allAnimeManga = null,
         ?BatoProvider $bato = null,
         ?ShinigamiProvider $shinigami = null,
-        ?JikanFallbackService $jikan = null
+        ?JikanFallbackService $jikan = null,
+        ?KiryuuProvider $kiryuu = null,
+        ?KitsuCatalogService $kitsu = null,
+        ?MangaUpdatesCatalogService $mangaUpdates = null
     ) {
         $this->aniListProvider = $aniList ?? new AniListProvider();
         $this->mangaDexProvider = $mangaDex ?? new MangaDexProvider();
@@ -65,7 +74,10 @@ class MangaService
         $this->allAnimeMangaProvider = $allAnimeManga ?? new AllAnimeMangaProvider();
         $this->batoProvider = $bato ?? new BatoProvider();
         $this->shinigamiProvider = $shinigami ?? new ShinigamiProvider();
+        $this->kiryuuProvider = $kiryuu ?? new KiryuuProvider();
         $this->jikanFallback = $jikan ?? new JikanFallbackService();
+        $this->kitsuCatalog = $kitsu ?? new KitsuCatalogService();
+        $this->mangaUpdatesCatalog = $mangaUpdates ?? new MangaUpdatesCatalogService();
     }
 
     /**
@@ -133,14 +145,42 @@ class MangaService
             try {
                 $result = $this->jikanFallback->searchManga($query, $page, $limit);
             } catch (\Throwable $e) {
-                Log::error("MangaService Jikan search error: " . $e->getMessage());
-                return [
-                    'data' => [],
-                    'total' => 0,
-                    'page' => $page,
-                    'limit' => $limit,
-                    'totalPages' => 1,
-                ];
+                Log::warning("MangaService Jikan search error: " . $e->getMessage());
+            }
+        }
+
+        // Enrich with MangaUpdates (huge Manhwa/Manhua coverage) & Kitsu when
+        // primary catalogs returned nothing or only a handful of hits on page 1.
+        if (! $genre && ! app()->runningUnitTests() && (empty($result['data']) || ($page === 1 && count($result['data']) < 6))) {
+            $extraItems = [];
+            try {
+                $mu = $this->mangaUpdatesCatalog->searchManga($query, $page, min(12, $limit));
+                $extraItems = array_merge($extraItems, $mu['data'] ?? []);
+            } catch (\Throwable $e) {
+                Log::warning("MangaService MangaUpdates search error: " . $e->getMessage());
+            }
+
+            if (empty($result['data']) && empty($extraItems)) {
+                try {
+                    $kitsu = $this->kitsuCatalog->searchManga($query, $page, min(12, $limit));
+                    $extraItems = array_merge($extraItems, $kitsu['data'] ?? []);
+                } catch (\Throwable $e) {
+                    Log::warning("MangaService Kitsu search error: " . $e->getMessage());
+                }
+            }
+
+            if (! empty($extraItems)) {
+                if (empty($result['data'])) {
+                    $result = [
+                        'data' => $extraItems,
+                        'total' => count($extraItems),
+                        'page' => $page,
+                        'limit' => $limit,
+                        'totalPages' => 1,
+                    ];
+                } else {
+                    $result['data'] = array_merge($result['data'], $extraItems);
+                }
             }
         }
 
@@ -186,6 +226,26 @@ class MangaService
                 $malId = (int) substr($id, 6);
                 if ($malId > 0) {
                     $manga = $this->jikanFallback->getMangaDetail($malId);
+                    if ($manga) {
+                        return $manga;
+                    }
+                }
+            }
+
+            if (str_starts_with($id, 'mu_')) {
+                $muId = (int) substr($id, 3);
+                if ($muId > 0) {
+                    $manga = $this->mangaUpdatesCatalog->getMangaDetail($muId);
+                    if ($manga) {
+                        return $manga;
+                    }
+                }
+            }
+
+            if (str_starts_with($id, 'kitsu_m_')) {
+                $kitsuId = (int) substr($id, 8);
+                if ($kitsuId > 0) {
+                    $manga = $this->kitsuCatalog->getMangaDetail($kitsuId);
                     if ($manga) {
                         return $manga;
                     }
@@ -372,6 +432,16 @@ class MangaService
                     }
                 } catch (\Throwable $e) {
                     Log::warning("Shinigami chapter fetch failed: " . $e->getMessage());
+                }
+
+                // Indonesian Source 4: Kiryuu (Manga/Manhwa/Manhua ID)
+                try {
+                    if ($hasTime() && count($indoChapters) + $dexIndoCount < $enoughChapters) {
+                        $kiryuu = $this->kiryuuProvider->getChapters($title, $altTitles);
+                        $indoChapters = array_merge($indoChapters, $kiryuu);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("Kiryuu chapter fetch failed: " . $e->getMessage());
                 }
 
                 // Indonesian Source 4: MultiSource (Bacakomik, WestManga)
@@ -580,6 +650,9 @@ class MangaService
             }
             if ($source === 'KomikIndo' || str_starts_with($chapterId, 'kmd_')) {
                 return $this->komikIndoProvider->getChapterPages($chapterId);
+            }
+            if ($source === 'Kiryuu' || str_starts_with($chapterId, 'kry_')) {
+                return $this->kiryuuProvider->getChapterPages($chapterId);
             }
             if (str_starts_with($chapterId, 'shn2_') || $source === 'Komikcast') {
                 return $this->shinigamiProvider->getChapterPages($chapterId);

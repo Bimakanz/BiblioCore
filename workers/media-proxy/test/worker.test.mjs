@@ -172,3 +172,25 @@ test('image endpoint rejects HTML responses and applies manga referer', async ()
   );
   assert.equal(badRes.status, 502);
 });
+
+test('subtitle endpoint converts SRT to WebVTT automatically', async () => {
+  const token = await signPayload(
+    { u: 'https://subs5.strem.io/en/download/subencoding-stremio-utf8/src-api/file/123', r: null },
+    SECRET
+  );
+
+  const mockFetch = async () =>
+    new Response('\uFEFF1\r\n00:00:01,876 --> 00:00:05,422\r\nHalo Dunia\r\n', { status: 200 });
+
+  const res = await handleRequest(
+    new Request(`https://proxy.example.workers.dev/subtitle?t=${encodeURIComponent(token)}`),
+    ENV,
+    mockFetch
+  );
+
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') || '', /text\/vtt/i);
+  const body = await res.text();
+  assert.ok(body.startsWith('WEBVTT\n\n'));
+  assert.match(body, /00:00:01\.876 --> 00:00:05\.422/);
+});

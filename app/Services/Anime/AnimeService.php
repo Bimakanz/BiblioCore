@@ -3,6 +3,7 @@
 namespace App\Services\Anime;
 
 use App\Services\Metadata\JikanFallbackService;
+use App\Services\Metadata\KitsuCatalogService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -20,9 +21,12 @@ class AnimeService
 
     protected JikanFallbackService $jikan;
 
-    public function __construct(?JikanFallbackService $jikan = null)
+    protected KitsuCatalogService $kitsu;
+
+    public function __construct(?JikanFallbackService $jikan = null, ?KitsuCatalogService $kitsu = null)
     {
         $this->jikan = $jikan ?? new JikanFallbackService();
+        $this->kitsu = $kitsu ?? new KitsuCatalogService();
     }
 
     protected function query(string $query, array $variables = []): ?array
@@ -205,6 +209,12 @@ class AnimeService
                 if (!empty($fallback['data'])) {
                     return $fallback;
                 }
+                if (! app()->runningUnitTests()) {
+                    $kitsuFallback = $this->kitsu->searchAnime($query, $page, min(20, $limit));
+                    if (!empty($kitsuFallback['data'])) {
+                        return $kitsuFallback;
+                    }
+                }
             }
             return $pageResult;
         });
@@ -370,6 +380,17 @@ class AnimeService
 
     public function getDetail(string $id): ?array
     {
+        if (str_starts_with($id, 'kitsu_')) {
+            $kitsuId = (int) substr($id, 6);
+            if ($kitsuId <= 0) {
+                return null;
+            }
+            $kitsuDetail = $this->kitsu->getAnimeDetail($kitsuId);
+            if ($kitsuDetail) {
+                return $kitsuDetail;
+            }
+        }
+
         if (str_starts_with($id, 'mal_')) {
             $malId = (int) substr($id, 4);
             if ($malId <= 0) {

@@ -52,6 +52,9 @@ class AnimeExtraSources
     /** Indonesian hard-subtitled MP4 library (Oploverz, non-Cloudflare Blogger MP4). */
     protected OploverzSource $oploverz;
 
+    /** Indonesian hard-subtitled MP4 library (Otakudesu, non-Cloudflare Desustream/Archive MP4). */
+    protected OtakudesuSource $otakudesu;
+
     public function __construct(
         ?AnikotoSource $anikoto = null,
         ?AnimeHeavenSource $animeHeaven = null,
@@ -61,7 +64,8 @@ class AnimeExtraSources
         ?AnimasuSource $animasu = null,
         ?OploverzSource $oploverz = null,
         ?AllAnimeSource $allAnime = null,
-        ?KuhiSource $kuhi = null
+        ?KuhiSource $kuhi = null,
+        ?OtakudesuSource $otakudesu = null
     ) {
         // HiAnime shut down in 2026 and the old public wrapper now answers
         // 503 "Service Suspended". The code path stays available for a
@@ -83,6 +87,7 @@ class AnimeExtraSources
         $this->kuramanime = $kuramanime ?? new KuramanimeSource();
         $this->samehadaku = $samehadaku ?? new SamehadakuSource();
         $this->oploverz = $oploverz ?? new OploverzSource();
+        $this->otakudesu = $otakudesu ?? new OtakudesuSource();
     }
 
     protected function isLocalHost(string $url): bool
@@ -365,6 +370,32 @@ class AnimeExtraSources
     }
 
     /**
+     * Indonesian hard-subtitled episodes from Otakudesu (MP4, subtitles burned in).
+     *
+     * @param  array<string, mixed>  $anime
+     * @return array<int, array<string, mixed>>
+     */
+    public function otakudesuEpisodes(array $anime): array
+    {
+        return $this->otakudesu->episodesFor($anime);
+    }
+
+    /** Resolve an "od|..." reference into direct MP4 sources. */
+    public function otakudesuStream(string $reference): ?array
+    {
+        return $this->otakudesu->streamFor($reference);
+    }
+
+    /**
+     * @param  array<string, mixed>  $anime
+     * @return array<string, mixed>|null
+     */
+    public function otakudesuStreamFor(array $anime, int $number): ?array
+    {
+        return $this->otakudesu->streamForEpisode($anime, $number);
+    }
+
+    /**
      * Last failure code per hardsub source (for diagnosing fallback misses).
      *
      * @return array<string, string|null>
@@ -374,6 +405,7 @@ class AnimeExtraSources
         return array_filter([
             'ng' => $this->nimegami->lastError(),
             'op' => $this->oploverz->lastError(),
+            'od' => $this->otakudesu->lastError(),
             'am' => $this->animasu->lastError(),
             'sd' => $this->samehadaku->lastError(),
         ], fn ($v) => $v !== null);
@@ -434,7 +466,7 @@ class AnimeExtraSources
             ];
         }
 
-        if ($this->nimegami->enabled() || $this->oploverz->enabled() || $this->animasu->enabled() || $this->kuramanime->enabled() || $this->samehadaku->enabled()) {
+        if ($this->nimegami->enabled() || $this->oploverz->enabled() || $this->otakudesu->enabled() || $this->animasu->enabled() || $this->kuramanime->enabled() || $this->samehadaku->enabled()) {
             $modes[] = [
                 'id' => 'id',
                 'label' => 'Burned-in · ID',

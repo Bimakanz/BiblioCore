@@ -7,6 +7,7 @@ use App\Services\Anime\AnimeProxyService;
 use App\Services\Anime\AnimeService;
 use App\Services\Anime\AnimeStreamProvider;
 use App\Services\Anime\AniSkipService;
+use App\Services\Anime\OpenSubtitlesSource;
 use App\Services\Anime\SubtitleLanguageDetector;
 use App\Services\Anime\SubtitleTranslator;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class AnimeController extends Controller
         protected AnimeExtraSources $extraSources,
         protected AnimeProxyService $proxyService,
         protected AniSkipService $aniSkipService,
+        protected OpenSubtitlesSource $openSubtitles,
     ) {}
 
     /** Instant live search for the header search bar (anime mode). */
@@ -512,6 +514,41 @@ class AnimeController extends Controller
             }
         ));
 
+        // Attach a free human-translated Indonesian soft-subtitle track from
+        // OpenSubtitles (Stremio v3) whenever the streaming provider didn't
+        // already ship a native Indonesian track.
+        $hasNativeIndonesian = false;
+        foreach ($stream['subtitles'] as $sub) {
+            $lbl = strtolower((string) ($sub['label'] ?? ''));
+            $lng = strtolower((string) ($sub['lang'] ?? ''));
+            if ($lng === 'id' || $lng === 'ind' || str_contains($lbl, 'indonesia')) {
+                $hasNativeIndonesian = true;
+                break;
+            }
+        }
+        if (! $hasNativeIndonesian && ! app()->runningUnitTests() && $numericId > 0 && $episodeNumber >= 1) {
+            try {
+                $crossIds = $this->extraSources->ids($numericId);
+                $imdbId = (string) ($crossIds['imdbId'] ?? '');
+                if ($imdbId !== '') {
+                    $cachedTitles = Cache::get("anime_titles_{$numericId}");
+                    $titles = is_array($cachedTitles) ? $cachedTitles : [];
+                    $expectedEps = (int) Cache::get("anime_ep_count_{$numericId}", 0);
+                    $idTrack = $this->openSubtitles->indonesianTrackFor(
+                        $imdbId,
+                        $episodeNumber,
+                        $titles,
+                        $expectedEps === 1
+                    );
+                    if ($idTrack !== null) {
+                        $stream['subtitles'][] = $idTrack;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::debug('OpenSubtitles ID lookup skipped: ' . $e->getMessage());
+            }
+        }
+
         $proxyKey = md5($episodeId . '|' . ($stream['provider'] ?? $server ?? 'default'));
         $subtitleUrls = array_map(fn ($s) => $s['url'], $stream['subtitles']);
         Cache::put('anime_proxy_' . $proxyKey, [
@@ -795,6 +832,9 @@ class AnimeController extends Controller
         $ext = strtolower(pathinfo((string) parse_url($entry['url'], PHP_URL_PATH), PATHINFO_EXTENSION));
         $type = $ext === 'ts' ? 'video/mp2t' : 'application/octet-stream';
 
+        // Convert SRT tracks (e.g. OpenSubtitles) into WebVTT automatically.
+        $content = OpenSubtitlesSource::srtToVtt($content);
+
         return response($content)
             ->header('Content-Type', $type)
             ->header('Access-Control-Allow-Origin', '*')
@@ -889,6 +929,9 @@ class AnimeController extends Controller
                 ->header('Content-Type', 'text/vtt; charset=utf-8')
                 ->header('Cache-Control', 'public, max-age=3600, s-maxage=86400');
         }
+
+        // Convert SRT tracks (e.g. OpenSubtitles) into WebVTT automatically.
+        $content = OpenSubtitlesSource::srtToVtt($content);
 
         return response($content)
             ->header('Content-Type', 'text/vtt; charset=utf-8')

@@ -373,11 +373,12 @@ $headers = ['Accept: application/json'];
         // work even when every soft-sub provider is missing an English track.
         // Dub requests are skipped because all hardsub libraries are sub-only.
         if (empty($byNumber) && $audio === 'sub') {
-            foreach (['animeheaven', 'nimegami', 'oploverz', 'animasu', 'kuramanime', 'samehadaku'] as $source) {
+            foreach (['animeheaven', 'nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $source) {
                 $list = match ($source) {
                     'animeheaven' => $this->extra->animeHeavenEpisodes($anime ?? [], $anilistId),
                     'nimegami' => $this->extra->nimegamiEpisodes($anime ?? []),
                     'oploverz' => $this->extra->oploverzEpisodes($anime ?? []),
+                    'otakudesu' => $this->extra->otakudesuEpisodes($anime ?? []),
                     'animasu' => $this->extra->animasuEpisodes($anime ?? []),
                     'kuramanime' => $this->extra->kuramanimeEpisodes($anime ?? []),
                     default => $this->extra->samehadakuEpisodes($anime ?? []),
@@ -561,6 +562,7 @@ $headers = ['Accept: application/json'];
             && ! str_starts_with($reference, 'ah|')
             && ! str_starts_with($reference, 'ng|')
             && ! str_starts_with($reference, 'op|')
+            && ! str_starts_with($reference, 'od|')
             && ! str_starts_with($reference, 'am|')
             && ! str_starts_with($reference, 'km|')
             && ! str_starts_with($reference, 'sd|')) {
@@ -585,6 +587,8 @@ $headers = ['Accept: application/json'];
             $stream = $this->extra->nimegamiStream($reference);
         } elseif (str_starts_with($reference, 'op|')) {
             $stream = $this->extra->oploverzStream($reference);
+        } elseif (str_starts_with($reference, 'od|')) {
+            $stream = $this->extra->otakudesuStream($reference);
         } elseif (str_starts_with($reference, 'am|')) {
             $stream = $this->extra->animasuStream($reference);
         } elseif (str_starts_with($reference, 'km|')) {
@@ -778,13 +782,14 @@ $headers = ['Accept: application/json'];
             // so a missing/slow title fails over cleanly instead of stalling
             // for 30-60 seconds before falling back to Standard.
             $deadline = microtime(true) + 10.0;
-            foreach (['nimegami', 'oploverz', 'animasu', 'kuramanime', 'samehadaku'] as $idx => $idSource) {
+            foreach (['nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $idx => $idSource) {
                 if ($idx > 0 && microtime(true) >= $deadline) {
                     break;
                 }
                 $stream = match ($idSource) {
                     'nimegami' => $this->extra->nimegamiStreamFor($anime, $number),
                     'oploverz' => $this->extra->oploverzStreamFor($anime, $number),
+                    'otakudesu' => $this->extra->otakudesuStreamFor($anime, $number),
                     'animasu' => $this->extra->animasuStreamFor($anime, $number),
                     'kuramanime' => $this->extra->kuramanimeStreamFor($anime, $number),
                     default => $this->extra->samehadakuStreamFor($anime, $number),
@@ -797,10 +802,11 @@ $headers = ['Accept: application/json'];
             return null;
         }
 
-        if (in_array($source, ['nimegami', 'oploverz', 'animasu', 'kuramanime', 'samehadaku'], true)) {
+        if (in_array($source, ['nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'], true)) {
             $stream = match ($source) {
                 'nimegami' => $this->extra->nimegamiStreamFor($anime, $number),
                 'oploverz' => $this->extra->oploverzStreamFor($anime, $number),
+                'otakudesu' => $this->extra->otakudesuStreamFor($anime, $number),
                 'animasu' => $this->extra->animasuStreamFor($anime, $number),
                 'kuramanime' => $this->extra->kuramanimeStreamFor($anime, $number),
                 default => $this->extra->samehadakuStreamFor($anime, $number),
@@ -1066,11 +1072,12 @@ $headers = ['Accept: application/json'];
                     }
                 } elseif ($modeId === 'id') {
                     $foundId = false;
-                    foreach (['nimegami', 'oploverz', 'animasu', 'kuramanime', 'samehadaku'] as $idSource) {
+                    foreach (['nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $idSource) {
                         try {
                             $eps = match ($idSource) {
                                 'nimegami' => $this->extra->nimegamiEpisodes($anime),
                                 'oploverz' => $this->extra->oploverzEpisodes($anime),
+                                'otakudesu' => $this->extra->otakudesuEpisodes($anime),
                                 'animasu' => $this->extra->animasuEpisodes($anime),
                                 'kuramanime' => $this->extra->kuramanimeEpisodes($anime),
                                 default => $this->extra->samehadakuEpisodes($anime),

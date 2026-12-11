@@ -392,8 +392,8 @@ async function handleSubtitle(tokenData, env, fetchImpl) {
     return errorResponse('Unable to fetch subtitle.', 502, env);
   }
 
-  const content = await upstream.text();
-  if (content.includes('#xywh=') || content.includes('thumbnails/sprite')) {
+  const raw = await upstream.text();
+  if (raw.includes('#xywh=') || raw.includes('thumbnails/sprite')) {
     return new Response('WEBVTT\n\n', {
       status: 200,
       headers: {
@@ -403,6 +403,12 @@ async function handleSubtitle(tokenData, env, fetchImpl) {
       },
     });
   }
+
+  // Convert SubRip (.srt) tracks (e.g. OpenSubtitles) into WebVTT on the fly.
+  const cleaned = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const content = /^\s*WEBVTT\b/i.test(cleaned)
+    ? cleaned
+    : 'WEBVTT\n\n' + cleaned.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2 --> $3.$4').replace(/^\n+/, '');
 
   return new Response(content, {
     status: 200,
