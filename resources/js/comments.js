@@ -119,6 +119,7 @@ export function biblioComments(config = {}) {
         confirmDeleteId: null,
         lightboxUrl: null,
         _deleteTimer: null,
+        _hasLoadedOnce: false,
 
         init() {
             window.addEventListener('biblio:auth-updated', (ev) => {
@@ -135,17 +136,41 @@ export function biblioComments(config = {}) {
                 if (nextEp !== this.episodeKey) {
                     this.episodeKey = nextEp;
                     this.replyToId = null;
-                    this.load(1, false);
+                    if (this._hasLoadedOnce) {
+                        this.load(1, false);
+                    }
                 }
             });
 
-            if (!window.__biblioAuth?.checked) {
+            // Only fetch /account/me standalone on pages without biblioShell (e.g. manga reader)
+            const hasShell = !!document.body?.getAttribute('x-data')?.includes('biblioShell');
+            if (!window.__biblioAuth?.checked && !hasShell) {
                 this.hydrateStandaloneAuth();
             }
 
             if (config.deferLoad) {
                 this.loading = false;
+                return;
+            }
+
+            // Lazy-load comments when scrolled near viewport so video player / stream gets full bandwidth first
+            if (typeof window.IntersectionObserver === 'function' && this.$el) {
+                this.loading = false;
+                const observer = new IntersectionObserver(
+                    (entries) => {
+                        if (entries.some((e) => e.isIntersecting)) {
+                            observer.disconnect();
+                            if (!this._hasLoadedOnce) {
+                                this._hasLoadedOnce = true;
+                                this.load(1, false);
+                            }
+                        }
+                    },
+                    { rootMargin: '250px 0px' }
+                );
+                observer.observe(this.$el);
             } else {
+                this._hasLoadedOnce = true;
                 this.load(1, false);
             }
         },
@@ -191,6 +216,7 @@ export function biblioComments(config = {}) {
 
         async load(page = 1, append = false) {
             if (!this.mediaId) return;
+            this._hasLoadedOnce = true;
             if (append) {
                 this.loadingMore = true;
             } else {

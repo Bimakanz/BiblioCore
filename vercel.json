@@ -54,7 +54,7 @@
     "APP_ROUTES_CACHE": "/tmp/routes.php",
     "APP_SERVICES_CACHE": "/tmp/services.php",
     "VIEW_COMPILED_PATH": "/tmp/storage/framework/views",
-    "CACHE_STORE": "redis",
+    "CACHE_STORE": "file",
     "REDIS_CLIENT": "phpredis",
     "REDIS_CACHE_DB": "0",
     "REDIS_TIMEOUT": "2",

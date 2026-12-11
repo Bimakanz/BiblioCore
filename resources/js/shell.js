@@ -314,7 +314,8 @@ export function biblioShell(isAnimeMode = false) {
                 this.flushPendingSync(false);
                 return;
             }
-            this._syncTimer = setTimeout(() => this.flushPendingSync(false), 1500);
+            const delayMs = this._pendingSyncMode === 'replace' ? 2000 : 10000;
+            this._syncTimer = setTimeout(() => this.flushPendingSync(false), delayMs);
         },
 
         flushPendingSync(useKeepalive = false) {

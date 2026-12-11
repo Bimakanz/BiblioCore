@@ -48,7 +48,7 @@ class AppServiceProvider extends ServiceProvider
             }
         }
 
-        if (! $hasClient || $host === '') {
+        if (! $hasClient || $host === '' || (env('VERCEL') && in_array($host, ['127.0.0.1', 'localhost'], true))) {
             $this->useFileCache();
             return;
         }
