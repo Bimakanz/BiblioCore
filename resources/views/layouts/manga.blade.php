@@ -331,16 +331,20 @@
                     <!-- Mobile/tablet Profile button -->
                     <div class="relative lg:hidden" @click.away="profileMenuOpen = false">
                         <button type="button" @click="toggleProfileMenu()"
-                                class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e]"
+                                class="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e]"
                                 :class="{
-                                    '!border-[#0f766e] !bg-[#0f766e] !text-white': authUser && !profileMenuOpen,
-                                    '!border-[#0f766e] text-[#0f766e]': profileMenuOpen,
+                                    '!border-[#0f766e] !bg-[#0f766e] !text-white': authUser && !authUser.avatarUrl && !profileMenuOpen,
+                                    '!border-[#0f766e]': authUser && authUser.avatarUrl,
+                                    '!border-[#0f766e] text-[#0f766e]': profileMenuOpen && !authUser,
                                     @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md': !scrolled && !authUser && !profileMenuOpen @endif
                                 }"
                                 :aria-label="authUser ? ('Profile ' + authUser.username) : 'Account'"
                                 aria-haspopup="true"
                                 :aria-expanded="profileMenuOpen ? 'true' : 'false'">
-                            <template x-if="authUser">
+                            <template x-if="authUser && authUser.avatarUrl">
+                                <img :src="authUser.avatarUrl" :alt="authUser.username" class="h-full w-full object-cover" />
+                            </template>
+                            <template x-if="authUser && !authUser.avatarUrl">
                                 <span class="text-xs font-extrabold tracking-tight" x-text="authUser.initials"></span>
                             </template>
                             <template x-if="!authUser">
@@ -394,7 +398,10 @@
                                     }"
                                     aria-haspopup="true"
                                     :aria-expanded="profileMenuOpen ? 'true' : 'false'">
-                                <template x-if="authUser">
+                                <template x-if="authUser && authUser.avatarUrl">
+                                    <img :src="authUser.avatarUrl" :alt="authUser.username" class="h-[22px] w-[22px] rounded-full object-cover ring-2 ring-[#0f766e]/40" />
+                                </template>
+                                <template x-if="authUser && !authUser.avatarUrl">
                                     <span class="grid h-[22px] w-[22px] place-items-center rounded-full bg-[#0f766e] text-[10px] font-extrabold leading-none text-white ring-2 ring-[#0f766e]/25" x-text="authUser.initials"></span>
                                 </template>
                                 <template x-if="!authUser">
@@ -458,14 +465,24 @@
                         <template x-if="authUser">
                             <div class="space-y-4">
                                 <div class="flex items-center gap-3">
-                                    <div class="grid h-11 w-11 flex-shrink-0 place-items-center rounded-xl bg-[#0f766e] text-sm font-extrabold text-white shadow-sm"
-                                         x-text="authUser.initials"></div>
+                                    <button type="button" @click="openAvatarModal()" title="Change profile picture"
+                                            class="group relative grid h-12 w-12 flex-shrink-0 place-items-center overflow-hidden rounded-xl bg-[#0f766e] text-sm font-extrabold text-white shadow-sm ring-2 ring-transparent transition hover:ring-[#0f766e] dark:hover:ring-[#2dd4bf]">
+                                        <template x-if="authUser.avatarUrl">
+                                            <img :src="authUser.avatarUrl" :alt="authUser.username" class="h-full w-full object-cover" />
+                                        </template>
+                                        <template x-if="!authUser.avatarUrl">
+                                            <span x-text="authUser.initials"></span>
+                                        </template>
+                                        <span class="absolute inset-0 flex items-center justify-center bg-black/50 text-white opacity-0 transition group-hover:opacity-100">
+                                            <span class="text-[16px]" data-lucide="camera"></span>
+                                        </span>
+                                    </button>
                                     <div class="min-w-0 flex-1">
                                         <p class="truncate text-sm font-extrabold text-[#172a37] dark:text-[#edf2f6]" x-text="'@' + authUser.username"></p>
                                         <div class="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#5f6b63] dark:text-[#7f91a0]">
                                             <span class="inline-block h-1.5 w-1.5 rounded-full"
                                                   :class="syncState === 'syncing' ? 'bg-amber-500' : (syncState === 'error' ? 'bg-red-500' : 'bg-[#0f766e] dark:bg-[#2dd4bf]')"></span>
-                                            <span x-text="syncState === 'syncing' ? 'Syncing...' : (syncState === 'error' ? 'Sync pending' : 'Synced to account')"></span>
+                                            <span x-text="syncState === 'syncing' ? 'Syncing...' : (syncState === 'error' ? 'Sync pending' : 'Auto-synced')"></span>
                                             <template x-if="authUser.joinedAt">
                                                 <span x-text="'· ' + authUser.joinedAt"></span>
                                             </template>
@@ -492,10 +509,10 @@
                                 </div>
 
                                 <div class="grid grid-cols-2 gap-2 border-t border-[#e5dcc9] pt-3 dark:border-[#26323e]">
-                                    <button type="button" @click="syncToServer('merge', true)"
+                                    <button type="button" @click="openAvatarModal()"
                                             class="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#b5c3ce] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
-                                        <span class="text-[14px]" data-lucide="refresh-cw"></span>
-                                        <span>Sync Now</span>
+                                        <span class="text-[14px]" data-lucide="camera"></span>
+                                        <span>Change Photo</span>
                                     </button>
                                     <button type="button" @click="logoutAccount()"
                                             class="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#ea580c]/10 px-3 text-xs font-bold text-[#c2410c] transition hover:bg-[#ea580c] hover:text-white dark:bg-[#ea580c]/15 dark:text-[#fb923c] dark:hover:bg-[#ea580c] dark:hover:text-white">
@@ -775,6 +792,78 @@
                             class="text-xs font-bold hover:underline"
                             :class="confirmClearHistory ? 'text-red-600' : 'text-[#ea580c]'"
                             x-text="confirmClearHistory ? 'Click again to confirm clear' : 'Clear all history'"></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change Profile Picture Modal -->
+    <div x-cloak x-show="avatarModalOpen"
+         role="dialog" aria-modal="true" aria-labelledby="avatarModalTitle"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0">
+        <div class="w-full max-w-sm rounded-3xl border border-[#dcd2bd] bg-[#fbf9f4] p-5 text-[#172a37] shadow-2xl dark:border-[#26323e] dark:bg-[#151c23] dark:text-[#edf2f6]"
+             @click.away="avatarModalOpen = false">
+            <div class="flex items-center justify-between border-b border-[#e5dcc9] pb-3 dark:border-[#26323e]">
+                <div class="flex items-center gap-2">
+                    <span class="text-[18px] text-[#0f766e] dark:text-[#2dd4bf]" data-lucide="camera"></span>
+                    <h3 id="avatarModalTitle" class="text-base font-extrabold">Profile Picture</h3>
+                </div>
+                <button type="button" @click="avatarModalOpen = false" aria-label="Close"
+                        class="rounded-lg p-1 text-[#7f91a0] transition hover:text-[#172a37] dark:hover:text-white">
+                    <span class="text-[18px]" data-lucide="x"></span>
+                </button>
+            </div>
+
+            <div class="mt-5 flex flex-col items-center gap-4">
+                <!-- Live circular preview -->
+                <div class="relative grid h-28 w-28 place-items-center overflow-hidden rounded-full border-2 border-[#0f766e]/40 bg-[#0f766e] text-2xl font-extrabold text-white shadow-md dark:border-[#2dd4bf]/40">
+                    <template x-if="avatarPreview">
+                        <img :src="avatarPreview" alt="Avatar preview" class="h-full w-full object-cover" />
+                    </template>
+                    <template x-if="!avatarPreview">
+                        <span x-text="authUser?.initials || 'U'"></span>
+                    </template>
+                </div>
+
+                <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#d6cbb4] bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-sm transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#edf2f6] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                    <span class="text-[15px]" data-lucide="upload"></span>
+                    <span>Choose Photo</span>
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" @change="onAvatarFilePicked($event)" />
+                </label>
+
+                <p class="text-center text-[11px] text-[#6f7e75] dark:text-[#7f91a0]">
+                    JPG, PNG, or WebP. Automatically cropped to a crisp square.
+                </p>
+
+                <p x-show="avatarError" x-cloak class="text-center text-xs font-semibold text-red-500" x-text="avatarError"></p>
+            </div>
+
+            <div class="mt-5 flex items-center justify-between gap-2 border-t border-[#e5dcc9] pt-4 dark:border-[#26323e]">
+                <button type="button"
+                        x-show="authUser?.avatarUrl || avatarPreview"
+                        :disabled="avatarSaving"
+                        @click="saveAvatar(true)"
+                        class="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-[#c2410c] transition hover:bg-[#ea580c]/10 dark:text-[#fb923c] disabled:opacity-50">
+                    <span class="text-[14px]" data-lucide="trash-2"></span>
+                    <span>Remove</span>
+                </button>
+                <div class="ml-auto flex items-center gap-2">
+                    <button type="button" @click="avatarModalOpen = false"
+                            class="inline-flex h-9 items-center rounded-xl border border-[#dcd2bd] bg-white px-3.5 text-xs font-bold text-[#37474f] transition hover:border-[#0f766e] dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#b5c3ce]">
+                        Cancel
+                    </button>
+                    <button type="button"
+                            :disabled="avatarSaving || !avatarPreview"
+                            @click="saveAvatar(false)"
+                            class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0f766e] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59] disabled:opacity-50">
+                        <span x-text="avatarSaving ? 'Saving...' : 'Save Photo'">Save Photo</span>
+                    </button>
                 </div>
             </div>
         </div>

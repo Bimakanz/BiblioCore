@@ -460,6 +460,9 @@
                         </div>
                     </div>
                 </section>
+
+                {{-- Series Comments --}}
+                <x-comments-section media-type="manga" :media-id="$manga['id']" title="Comments" />
             </div>
 
             {{-- Sidebar --}}

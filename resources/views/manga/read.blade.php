@@ -50,6 +50,7 @@
         progress: 0,
         showMenu: false,
         showChapterList: false,
+        showComments: false,
         chapterQuery: '',
         chapterSortAsc: false,
         chapterLoading: false,
@@ -321,14 +322,16 @@
                 return;
             }
             if (e.key === 'Escape') {
-                if (this.showChapterList) {
+                if (this.showComments) {
+                    this.showComments = false;
+                } else if (this.showChapterList) {
                     this.showChapterList = false;
                 } else if (this.showMenu) {
                     this.showMenu = false;
                 }
                 return;
             }
-            if (this.showChapterList) return;
+            if (this.showChapterList || this.showComments) return;
             if (e.key === 'ArrowRight' && this.mode === 'paged') {
                 e.preventDefault();
                 this.nextPage();
@@ -506,7 +509,11 @@
             }
             this.prefetchedNextChapter = null;
             this.showChapterList = false;
+            this.showComments = false;
             this.chapterLoading = false;
+            window.dispatchEvent(new CustomEvent('biblio-episode-changed', {
+                detail: { mediaType: 'manga', episodeKey: 'ch-' + (this.currentChapter?.chapter || this.currentChapter?.id || '') }
+            }));
             // Re-arm the end-of-chapter trigger for the new chapter.
             this.autoNextArmed = false;
             this.autoNextDone = false;
@@ -841,16 +848,25 @@
                 </span>
             </button>
 
-            <button type="button"
-                    @click="showChapterList = true"
-                    aria-label="Open chapter list"
-                    class="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
-                <span class="font-mono tabular-nums">
-                    Ch. <span x-text="currentChapter.chapter"></span>
-                    <span class="text-white/40">/ <span x-text="latestChapNum"></span></span>
-                </span>
-                <span class="text-sm text-white/55" data-lucide="chevron-down"></span>
-            </button>
+            <div class="flex items-center gap-1.5">
+                <button type="button"
+                        @click="showChapterList = true"
+                        aria-label="Open chapter list"
+                        class="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                    <span class="font-mono tabular-nums">
+                        Ch. <span x-text="currentChapter.chapter"></span>
+                        <span class="text-white/40">/ <span x-text="latestChapNum"></span></span>
+                    </span>
+                    <span class="text-sm text-white/55" data-lucide="chevron-down"></span>
+                </button>
+                <button type="button"
+                        @click="showComments = true; $dispatch('biblio-open-comments')"
+                        aria-label="Chapter comments"
+                        title="Chapter comments"
+                        class="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/85 transition-colors hover:bg-white/12 hover:text-[#2dd4bf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]">
+                    <span class="text-[17px]" data-lucide="message-square"></span>
+                </button>
+            </div>
 
             <button type="button"
                     @click="goToNextChapter()"
@@ -878,6 +894,38 @@
          class="fixed top-6 left-1/2 z-[65] -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#111419]/95 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md">
         <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#2dd4bf]/40 border-t-[#2dd4bf]"></span>
         <span>Loading chapter...</span>
+    </div>
+
+    <!-- 4b. In-Reader Chapter Comments Drawer (non-intrusive) -->
+    <div x-show="showComments" x-cloak role="dialog" aria-modal="true" aria-label="Chapter comments" class="dark fixed inset-0 z-[72]">
+        <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="showComments = false"></div>
+        <aside class="absolute right-0 top-0 flex h-full w-full max-w-md flex-col border-l border-[#26323e] bg-[#151c23] text-[#edf2f6] shadow-2xl"
+               x-transition:enter="transition-transform ease-out duration-200"
+               x-transition:enter-start="translate-x-full"
+               x-transition:enter-end="translate-x-0"
+               x-transition:leave="transition-transform ease-in duration-150"
+               x-transition:leave-start="translate-x-0"
+               x-transition:leave-end="translate-x-full">
+            <div class="flex items-center justify-between gap-2 border-b border-[#26323e] px-4 py-2.5">
+                <p class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#7f91a0]">
+                    Ch. <span x-text="currentChapter.chapter"></span> Discussion
+                </p>
+                <button type="button" @click="showComments = false" aria-label="Close comments"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white">
+                    <span class="text-lg" data-lucide="x"></span>
+                </button>
+            </div>
+            <div class="min-h-0 flex-1">
+                <x-comments-section
+                    media-type="manga"
+                    :media-id="$manga['id']"
+                    :episode-key="'ch-' . ($chapter['chapter'] ?? $chapter['id'] ?? '')"
+                    title="Chapter Comments"
+                    :compact="true"
+                    :defer-load="true"
+                />
+            </div>
+        </aside>
     </div>
 
     <!-- 4. In-Reader Chapter List Drawer -->

@@ -95,6 +95,10 @@ export function biblioShell(isAnimeMode = false) {
         settingsModalOpen: false,
         moreMenuOpen: false,
         profileMenuOpen: false,
+        avatarModalOpen: false,
+        avatarPreview: null,
+        avatarSaving: false,
+        avatarError: '',
         authUser: readUserHint(),
         authChecked: false,
         csrfToken: '',
@@ -231,6 +235,8 @@ export function biblioShell(isAnimeMode = false) {
                 if (data.authenticated && data.user) {
                     this.authUser = data.user;
                     safeWriteJson('biblio_user_hint', data.user);
+                    window.__biblioAuth = { user: data.user, csrfToken: this.csrfToken, checked: true };
+                    window.dispatchEvent(new CustomEvent('biblio:auth-updated', { detail: window.__biblioAuth }));
 
                     const cloud = data.library || {};
                     const localAnimeHist = safeReadJson('biblioanime_history');
@@ -273,6 +279,8 @@ export function biblioShell(isAnimeMode = false) {
                     } catch {
                         // Ignore
                     }
+                    window.__biblioAuth = { user: null, csrfToken: this.csrfToken, checked: true };
+                    window.dispatchEvent(new CustomEvent('biblio:auth-updated', { detail: window.__biblioAuth }));
                 }
             } catch {
                 this.authChecked = true;
@@ -416,12 +424,107 @@ export function biblioShell(isAnimeMode = false) {
             this.historyModalOpen = true;
         },
 
+        openAvatarModal() {
+            if (!this.authUser) return;
+            this.profileMenuOpen = false;
+            this.avatarPreview = this.authUser.avatarUrl || null;
+            this.avatarError = '';
+            this.avatarModalOpen = true;
+            if (typeof window.renderLucideIcons === 'function') {
+                setTimeout(() => window.renderLucideIcons(), 0);
+            }
+        },
+
+        onAvatarFilePicked(event) {
+            const input = event?.target;
+            const file = input?.files?.[0];
+            if (input) input.value = '';
+            if (!file) return;
+
+            this.avatarError = '';
+            const type = (file.type || '').toLowerCase();
+            if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(type)) {
+                this.avatarError = 'Please select a JPG, PNG, or WebP image.';
+                return;
+            }
+
+            const url = URL.createObjectURL(file);
+            const img = new window.Image();
+            img.onload = () => {
+                try {
+                    const size = 192;
+                    const minSide = Math.min(img.width, img.height);
+                    const sx = Math.floor((img.width - minSide) / 2);
+                    const sy = Math.floor((img.height - minSide) / 2);
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+                    let dataUrl = canvas.toDataURL('image/webp', 0.85);
+                    if (!dataUrl.startsWith('data:image/webp')) {
+                        dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                    }
+                    this.avatarPreview = dataUrl;
+                } catch {
+                    this.avatarError = 'Could not process image.';
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                this.avatarError = 'Invalid or unreadable image file.';
+            };
+            img.src = url;
+        },
+
+        async saveAvatar(remove = false) {
+            if (!this.authUser || this.avatarSaving) return;
+            this.avatarSaving = true;
+            this.avatarError = '';
+
+            try {
+                const res = await fetch('/account/avatar', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': this.csrfToken,
+                    },
+                    body: JSON.stringify({
+                        avatar: remove ? null : (this.avatarPreview || null),
+                    }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    this.avatarError = data.error || data.message || 'Failed to update photo.';
+                    return;
+                }
+
+                this.authUser = { ...this.authUser, avatarUrl: data.avatarUrl || null };
+                safeWriteJson('biblio_user_hint', this.authUser);
+                window.__biblioAuth = { user: this.authUser, csrfToken: this.csrfToken, checked: true };
+                window.dispatchEvent(new CustomEvent('biblio:auth-updated', { detail: window.__biblioAuth }));
+                this.avatarPreview = this.authUser.avatarUrl;
+                this.avatarModalOpen = false;
+            } catch {
+                this.avatarError = 'Network error. Please try again.';
+            } finally {
+                this.avatarSaving = false;
+            }
+        },
+
         closeAllModals() {
             this.favModalOpen = false;
             this.historyModalOpen = false;
             this.settingsModalOpen = false;
             this.moreMenuOpen = false;
             this.profileMenuOpen = false;
+            this.avatarModalOpen = false;
         },
 
         toggleFav(manga) {

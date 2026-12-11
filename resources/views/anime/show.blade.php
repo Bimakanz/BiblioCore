@@ -322,6 +322,9 @@
                         </a>
                     </section>
                     @endif
+
+                    {{-- Series Comments --}}
+                    <x-comments-section media-type="anime" :media-id="$anime['id']" title="Comments" />
                 </div>
 
                 {{-- Sidebar --}}

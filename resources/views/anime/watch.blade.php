@@ -368,6 +368,9 @@
                     </div>
                     <p class="mt-3 text-sm leading-relaxed text-[#4c5b54] line-clamp-3">{{ $anime['description'] }}</p>
                 </div>
+
+                {{-- Per-Episode Discussion (updates automatically on Next Episode) --}}
+                <x-comments-section media-type="anime" :media-id="$anime['id']" :episode-key="'ep-' . $episodeNumber" title="Episode Discussion" />
             </div>
 
             {{-- ===== RIGHT COLUMN: episodes + recommendations ===== --}}
@@ -2102,6 +2105,9 @@
             if (hudEp) hudEp.textContent = epText;
             if (infoBadge) infoBadge.textContent = epText;
             if (playerLoadingText) playerLoadingText.textContent = 'Loading ' + epText + '...';
+            window.dispatchEvent(new CustomEvent('biblio-episode-changed', {
+                detail: { mediaType: 'anime', episodeKey: 'ep-' + currentEpisodeNumber }
+            }));
 
             updateEpisodeNavigation();
             saveProgress(false);
