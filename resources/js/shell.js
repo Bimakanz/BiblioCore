@@ -276,7 +276,7 @@ export function biblioShell(isAnimeMode = false) {
                 });
                 if (!res.ok) {
                     this.syncState = 'error';
-                    if (notify) this.showDataStatus('Gagal menyinkronkan ke akun.', 'error');
+                    if (notify) this.showDataStatus('Could not sync to your account.', 'error');
                     return;
                 }
                 const data = await res.json();
@@ -291,10 +291,10 @@ export function biblioShell(isAnimeMode = false) {
                     safeWriteJson('bibliomanga_favs', this.favorites);
                 }
                 this.syncState = 'synced';
-                if (notify) this.showDataStatus('Riwayat tersinkron ke akun.');
+                if (notify) this.showDataStatus('Synced to your account.');
             } catch {
                 this.syncState = 'error';
-                if (notify) this.showDataStatus('Gagal menyinkronkan ke akun.', 'error');
+                if (notify) this.showDataStatus('Could not sync to your account.', 'error');
             }
         },
 

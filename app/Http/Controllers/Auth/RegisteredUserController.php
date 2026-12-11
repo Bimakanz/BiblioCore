@@ -45,14 +45,14 @@ class RegisteredUserController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::min(6)],
             'library_snapshot' => ['nullable', 'string', 'max:524288'],
         ], [
-            'username.required' => 'Username wajib diisi.',
-            'username.min' => 'Username minimal 3 karakter.',
-            'username.max' => 'Username maksimal 24 karakter.',
-            'username.alpha_dash' => 'Username hanya boleh huruf, angka, garis bawah (_), dan tanda hubung (-).',
-            'username.unique' => 'Username ini sudah dipakai. Coba nama lain.',
-            'password.required' => 'Password wajib diisi.',
-            'password.confirmed' => 'Konfirmasi password tidak cocok.',
-            'password.min' => 'Password minimal 6 karakter.',
+            'username.required' => 'Username is required.',
+            'username.min' => 'Username must be at least 3 characters.',
+            'username.max' => 'Username may not be greater than 24 characters.',
+            'username.alpha_dash' => 'Username may only contain letters, numbers, underscores, and dashes.',
+            'username.unique' => 'This username is already taken. Try another one.',
+            'password.required' => 'Password is required.',
+            'password.confirmed' => 'Password confirmation does not match.',
+            'password.min' => 'Password must be at least 6 characters.',
         ]);
 
         $user = DB::transaction(function () use ($validated) {

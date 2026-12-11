@@ -356,7 +356,7 @@
                     <button type="button" @click="toggleTheme()"
                             class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
                             @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]' : ''" @endif
-                            :aria-label="darkMode ? 'Aktifkan Light Mode' : 'Aktifkan Dark Mode'"
+                            :aria-label="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
                             :title="darkMode ? 'Light Mode' : 'Dark Mode'">
                         <span x-show="!darkMode" class="text-[19px]" data-lucide="moon"></span>
                         <span x-show="darkMode" x-cloak class="text-[19px]" data-lucide="sun"></span>
@@ -371,7 +371,7 @@
                                     '!border-[#0f766e] text-[#0f766e]': profileMenuOpen,
                                     @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md': !scrolled && !authUser && !profileMenuOpen @endif
                                 }"
-                                :aria-label="authUser ? ('Profil ' + authUser.username) : 'Akun'"
+                                :aria-label="authUser ? ('Profile ' + authUser.username) : 'Account'"
                                 aria-haspopup="true"
                                 :aria-expanded="profileMenuOpen ? 'true' : 'false'">
                             <template x-if="authUser">
@@ -458,9 +458,9 @@
                                         <span class="text-[20px]" data-lucide="user"></span>
                                     </div>
                                     <div class="min-w-0">
-                                        <p class="text-sm font-extrabold tracking-tight text-[#172a37] dark:text-white">Simpan riwayatmu</p>
+                                        <p class="text-sm font-extrabold tracking-tight text-[#172a37] dark:text-white">Save your progress</p>
                                         <p class="mt-0.5 text-xs leading-relaxed text-[#5f6b63] dark:text-[#94a7b5]">
-                                            Daftar pakai username &amp; password. History browser langsung ikut pindah ke akunmu.
+                                            Register with a username &amp; password. Your browser history moves straight into your account.
                                         </p>
                                     </div>
                                 </div>
@@ -468,7 +468,7 @@
                                 <!-- Live local progress preview -->
                                 <div x-show="animeHistory.length > 0 || readingHistory.length > 0 || totalFavoritesCount > 0"
                                      class="flex items-center justify-between rounded-xl border border-[#e5dcc9] bg-[#f6f1e8]/80 px-3 py-2 text-[11px] font-semibold text-[#37474f] dark:border-[#23323e] dark:bg-[#0e151b] dark:text-[#b5c4cf]">
-                                    <span>Di browser ini</span>
+                                    <span>In this browser</span>
                                     <span class="font-bold tabular-nums text-[#0f766e] dark:text-[#2dd4bf]"
                                           x-text="animeHistory.length + ' anime · ' + readingHistory.length + ' manga'"></span>
                                 </div>
@@ -515,7 +515,7 @@
                                         <div class="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#5f6b63] dark:text-[#8ea1af]">
                                             <span class="inline-block h-1.5 w-1.5 rounded-full"
                                                   :class="syncState === 'syncing' ? 'bg-amber-500' : (syncState === 'error' ? 'bg-red-500' : 'bg-[#0f766e] dark:bg-[#2dd4bf]')"></span>
-                                            <span x-text="syncState === 'syncing' ? 'Menyinkronkan...' : (syncState === 'error' ? 'Sync tertunda' : 'Tersinkron ke akun')"></span>
+                                            <span x-text="syncState === 'syncing' ? 'Syncing...' : (syncState === 'error' ? 'Sync pending' : 'Synced to account')"></span>
                                             <template x-if="authUser.joinedAt">
                                                 <span x-text="'· ' + authUser.joinedAt"></span>
                                             </template>
@@ -537,7 +537,7 @@
                                     <button type="button" @click="profileMenuOpen = false; openFavorites();"
                                             class="rounded-xl border border-[#e5dcc9] bg-white px-2 py-2.5 text-center transition hover:border-[#ea580c] dark:border-[#24323f] dark:bg-[#1a252f] dark:hover:border-[#fb923c]">
                                         <p class="text-base font-extrabold tabular-nums text-[#172a37] dark:text-white" x-text="totalFavoritesCount"></p>
-                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Favorit</p>
+                                        <p class="text-[10px] font-semibold text-[#6f7e75] dark:text-[#8ea1af]">Favorites</p>
                                     </button>
                                 </div>
 
@@ -555,7 +555,7 @@
                                     <button type="button" @click="logoutAccount()"
                                             class="inline-flex items-center gap-1.5 rounded-xl bg-[#ea580c]/10 px-3 py-2 text-xs font-bold text-[#c2410c] transition hover:bg-[#ea580c] hover:text-white dark:bg-[#ea580c]/15 dark:text-[#fb923c] dark:hover:bg-[#ea580c] dark:hover:text-white">
                                         <span class="text-[14px]" data-lucide="log-out"></span>
-                                        <span>Keluar</span>
+                                        <span>Log Out</span>
                                     </button>
                                 </div>
 
