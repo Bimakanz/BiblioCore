@@ -181,32 +181,37 @@
                                       class="rounded-md bg-[#ea580c]/12 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#c2410c] dark:text-[#fb923c]">Spoiler</span>
                             </div>
 
-                            {{-- Content (with spoiler gate) --}}
+                            {{-- Content (blurred spoiler reveal on click) --}}
                             <div class="mt-1.5">
-                                <template x-if="comment.isSpoiler && !isRevealed(comment)">
-                                    <button type="button" @click="revealSpoiler(comment.id)"
-                                            class="inline-flex items-center gap-1.5 rounded-xl border border-[#ea580c]/30 bg-[#ea580c]/10 px-3 py-1.5 text-xs font-bold text-[#c2410c] transition hover:bg-[#ea580c]/20 dark:text-[#fb923c]">
-                                        <span class="text-[14px]" data-lucide="eye"></span>
-                                        <span>Spoiler — click to reveal</span>
-                                    </button>
-                                </template>
-
-                                <div x-show="isRevealed(comment)">
-                                    <p x-show="comment.body"
-                                       class="whitespace-pre-line break-words text-xs leading-relaxed text-[#24323f] dark:text-[#edf2f6] sm:text-sm"
+                                <div x-show="comment.body"
+                                     @click="if (!isRevealed(comment)) revealSpoiler(comment.id)"
+                                     class="relative inline-block max-w-full rounded-lg transition"
+                                     :class="!isRevealed(comment) ? 'cursor-pointer select-none' : ''">
+                                    <p class="whitespace-pre-line break-words text-xs leading-relaxed text-[#24323f] transition-all duration-300 dark:text-[#edf2f6] sm:text-sm"
+                                       :class="!isRevealed(comment) ? 'blur-[6px] opacity-80' : 'blur-0 opacity-100'"
                                        x-text="comment.body"></p>
+                                    <span x-show="!isRevealed(comment)"
+                                          class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                        <span class="rounded-full bg-[#172a37]/85 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow-sm backdrop-blur-sm">Spoiler</span>
+                                    </span>
+                                </div>
 
-                                    <div x-show="comment.mediaUrl" class="mt-2">
-                                        <button type="button" @click="lightboxUrl = comment.mediaUrl"
-                                                class="group relative inline-block overflow-hidden rounded-xl border border-[#e0d9c8] bg-black/5 dark:border-[#334353] dark:bg-black/30">
-                                            <img :src="comment.mediaUrl"
-                                                 alt="Comment attachment"
-                                                 loading="lazy"
-                                                 class="max-h-64 max-w-full rounded-xl object-contain transition group-hover:opacity-95" />
-                                            <span x-show="comment.isGif"
-                                                  class="absolute left-2 top-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#2dd4bf]">GIF</span>
-                                        </button>
-                                    </div>
+                                <div x-show="comment.mediaUrl" class="mt-2">
+                                    <button type="button"
+                                            @click="isRevealed(comment) ? (lightboxUrl = comment.mediaUrl) : revealSpoiler(comment.id)"
+                                            class="group relative inline-block overflow-hidden rounded-xl border border-[#e0d9c8] bg-black/5 dark:border-[#334353] dark:bg-black/30">
+                                        <img :src="comment.mediaUrl"
+                                             alt="Comment attachment"
+                                             loading="lazy"
+                                             class="block max-h-64 max-w-full rounded-xl object-contain transition-all duration-300"
+                                             :class="!isRevealed(comment) ? 'blur-2xl scale-110 brightness-75' : 'blur-0 scale-100 group-hover:opacity-95'" />
+                                        <span x-show="!isRevealed(comment)"
+                                              class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
+                                            <span class="rounded-full bg-black/75 px-3.5 py-1.5 text-[11px] font-extrabold uppercase tracking-widest text-white shadow-md backdrop-blur-md">Spoiler</span>
+                                        </span>
+                                        <span x-show="comment.isGif && isRevealed(comment)"
+                                              class="absolute left-2 top-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#2dd4bf]">GIF</span>
+                                    </button>
                                 </div>
                             </div>
 
@@ -305,25 +310,35 @@
                                             </div>
 
                                             <div class="mt-1">
-                                                <template x-if="reply.isSpoiler && !isRevealed(reply)">
-                                                    <button type="button" @click="revealSpoiler(reply.id)"
-                                                            class="inline-flex items-center gap-1 rounded-lg border border-[#ea580c]/30 bg-[#ea580c]/10 px-2.5 py-1 text-[11px] font-bold text-[#c2410c] dark:text-[#fb923c]">
-                                                        <span class="text-[13px]" data-lucide="eye"></span>
-                                                        <span>Spoiler — click to reveal</span>
-                                                    </button>
-                                                </template>
-
-                                                <div x-show="isRevealed(reply)">
-                                                    <p x-show="reply.body"
-                                                       class="whitespace-pre-line break-words text-xs leading-relaxed text-[#24323f] dark:text-[#edf2f6]"
+                                                <div x-show="reply.body"
+                                                     @click="if (!isRevealed(reply)) revealSpoiler(reply.id)"
+                                                     class="relative inline-block max-w-full rounded-lg transition"
+                                                     :class="!isRevealed(reply) ? 'cursor-pointer select-none' : ''">
+                                                    <p class="whitespace-pre-line break-words text-xs leading-relaxed text-[#24323f] transition-all duration-300 dark:text-[#edf2f6]"
+                                                       :class="!isRevealed(reply) ? 'blur-[6px] opacity-80' : 'blur-0 opacity-100'"
                                                        x-text="reply.body"></p>
-                                                    <div x-show="reply.mediaUrl" class="mt-1.5">
-                                                        <button type="button" @click="lightboxUrl = reply.mediaUrl"
-                                                                class="relative inline-block overflow-hidden rounded-lg border border-[#e0d9c8] dark:border-[#334353]">
-                                                            <img :src="reply.mediaUrl" alt="Reply attachment" loading="lazy" class="max-h-48 max-w-full rounded-lg object-contain" />
-                                                            <span x-show="reply.isGif" class="absolute left-1.5 top-1.5 rounded bg-black/75 px-1 py-0.5 font-mono text-[9px] font-bold text-[#2dd4bf]">GIF</span>
-                                                        </button>
-                                                    </div>
+                                                    <span x-show="!isRevealed(reply)"
+                                                          class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                                        <span class="rounded-full bg-[#172a37]/85 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white shadow-sm backdrop-blur-sm">Spoiler</span>
+                                                    </span>
+                                                </div>
+
+                                                <div x-show="reply.mediaUrl" class="mt-1.5">
+                                                    <button type="button"
+                                                            @click="isRevealed(reply) ? (lightboxUrl = reply.mediaUrl) : revealSpoiler(reply.id)"
+                                                            class="group relative inline-block overflow-hidden rounded-lg border border-[#e0d9c8] dark:border-[#334353]">
+                                                        <img :src="reply.mediaUrl"
+                                                             alt="Reply attachment"
+                                                             loading="lazy"
+                                                             class="block max-h-48 max-w-full rounded-lg object-contain transition-all duration-300"
+                                                             :class="!isRevealed(reply) ? 'blur-2xl scale-110 brightness-75' : 'blur-0 scale-100 group-hover:opacity-95'" />
+                                                        <span x-show="!isRevealed(reply)"
+                                                              class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
+                                                            <span class="rounded-full bg-black/75 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-white shadow-md backdrop-blur-md">Spoiler</span>
+                                                        </span>
+                                                        <span x-show="reply.isGif && isRevealed(reply)"
+                                                              class="absolute left-1.5 top-1.5 rounded bg-black/75 px-1 py-0.5 font-mono text-[9px] font-bold text-[#2dd4bf]">GIF</span>
+                                                    </button>
                                                 </div>
                                             </div>
 
