@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Anime\AnimeProxyService;
 use App\Services\Manga\MangaService;
+use App\Services\Metadata\HeroArtworkService;
 use App\Services\Security\SafeUrlGuard;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,9 +17,12 @@ class MangaController extends Controller
 
     protected MangaService $mangaService;
 
-    public function __construct(MangaService $mangaService)
+    protected HeroArtworkService $heroArtwork;
+
+    public function __construct(MangaService $mangaService, ?HeroArtworkService $heroArtwork = null)
     {
         $this->mangaService = $mangaService;
+        $this->heroArtwork = $heroArtwork ?? new HeroArtworkService();
     }
 
     /**
@@ -76,9 +80,15 @@ class MangaController extends Controller
 
         $genres = $this->mangaService->getGenres();
 
+        $isMangaHome = $search === '' && $page === 1 && ! $request->hasAny(['category', 'genre', 'search']);
+        $heroSlides = $isMangaHome
+            ? $this->heroArtwork->enrichMangaHero($result['data'] ?? [], 6)
+            : [];
+
         return response()
             ->view('manga.index', [
                 'mangas' => $result['data'] ?? [],
+                'heroSlides' => $heroSlides,
                 'total' => $result['total'] ?? 0,
                 'page' => $page,
                 'totalPages' => $result['totalPages'] ?? 1,

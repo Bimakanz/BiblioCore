@@ -55,4 +55,18 @@ return [
         'comments_webhook' => trim((string) env('DISCORD_COMMENTS_WEBHOOK_URL', '')),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Optional TMDB API (HD 16:9 Anime Backdrops)
+    |--------------------------------------------------------------------------
+    |
+    | When configured (v3 API key or v4 Read Access Token), HeroArtworkService
+    | fetches crisp 1280x720 (w1280) anime backdrops and caches them for 7 days.
+    | When unset, it gracefully falls back to AniList, Kitsu, and YouTube HD.
+    |
+    */
+    'tmdb' => [
+        'key' => trim((string) env('TMDB_API_KEY', '')),
+    ],
+
 ];

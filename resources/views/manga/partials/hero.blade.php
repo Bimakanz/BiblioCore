@@ -3,18 +3,20 @@
     Full-bleed edge-to-edge layout matching anime home.
 --}}
 @php
-    $heroSlides = [];
-    if ($search === '') {
-        $seenHero = [];
-        foreach ($mangas as $item) {
-            $key = strtolower(preg_replace('/[^a-z0-9]/', '', $item['title'] ?? ''));
-            if ($key === '' || isset($seenHero[$key])) {
-                continue;
-            }
-            $seenHero[$key] = true;
-            $heroSlides[] = $item;
-            if (count($heroSlides) === 6) {
-                break;
+    if (!isset($heroSlides) || !is_array($heroSlides)) {
+        $heroSlides = [];
+        if ($search === '') {
+            $seenHero = [];
+            foreach ($mangas as $item) {
+                $key = strtolower(preg_replace('/[^a-z0-9]/', '', $item['title'] ?? ''));
+                if ($key === '' || isset($seenHero[$key])) {
+                    continue;
+                }
+                $seenHero[$key] = true;
+                $heroSlides[] = $item;
+                if (count($heroSlides) === 6) {
+                    break;
+                }
             }
         }
     }
@@ -24,7 +26,9 @@
     <section x-data="{
             active: 0,
             total: {{ count($heroSlides) }},
+            loaded: { 0: true },
             timer: null,
+            preloadTimer: null,
             visHandler: null,
             reducedQuery: null,
             reducedHandler: null,
@@ -33,14 +37,25 @@
             },
             touchStartX: 0,
             touchEndX: 0,
+            ensureLoaded(idx) {
+                if (this.total <= 0) return;
+                const cur = ((idx % this.total) + this.total) % this.total;
+                this.loaded[cur] = true;
+                if (this.total > 1) {
+                    this.loaded[(cur + 1) % this.total] = true;
+                }
+            },
             next() {
                 this.active = (this.active + 1) % this.total;
+                this.ensureLoaded(this.active);
             },
             prev() {
                 this.active = (this.active - 1 + this.total) % this.total;
+                this.ensureLoaded(this.active);
             },
             goTo(i) {
                 this.active = i;
+                this.ensureLoaded(i);
                 this.stop();
                 this.start();
             },
@@ -106,10 +121,15 @@
                     this.$cleanup(() => this.destroy());
                 }
 
+                this.preloadTimer = setTimeout(() => this.ensureLoaded(0), 1800);
                 this.start();
             },
             destroy() {
                 this.stop();
+                if (this.preloadTimer) {
+                    clearTimeout(this.preloadTimer);
+                    this.preloadTimer = null;
+                }
                 if (this.visHandler) {
                     document.removeEventListener('visibilitychange', this.visHandler);
                     this.visHandler = null;
@@ -132,24 +152,28 @@
 
         @foreach($heroSlides as $i => $slide)
             @php
-                $desktopArt = $slide['bannerUrl'] ?? null;
+                $desktopArt = $slide['heroUrl'] ?? ($slide['bannerUrl'] ?? null);
                 $mobileArt = !empty($slide['coverUrl']) ? $slide['coverUrl'] : $desktopArt;
+                $hasLandscape = ($slide['heroArtType'] ?? ($desktopArt ? 'landscape' : 'portrait')) === 'landscape' && !empty($desktopArt);
+                $isPortraitFallback = !$hasLandscape && !empty($mobileArt);
             @endphp
             <div class="absolute inset-0 transition-opacity duration-700 ease-in-out"
                  :class="active === {{ $i }} ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'">
 
-                {{-- Backdrop: mobile loads vertical cover via <picture>; desktop loads landscape banner --}}
+                {{-- Backdrop: mobile loads vertical cover; desktop loads HD landscape banner or blurred ambient backdrop --}}
                 <div class="absolute inset-0 hero-backdrop-mask">
-                    @if($desktopArt || $mobileArt)
-                        <picture>
-                            @if($mobileArt)
-                                <source media="(max-width: 639px)" srcset="{{ $mobileArt }}">
-                            @endif
-                            <img src="{{ $desktopArt ?: $mobileArt }}" alt="{{ $slide['title'] }}"
-                                 @if($i > 0) loading="lazy" @else fetchpriority="high" @endif
-                                 decoding="async" referrerpolicy="no-referrer"
-                                 class="absolute inset-0 h-full w-full object-cover object-top sm:object-center" />
-                        </picture>
+                    @if($hasLandscape || $isPortraitFallback)
+                        @if($i > 0)<template x-if="loaded[{{ $i }}]">@endif
+                            <picture>
+                                @if($mobileArt)
+                                    <source media="(max-width: 639px)" srcset="{{ $mobileArt }}">
+                                @endif
+                                <img src="{{ $hasLandscape ? $desktopArt : $mobileArt }}" alt="{{ $slide['title'] }}"
+                                     @if($i === 0) fetchpriority="high" @endif
+                                     decoding="async" referrerpolicy="no-referrer"
+                                     class="absolute inset-0 h-full w-full object-cover object-top sm:object-center {{ $isPortraitFallback ? 'sm:blur-2xl sm:scale-110 sm:brightness-[0.42] sm:saturate-125' : '' }}" />
+                            </picture>
+                        @if($i > 0)</template>@endif
                     @else
                         <div class="absolute inset-0 bg-gradient-to-br from-[#172a37] via-[#111e28] to-[#0e1419]"></div>
                     @endif
@@ -164,8 +188,8 @@
                     <div class="hidden sm:block absolute inset-0 bg-gradient-to-r from-[#0b141a]/95 via-[#0b141a]/65 via-45% to-transparent z-10"></div>
                 </div>
 
-                {{-- Text content block: mobile centered over bottom ~35%; desktop bottom-left --}}
-                <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-end items-center text-center sm:items-start sm:text-left px-4 sm:px-6 lg:px-7 pt-20 pb-[92px] sm:pb-16 lg:pb-16 z-30">
+                {{-- Text content block (+ crisp framed poster on desktop when slide has portrait cover only) --}}
+                <div class="relative mx-auto flex h-full w-full max-w-[1440px] flex-col sm:flex-row justify-end sm:justify-between items-center sm:items-end text-center sm:text-left gap-8 px-4 sm:px-6 lg:px-7 pt-20 pb-[92px] sm:pb-16 lg:pb-16 z-30">
                     <div class="w-full max-w-2xl space-y-2 sm:space-y-4">
                         <div class="inline-flex w-fit mx-auto sm:mx-0 items-center gap-1 rounded-full bg-[#f97316] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white sm:gap-1.5 sm:px-3.5 sm:py-1 sm:text-[11px] shadow-sm">
                             <span class="text-[13px] sm:text-sm" data-lucide="flame"></span>
@@ -204,6 +228,22 @@
                             </a>
                         </div>
                     </div>
+
+                    @if($isPortraitFallback)
+                        <a href="{{ route('manga.show', $slide['id']) }}"
+                           class="hidden sm:block flex-shrink-0 mb-2 mr-2 lg:mr-6 group/poster">
+                            @if($i > 0)<template x-if="loaded[{{ $i }}]">@endif
+                                <div class="relative aspect-[2/3] h-[310px] lg:h-[370px] overflow-hidden rounded-2xl ring-1 ring-white/20 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)] transition-transform duration-500 group-hover/poster:scale-[1.02]">
+                                    <img src="{{ $mobileArt }}"
+                                         alt="{{ $slide['title'] }}"
+                                         @if($i === 0) fetchpriority="high" @endif
+                                         decoding="async"
+                                         referrerpolicy="no-referrer"
+                                         class="h-full w-full object-cover" />
+                                </div>
+                            @if($i > 0)</template>@endif
+                        </a>
+                    @endif
                 </div>
             </div>
         @endforeach

@@ -2,6 +2,7 @@
 
 namespace App\Services\Anime;
 
+use App\Services\Metadata\HeroArtworkService;
 use App\Services\Metadata\JikanFallbackService;
 use App\Services\Metadata\KitsuCatalogService;
 use Illuminate\Support\Facades\Cache;
@@ -23,10 +24,16 @@ class AnimeService
 
     protected KitsuCatalogService $kitsu;
 
-    public function __construct(?JikanFallbackService $jikan = null, ?KitsuCatalogService $kitsu = null)
-    {
+    protected HeroArtworkService $heroArtwork;
+
+    public function __construct(
+        ?JikanFallbackService $jikan = null,
+        ?KitsuCatalogService $kitsu = null,
+        ?HeroArtworkService $heroArtwork = null
+    ) {
         $this->jikan = $jikan ?? new JikanFallbackService();
         $this->kitsu = $kitsu ?? new KitsuCatalogService();
+        $this->heroArtwork = $heroArtwork ?? new HeroArtworkService();
     }
 
     protected function query(string $query, array $variables = []): ?array
@@ -568,88 +575,13 @@ class AnimeService
     }
 
     /**
-     * Enrich the first $limit cards with a true HD landscape image for the
-     * hero slider. Priority: AniList banner (wide) > YouTube trailer still
-     * maxresdefault (1280x720, verified via content length so YouTube's
-     * tiny placeholder is rejected) > AniList trailer thumbnail > portrait
-     * cover. Jikan was evaluated and dropped: api.jikan.moe times out at
-     * connection level from the user's network, so it can never serve the
-     * hero. Verification runs in parallel; every outcome (hit or miss) is
-     * cached 7 days, so this costs ~nothing after the first home load.
+     * Enrich up to $limit hero slides with true HD landscape artwork,
+     * prioritizing titles that have verified wide banners first and falling
+     * back to portrait-split cards only when needed.
      */
     public function enrichHeroImages(array $cards, int $limit = 6): array
     {
-        $hero = [];
-        $pending = [];
-
-        foreach (array_slice($cards, 0, $limit) as $card) {
-            $card['heroUrl'] = $card['bannerUrl'] ?? null;
-            if (!$card['heroUrl'] && !empty($card['trailerId'])) {
-                $anilistId = $card['anilistId'];
-                $cached = Cache::get('anime_hero_img_' . $anilistId);
-                if (is_string($cached) && $cached !== '') {
-                    $card['heroUrl'] = $cached;
-                } elseif ($cached === null) {
-                    $pending[$anilistId] = ['index' => count($hero), 'yt' => $card['trailerId']];
-                }
-            }
-            if (!$card['heroUrl']) {
-                $card['heroUrl'] = $card['trailerThumb'] ?? $card['coverUrl'] ?? null;
-            }
-            $hero[] = $card;
-        }
-
-        if ($pending) {
-            $resolved = $this->resolveYoutubeStills($pending);
-            foreach ($resolved as $anilistId => $url) {
-                Cache::put('anime_hero_img_' . $anilistId, $url ?? '', 604800);
-                if ($url) {
-                    $hero[$pending[$anilistId]['index']]['heroUrl'] = $url;
-                }
-            }
-        }
-
-        return $hero;
-    }
-
-    /** HEAD-check YouTube maxres stills in parallel; returns anilistId => url|null. */
-    protected function resolveYoutubeStills(array $pending): array
-    {
-        $result = [];
-        $mh = curl_multi_init();
-        $handles = [];
-        foreach ($pending as $anilistId => $info) {
-            $ch = curl_init('https://i.ytimg.com/vi/' . $info['yt'] . '/maxresdefault.jpg');
-            curl_setopt_array($ch, [
-                CURLOPT_NOBODY => true,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => 5,
-            ]);
-            curl_multi_add_handle($mh, $ch);
-            $handles[$anilistId] = $ch;
-        }
-        $running = null;
-        do {
-            curl_multi_exec($mh, $running);
-            if ($running) {
-                curl_multi_select($mh, 0.2);
-            }
-        } while ($running > 0);
-        foreach ($handles as $anilistId => $ch) {
-            $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            $len = (float) curl_getinfo($ch, CURLINFO_CONTENT_LENGTH_DOWNLOAD);
-            // A real maxres still is tens of KB; YouTube's missing-image
-            // placeholder is only ~1-2 KB despite returning HTTP 200.
-            $result[$anilistId] = ($code === 200 && $len > 15000)
-                ? 'https://i.ytimg.com/vi/' . $pending[$anilistId]['yt'] . '/maxresdefault.jpg'
-                : null;
-            curl_multi_remove_handle($mh, $ch);
-            curl_close($ch);
-        }
-        curl_multi_close($mh);
-
-        return $result;
+        return $this->heroArtwork->enrichAnimeHero($cards, $limit);
     }
 
     public function getGenres(): array

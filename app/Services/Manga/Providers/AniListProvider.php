@@ -52,8 +52,8 @@ class AniListProvider
      */
     public function getPopular(int $page = 1, int $limit = 24, ?string $category = 'popular', ?string $genre = null): array
     {
-        // v2: cards now carry bannerUrl, so old catalog entries must not be reused.
-        $cacheKey = "anilist_v2_catalog_{$category}_{$page}_{$limit}_" . md5((string)$genre);
+        // v3: cards now prefer extraLarge coverImage for crisp mobile hero & retina cards.
+        $cacheKey = "anilist_v3_catalog_{$category}_{$page}_{$limit}_" . md5((string)$genre);
 
         return Cache::remember($cacheKey, 21600, function () use ($page, $limit, $category, $genre) {
             $variables = [
@@ -352,9 +352,9 @@ class AniListProvider
             $cleanDesc = 'No synopsis available.';
         }
 
-        // Cover resolution
-        $cover = $m['coverImage']['large'] 
-            ?? $m['coverImage']['extraLarge'] 
+        // Cover resolution (extraLarge first for crisp mobile hero & retina cards)
+        $cover = $m['coverImage']['extraLarge'] 
+            ?? $m['coverImage']['large'] 
             ?? $m['coverImage']['medium'] 
             ?? null;
 
