@@ -719,7 +719,9 @@ export function biblioShell(isAnimeMode = false) {
                     '&n=' +
                     encodeURIComponent(item.episodeNumber || 1) +
                     '&t=' +
-                    Math.max(0, Math.floor((item.positionSec || 0) - 5))
+                    Math.max(0, Math.floor((item.positionSec || 0) - 5)) +
+                    (item.server ? '&server=' + encodeURIComponent(item.server) : '') +
+                    (item.audio === 'dub' ? '&audio=dub' : '')
                 );
             }
             let url =

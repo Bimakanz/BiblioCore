@@ -184,6 +184,8 @@ class LibrarySyncService
                 'episodeNumber' => max(0, (int) ($row['episodeNumber'] ?? 0)),
                 'positionSec' => max(0, (int) ($row['positionSec'] ?? 0)),
                 'durationSec' => max(0, (int) ($row['durationSec'] ?? 0)),
+                'server' => mb_substr((string) ($row['server'] ?? ''), 0, 32),
+                'audio' => ($row['audio'] ?? '') === 'dub' ? 'dub' : 'sub',
                 'finished' => (bool) ($row['finished'] ?? false),
                 'updatedAt' => max(0, (int) ($row['updatedAt'] ?? 0)) ?: (int) round(microtime(true) * 1000),
                 'watchedAt' => mb_substr((string) ($row['watchedAt'] ?? now()->toIso8601String()), 0, 64),

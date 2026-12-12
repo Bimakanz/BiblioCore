@@ -294,7 +294,7 @@
 
                     <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar !pb-1">
                         <template x-for="item in items" :key="item.id + '-' + (item.episodeId || '')">
-                            <a :href="'/anime/' + item.id + '/watch?ep=' + encodeURIComponent(item.episodeId || '') + '&n=' + encodeURIComponent(item.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((item.positionSec || 0) - 5))"
+                            <a :href="'/anime/' + item.id + '/watch?ep=' + encodeURIComponent(item.episodeId || '') + '&n=' + encodeURIComponent(item.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((item.positionSec || 0) - 5)) + (item.server ? '&server=' + encodeURIComponent(item.server) : '') + (item.audio === 'dub' ? '&audio=dub' : '')"
                                class="group relative block aspect-[16/10] w-[272px] overflow-hidden rounded-2xl border border-[#dcd2bd] bg-[#13232e] shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-[#0f766e]/70 hover:shadow-[0_18px_36px_-16px_rgba(23,42,55,0.55)] sm:w-[316px]">
                                 <img :src="item.bannerUrl || item.coverUrl || noCoverSvg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"
                                      class="h-full w-full object-cover object-top opacity-90 transition duration-500 group-hover:scale-105 group-hover:opacity-100" />

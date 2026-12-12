@@ -816,11 +816,23 @@
                 if ((m === 'samehadaku' || m === 'nimegami') && MODE_IDS.indexOf('id') !== -1) return 'id';
                 return m;
             };
-            const requestedMode = normalizeMode(new URLSearchParams(location.search).get('server') || '');
+            const qs = new URLSearchParams(location.search);
+            const hasRequestedMode = qs.has('server');
+            const requestedMode = normalizeMode(qs.get('server') || '');
+            const histEntry = (JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') || []).find(function (h) {
+                return h && String(h.id) === String(ANIME.id);
+            });
+            const hasHistoryMode = !!(histEntry && typeof histEntry.server === 'string');
+            const historyMode = normalizeMode(hasHistoryMode ? histEntry.server : '');
             const savedMode = normalizeMode(localStorage.getItem('biblioanime_mode') || '');
-            hardsubServer = MODE_IDS.indexOf(requestedMode) !== -1
-                ? requestedMode
-                : (MODE_IDS.indexOf(savedMode) !== -1 ? savedMode : '');
+
+            if (hasRequestedMode && MODE_IDS.indexOf(requestedMode) !== -1) {
+                hardsubServer = requestedMode;
+            } else if (hasHistoryMode && MODE_IDS.indexOf(historyMode) !== -1) {
+                hardsubServer = historyMode;
+            } else if (MODE_IDS.indexOf(savedMode) !== -1) {
+                hardsubServer = savedMode;
+            }
         } catch (e) { hardsubServer = ''; }
         // Burned-in libraries are subtitled only: never carry the mode into a
         // dub request.
@@ -1023,6 +1035,7 @@
             try { localStorage.setItem('biblioanime_mode', hardsubServer); } catch (e) {}
             rememberModeInUrl();
             refreshEpisodeLinks();
+            if (typeof saveProgress === 'function') saveProgress(false);
         }
 
         function showModeNotice(lang, debug) {
@@ -1209,6 +1222,8 @@
                 episodeNumber: EPISODE_NUMBER,
                 positionSec: Math.max(0, Math.floor(position)),
                 durationSec: Math.max(0, duration),
+                server: hardsubServer || '',
+                audio: audioValue || 'sub',
                 finished: !!finished,
                 updatedAt: Date.now(),
                 watchedAt: new Date().toISOString(),
