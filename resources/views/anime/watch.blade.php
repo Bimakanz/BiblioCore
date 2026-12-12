@@ -1793,6 +1793,7 @@
                 buildSubtitleOptions([]);
                 attachFile(data.source.url, data.hardSubLang);
                 loadingEl.style.display = 'none';
+                loadSkipTimes();
                 return;
             }
             buildSubtitleOptions(data.subtitles || []);
@@ -1808,13 +1809,20 @@
             const targetEp = EPISODE_NUMBER;
             try {
                 const res = await fetch(SKIP_TIMES_URL + '?n=' + encodeURIComponent(targetEp));
+                if (!res.ok) {
+                    if (targetEp === EPISODE_NUMBER) skipTimesLoaded = false;
+                    return;
+                }
                 if (targetEp !== EPISODE_NUMBER) return;
                 const data = await res.json();
                 if (targetEp !== EPISODE_NUMBER) return;
                 intro = data.intro || intro;
-                outro = data.outro || null;
+                outro = data.outro || outro;
                 paintTimelineMarkers();
-            } catch (e) {}
+                updateSkipButtons();
+            } catch (e) {
+                if (targetEp === EPISODE_NUMBER) skipTimesLoaded = false;
+            }
         }
 
         function buildQualityOptions() {
@@ -2383,8 +2391,16 @@
         });
         document.addEventListener('visibilitychange', function () { if (document.hidden) saveProgress(false); });
         window.addEventListener('pagehide', () => saveProgress(false));
-        skipIntroBtn.addEventListener('click', function () { if (intro) video.currentTime = intro.end; });
-        skipOutroBtn.addEventListener('click', function () { if (outro) video.currentTime = outro.end; });
+        skipIntroBtn.addEventListener('click', function () {
+            if (!intro) return;
+            const dur = video.duration;
+            video.currentTime = (dur && isFinite(dur) && dur > 0) ? Math.min(intro.end, Math.max(0, dur - 0.5)) : intro.end;
+        });
+        skipOutroBtn.addEventListener('click', function () {
+            if (!outro) return;
+            const dur = video.duration;
+            video.currentTime = (dur && isFinite(dur) && dur > 0) ? Math.min(outro.end, Math.max(0, dur - 0.5)) : outro.end;
+        });
 
         document.getElementById('retryBtn').addEventListener('click', loadStream);
 
@@ -2644,24 +2660,22 @@
         function paintTimelineMarkers() {
             const dur = video.duration;
             if (!dur || !isFinite(dur) || dur <= 0) return;
-            if (scrubIntroMark) {
-                if (intro && intro.end > intro.start) {
-                    scrubIntroMark.style.left = Math.max(0, (intro.start / dur) * 100) + '%';
-                    scrubIntroMark.style.width = Math.min(100, ((intro.end - intro.start) / dur) * 100) + '%';
-                    scrubIntroMark.classList.remove('hidden');
-                } else {
-                    scrubIntroMark.classList.add('hidden');
+            const paintSlot = function (el, slot) {
+                if (!el) return;
+                if (slot && slot.end > slot.start) {
+                    const start = Math.max(0, Math.min(dur, slot.start));
+                    const end = Math.max(0, Math.min(dur, slot.end));
+                    if (end > start) {
+                        el.style.left = ((start / dur) * 100) + '%';
+                        el.style.width = (((end - start) / dur) * 100) + '%';
+                        el.classList.remove('hidden');
+                        return;
+                    }
                 }
-            }
-            if (scrubOutroMark) {
-                if (outro && outro.end > outro.start) {
-                    scrubOutroMark.style.left = Math.max(0, (outro.start / dur) * 100) + '%';
-                    scrubOutroMark.style.width = Math.min(100, ((outro.end - outro.start) / dur) * 100) + '%';
-                    scrubOutroMark.classList.remove('hidden');
-                } else {
-                    scrubOutroMark.classList.add('hidden');
-                }
-            }
+                el.classList.add('hidden');
+            };
+            paintSlot(scrubIntroMark, intro);
+            paintSlot(scrubOutroMark, outro);
         }
 
         function paintTimeline() {
