@@ -438,7 +438,7 @@ class CommentController extends Controller
                 'id' => (int) $comment->user_id,
                 'username' => $username,
                 'initials' => strtoupper(mb_substr($username, 0, 2)),
-                'avatarUrl' => $author?->avatar_data,
+                'avatarUrl' => $author?->avatarUrl(),
             ],
         ];
     }

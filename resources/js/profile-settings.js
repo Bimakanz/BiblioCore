@@ -13,6 +13,7 @@ function saveUserHint(user) {
 export function biblioProfileSettings(initial = {}) {
     const CROP_VIEW_SIZE = 240;
     const OUTPUT_SIZE = 256;
+    const MAX_AVATAR_GIF_BYTES = 1048576; // 1 MB
 
     return {
         userId: initial.id || null,
@@ -22,8 +23,10 @@ export function biblioProfileSettings(initial = {}) {
         avatarUrl: initial.avatarUrl || null,
         csrfToken: initial.csrfToken || '',
 
-        // Cropper state
+        // Cropper / GIF preview state
         cropActive: false,
+        cropIsGif: false,
+        gifPreviewDataUrl: null,
         cropImg: null,
         cropObjectUrl: null,
         cropZoom: 1,
@@ -94,7 +97,7 @@ export function biblioProfileSettings(initial = {}) {
 
             const type = (file.type || '').toLowerCase();
             if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(type)) {
-                this.avatarError = 'Please choose a JPG, PNG, or WebP image.';
+                this.avatarError = 'Please choose a JPG, PNG, WebP, or GIF image.';
                 return;
             }
 
@@ -103,11 +106,38 @@ export function biblioProfileSettings(initial = {}) {
                 this.cropObjectUrl = null;
             }
 
+            // Animated GIF: preserve all frames instead of flattening onto a canvas
+            if (type === 'image/gif') {
+                if (file.size > MAX_AVATAR_GIF_BYTES) {
+                    this.avatarError = 'GIF is too large (max 1 MB). Try a shorter or smaller GIF.';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const dataUrl = String(reader.result || '');
+                    if (!dataUrl.startsWith('data:image/gif;base64,')) {
+                        this.avatarError = 'Could not read that GIF file.';
+                        return;
+                    }
+                    this.cropImg = null;
+                    this.cropIsGif = true;
+                    this.gifPreviewDataUrl = dataUrl;
+                    this.cropActive = true;
+                };
+                reader.onerror = () => {
+                    this.avatarError = 'Could not read that GIF file.';
+                };
+                reader.readAsDataURL(file);
+                return;
+            }
+
             const url = URL.createObjectURL(file);
             const img = new window.Image();
             img.onload = () => {
                 this.cropObjectUrl = url;
                 this.cropImg = img;
+                this.cropIsGif = false;
+                this.gifPreviewDataUrl = null;
                 this.cropMinScale = Math.max(CROP_VIEW_SIZE / img.width, CROP_VIEW_SIZE / img.height);
                 this.cropZoom = 1;
                 this.cropOffsetX = 0;
@@ -223,6 +253,8 @@ export function biblioProfileSettings(initial = {}) {
 
         cancelCrop() {
             this.cropActive = false;
+            this.cropIsGif = false;
+            this.gifPreviewDataUrl = null;
             this.cropImg = null;
             if (this.cropObjectUrl) {
                 URL.revokeObjectURL(this.cropObjectUrl);
@@ -264,7 +296,12 @@ export function biblioProfileSettings(initial = {}) {
         },
 
         async saveCroppedPhoto() {
-            if (!this.cropImg || this.avatarSaving) return;
+            if (this.avatarSaving) return;
+            if (this.cropIsGif && this.gifPreviewDataUrl) {
+                await this.submitAvatar(this.gifPreviewDataUrl);
+                return;
+            }
+            if (!this.cropImg) return;
             const dataUrl = this.exportCroppedDataUrl();
             if (!dataUrl) return;
             await this.submitAvatar(dataUrl);

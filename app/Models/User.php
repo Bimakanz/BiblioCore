@@ -60,4 +60,16 @@ class User extends Authenticatable
     {
         return $this->hasMany(Comment::class);
     }
+
+    /**
+     * Edge-cacheable public URL for the user's avatar (supports static images & animated GIFs).
+     */
+    public function avatarUrl(): ?string
+    {
+        if (! is_string($this->avatar_data) || $this->avatar_data === '') {
+            return null;
+        }
+
+        return '/account/avatar/' . $this->id . '?v=' . substr(md5($this->avatar_data), 0, 10);
+    }
 }

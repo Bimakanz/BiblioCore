@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountSyncController;
 use App\Http\Controllers\AnimeController;
 use App\Http\Controllers\MangaController;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [MangaController::class, 'index'])->name('manga.index');
 Route::get('/landing', [MangaController::class, 'index'])->name('landing');
+
+// Stateless edge-cacheable user avatar endpoint (JPG/PNG/WebP/GIF)
+Route::get('/account/avatar/{userId}', [AccountSyncController::class, 'showAvatar'])
+    ->whereNumber('userId')
+    ->name('account.avatar.show');
 
 // API Live Search Debounce
 Route::get('/manga/api/live-search', [MangaController::class, 'liveSearch'])

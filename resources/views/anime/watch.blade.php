@@ -1128,14 +1128,18 @@
             } catch (e) {}
         }
 
-        function streamUrl() {
+        function streamUrlFor(epId, epNumber) {
             let url = STREAM_BASE_URL
-                + '?ep=' + encodeURIComponent(EPISODE_ID)
-                + '&n=' + encodeURIComponent(EPISODE_NUMBER);
+                + '?ep=' + encodeURIComponent(epId)
+                + '&n=' + encodeURIComponent(epNumber);
             if (hardsubServer) {
                 url += '&server=' + encodeURIComponent(hardsubServer);
             }
             return url;
+        }
+
+        function streamUrl() {
+            return streamUrlFor(EPISODE_ID, EPISODE_NUMBER);
         }
 
         function watchHref(epId, number, audio) {
@@ -1733,6 +1737,19 @@
         let fatalRecoveries = 0;
         let streamLoadSeq = 0;
         let streamAbortController = null;
+        let prefetchedStream = null;
+
+        function prefetchNextEpisodeStream() {
+            if (!nextEpisodeMeta || !nextEpisodeMeta.id || !nextEpisodeMeta.number) return;
+            const url = streamUrlFor(nextEpisodeMeta.id, nextEpisodeMeta.number);
+            if (prefetchedStream && prefetchedStream.url === url) return;
+            prefetchedStream = {
+                url: url,
+                promise: fetch(url)
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .catch(function () { return null; }),
+            };
+        }
 
         async function loadStream(preservePosition) {
             if (preservePosition === undefined) preservePosition = true;
@@ -1747,18 +1764,32 @@
             if (oldFrame) oldFrame.remove();
             if (preservePosition && video.currentTime > 5) resumeOverride = Math.floor(video.currentTime);
             resumeApplied = false;
+            const targetUrl = streamUrl();
             let data = null;
-            try {
-                const res = await fetch(streamUrl(), {
-                    signal: streamAbortController ? streamAbortController.signal : undefined,
-                });
-                if (seq !== streamLoadSeq) return;
-                data = await res.json();
-                if (seq !== streamLoadSeq) return;
-            } catch (e) {
-                if ((e && e.name === 'AbortError') || seq !== streamLoadSeq) return;
-                showError('Could not reach the streaming service. Check your connection and try again.');
-                return;
+            if (prefetchedStream && prefetchedStream.url === targetUrl) {
+                const pending = prefetchedStream.promise;
+                prefetchedStream = null;
+                try {
+                    const cached = await pending;
+                    if (seq !== streamLoadSeq) return;
+                    if (cached && cached.source) {
+                        data = cached;
+                    }
+                } catch (e) {}
+            }
+            if (!data) {
+                try {
+                    const res = await fetch(targetUrl, {
+                        signal: streamAbortController ? streamAbortController.signal : undefined,
+                    });
+                    if (seq !== streamLoadSeq) return;
+                    data = await res.json();
+                    if (seq !== streamLoadSeq) return;
+                } catch (e) {
+                    if ((e && e.name === 'AbortError') || seq !== streamLoadSeq) return;
+                    showError('Could not reach the streaming service. Check your connection and try again.');
+                    return;
+                }
             }
             if (!data || !data.source) {
                 if (data && data.unavailable) {
@@ -2103,6 +2134,7 @@
             // Persist current episode progress before moving on.
             saveProgress(!!opts.fromEnded);
             cancelUpNextCountdown();
+            hideOverlays();
 
             // Reset per-episode playback state while keeping fullscreen alive.
             autoNextDone = false;
@@ -2170,7 +2202,7 @@
             if (infoBadge) infoBadge.textContent = epText;
             if (playerLoadingText) playerLoadingText.textContent = 'Loading ' + epText + '...';
             window.dispatchEvent(new CustomEvent('biblio-episode-changed', {
-                detail: { mediaType: 'anime', episodeKey: 'ep-' + currentEpisodeNumber }
+                detail: { mediaType: 'anime', episodeKey: 'ep-' + EPISODE_NUMBER }
             }));
 
             updateEpisodeNavigation();
@@ -2249,6 +2281,7 @@
             if (autoNextDone || upNextCancelled || !nextEpisodeUrl || !upNextOverlay) return;
             autoNextDone = true;
             saveProgress(true);
+            prefetchNextEpisodeStream();
 
             let remaining = 5;
             if (upNextPlayBtn) upNextPlayBtn.href = nextEpisodeUrl;

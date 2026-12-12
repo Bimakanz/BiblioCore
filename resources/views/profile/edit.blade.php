@@ -10,7 +10,7 @@
             id: @js($user->id),
             username: @js($displayUsername),
             initials: @js($initials),
-            avatarUrl: @js($user->avatar_data),
+            avatarUrl: @js($user->avatarUrl()),
             csrfToken: @js(csrf_token()),
         })"
     >
@@ -39,7 +39,7 @@
         <section class="rounded-2xl border border-[#e0d9c8] bg-[#fbf9f4] p-5 shadow-sm dark:border-[#26323e] dark:bg-[#151c23] sm:p-6">
             <h2 class="text-base font-extrabold text-[#172a37] dark:text-[#edf2f6]">Profile Picture</h2>
             <p class="mt-0.5 text-xs text-[#5f6b63] dark:text-[#7f91a0]">
-                Choose a photo, drag to frame it, and zoom in before saving.
+                Upload a JPG, PNG, WebP (with drag &amp; zoom crop), or an animated GIF (up to 1 MB).
             </p>
 
             {{-- Normal preview row (when cropper is not active) --}}
@@ -74,10 +74,11 @@
                 </div>
             </div>
 
-            {{-- Interactive Photo Cropper --}}
+            {{-- Interactive Photo Cropper / Animated GIF Preview --}}
             <div x-show="cropActive" x-cloak class="mt-5 space-y-4">
                 <div class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6">
-                    <div class="flex flex-col items-center gap-2">
+                    {{-- Static image canvas cropper --}}
+                    <div x-show="!cropIsGif" class="flex flex-col items-center gap-2">
                         <canvas
                             x-ref="cropCanvas"
                             width="240"
@@ -94,8 +95,21 @@
                         </span>
                     </div>
 
+                    {{-- Live animated circular GIF preview --}}
+                    <div x-show="cropIsGif" class="flex flex-col items-center gap-2">
+                        <div class="relative grid h-[240px] w-[240px] place-items-center overflow-hidden rounded-2xl border border-[#dcd2bd] bg-[#0f1419] shadow-md dark:border-[#334353]">
+                            <div class="h-[216px] w-[216px] aspect-square overflow-hidden rounded-full ring-2 ring-white/80">
+                                <img :src="gifPreviewDataUrl" alt="Animated GIF preview" class="block h-full w-full object-cover" />
+                            </div>
+                            <span class="absolute left-2.5 top-2.5 rounded-md bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#2dd4bf]">GIF</span>
+                        </div>
+                        <span class="text-[11px] font-medium text-[#6f7e75] dark:text-[#7f91a0]">
+                            Animated GIF preview · Automatically centered
+                        </span>
+                    </div>
+
                     <div class="w-full flex-1 space-y-4 sm:pt-2">
-                        <div>
+                        <div x-show="!cropIsGif">
                             <div class="mb-1.5 flex items-center justify-between text-xs font-bold text-[#37474f] dark:text-[#b5c3ce]">
                                 <label for="avatarZoomRange">Zoom</label>
                                 <span class="font-mono tabular-nums" x-text="Math.round(cropZoom * 100) + '%'">100%</span>
@@ -112,9 +126,14 @@
                             />
                         </div>
 
+                        <p x-show="cropIsGif" class="rounded-xl border border-[#e0d9c8] bg-white/80 px-3 py-2.5 text-xs leading-relaxed text-[#4c5b54] dark:border-[#26323e] dark:bg-[#1c252e] dark:text-[#b5c3ce]">
+                            Animation frames are preserved intact. Your GIF will play smoothly in the navbar, profile, and comments.
+                        </p>
+
                         <div class="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
+                                x-show="!cropIsGif"
                                 @click="resetCrop()"
                                 class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#dcd2bd] bg-white px-3 text-xs font-bold text-[#4c5b54] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#b5c3ce] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]"
                             >
@@ -137,7 +156,7 @@
                                 class="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0f766e] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#115e59] disabled:opacity-50"
                             >
                                 <span class="text-[15px]" data-lucide="check"></span>
-                                <span x-text="avatarSaving ? 'Saving...' : 'Save Photo'">Save Photo</span>
+                                <span x-text="avatarSaving ? 'Saving...' : (cropIsGif ? 'Save GIF' : 'Save Photo')">Save Photo</span>
                             </button>
                             <button
                                 type="button"

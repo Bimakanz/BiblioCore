@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Account\LibrarySyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -44,7 +45,7 @@ class AccountSyncController extends Controller
                 'id' => $user->id,
                 'username' => $username,
                 'initials' => $initials,
-                'avatarUrl' => $user->avatar_data,
+                'avatarUrl' => $user->avatarUrl(),
                 'joinedAt' => $user->created_at?->format('M Y'),
             ],
             'library' => $this->syncService->payloadFor($user),
@@ -53,7 +54,36 @@ class AccountSyncController extends Controller
     }
 
     /**
-     * Save or remove the authenticated user's compressed profile picture.
+     * Serve a user's avatar binary directly so animated GIFs & static images
+     * can be cached by browsers and Vercel Edge CDN without bloating JSON.
+     */
+    public function showAvatar(int $userId, Request $request): Response
+    {
+        $raw = User::whereKey($userId)->value('avatar_data');
+        if (! is_string($raw) || ! preg_match('#^data:image/(webp|jpeg|png|gif);base64,([A-Za-z0-9+/=\r\n]+)$#', $raw, $m)) {
+            abort(404);
+        }
+
+        $binary = base64_decode($m[2], true);
+        if ($binary === false || strlen($binary) === 0) {
+            abort(404);
+        }
+
+        $hash = substr(md5($raw), 0, 10);
+        $versionMatches = (string) $request->query('v', '') === $hash;
+        $cacheHeader = $versionMatches
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=300';
+
+        return response($binary, 200, [
+            'Content-Type' => 'image/' . $m[1],
+            'Cache-Control' => $cacheHeader,
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * Save or remove the authenticated user's profile picture (JPG, PNG, WebP, or animated GIF).
      */
     public function updateAvatar(Request $request): JsonResponse
     {
@@ -63,7 +93,7 @@ class AccountSyncController extends Controller
         }
 
         $validated = $request->validate([
-            'avatar' => ['nullable', 'string', 'max:100000'],
+            'avatar' => ['nullable', 'string', 'max:1500000'],
         ]);
 
         $raw = isset($validated['avatar']) ? trim($validated['avatar']) : '';
@@ -78,33 +108,46 @@ class AccountSyncController extends Controller
             ])->header('Cache-Control', 'private, no-store');
         }
 
-        if (! preg_match('#^data:image/(webp|jpeg|png);base64,([A-Za-z0-9+/=\r\n]+)$#', $raw, $m)) {
+        if (! preg_match('#^data:image/(webp|jpeg|png|gif);base64,([A-Za-z0-9+/=\r\n]+)$#', $raw, $m)) {
             return response()->json([
-                'error' => 'Invalid image format. Use JPG, PNG, or WebP.',
+                'error' => 'Invalid image format. Use JPG, PNG, WebP, or GIF.',
             ], 422);
         }
 
+        $format = $m[1];
+        $isGif = $format === 'gif';
         $binary = base64_decode($m[2], true);
-        if ($binary === false || strlen($binary) === 0 || strlen($binary) > 65536) {
+        $maxBytes = $isGif ? 1048576 : 65536;
+
+        if ($binary === false || strlen($binary) === 0 || strlen($binary) > $maxBytes) {
             return response()->json([
-                'error' => 'Avatar image is too large (max 64 KB after compression).',
+                'error' => $isGif
+                    ? 'GIF avatar is too large (max 1 MB).'
+                    : 'Avatar image is too large (max 64 KB after compression).',
+            ], 422);
+        }
+
+        if ($isGif && ! str_starts_with($binary, 'GIF87a') && ! str_starts_with($binary, 'GIF89a')) {
+            return response()->json([
+                'error' => 'Corrupted or invalid GIF file.',
             ], 422);
         }
 
         $info = @getimagesizefromstring($binary);
-        if (! is_array($info) || ($info[0] ?? 0) < 16 || ($info[1] ?? 0) < 16 || ($info[0] ?? 0) > 512 || ($info[1] ?? 0) > 512) {
+        $maxDim = $isGif ? 1024 : 512;
+        if (! is_array($info) || ($info[0] ?? 0) < 16 || ($info[1] ?? 0) < 16 || ($info[0] ?? 0) > $maxDim || ($info[1] ?? 0) > $maxDim) {
             return response()->json([
                 'error' => 'Corrupted or unsupported image dimensions.',
             ], 422);
         }
 
-        $cleanDataUrl = 'data:image/' . $m[1] . ';base64,' . base64_encode($binary);
+        $cleanDataUrl = 'data:image/' . $format . ';base64,' . base64_encode($binary);
         $user->avatar_data = $cleanDataUrl;
         $user->save();
 
         return response()->json([
             'ok' => true,
-            'avatarUrl' => $cleanDataUrl,
+            'avatarUrl' => $user->avatarUrl(),
         ])->header('Cache-Control', 'private, no-store');
     }
 

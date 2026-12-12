@@ -49,17 +49,44 @@ class AvatarAndCommentsTest extends TestCase
             ->assertStatus(422);
 
         // Upload valid PNG
-        $this->actingAs($user)
+        $pngRes = $this->actingAs($user)
             ->postJson('/account/avatar', ['avatar' => $png])
             ->assertOk()
-            ->assertJsonPath('ok', true)
-            ->assertJsonPath('avatarUrl', $png);
+            ->assertJsonPath('ok', true);
+
+        $pngUrl = (string) $pngRes->json('avatarUrl');
+        $this->assertStringStartsWith('/account/avatar/' . $user->id . '?v=', $pngUrl);
+
+        // Public avatar route serves binary PNG with immutable cache header
+        $this->get($pngUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
 
         // Appears in /account/me
         $this->actingAs($user)
             ->getJson('/account/me')
             ->assertOk()
-            ->assertJsonPath('user.avatarUrl', $png);
+            ->assertJsonPath('user.avatarUrl', $pngUrl);
+
+        // Upload valid animated/static GIF avatar
+        $gif = $this->makeGifDataUrl(64, 64);
+        $gifRes = $this->actingAs($user)
+            ->postJson('/account/avatar', ['avatar' => $gif])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $gifUrl = (string) $gifRes->json('avatarUrl');
+        $this->assertStringStartsWith('/account/avatar/' . $user->id . '?v=', $gifUrl);
+        $this->assertNotSame($pngUrl, $gifUrl);
+
+        $this->get($gifUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/gif');
+
+        // Reject fake GIF payload without GIF header
+        $this->actingAs($user)
+            ->postJson('/account/avatar', ['avatar' => 'data:image/gif;base64,' . base64_encode('not-a-real-gif')])
+            ->assertStatus(422);
 
         // Remove avatar
         $this->actingAs($user)
@@ -68,6 +95,7 @@ class AvatarAndCommentsTest extends TestCase
             ->assertJsonPath('avatarUrl', null);
 
         $this->assertNull($user->fresh()->avatar_data);
+        $this->get('/account/avatar/' . $user->id)->assertNotFound();
     }
 
     public function test_profile_settings_page_username_and_password_updates(): void
