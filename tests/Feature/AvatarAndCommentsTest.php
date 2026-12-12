@@ -6,6 +6,7 @@ use App\Models\Comment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AvatarAndCommentsTest extends TestCase
@@ -263,5 +264,35 @@ class AvatarAndCommentsTest extends TestCase
             'id' => '21',
             'body' => 'Loved the ending theme too.',
         ])->assertStatus(201);
+    }
+
+    public function test_new_comment_dispatches_discord_webhook_notification(): void
+    {
+        config(['services.discord.comments_webhook' => 'https://discord.example.test/api/webhooks/123/abc']);
+        Http::fake(['*' => Http::response('', 204)]);
+
+        $user = User::factory()->create(['username' => 'bima_discord']);
+
+        $this->actingAs($user)
+            ->withHeaders(['Referer' => 'https://biblio-core.vercel.app/anime/10165/watch?ep=12&n=12'])
+            ->postJson('/discussion/comments', [
+                'type' => 'anime',
+                'id' => '10165',
+                'ep' => 'ep-12',
+                'body' => 'Spoiler alert: Nano wins!',
+                'is_spoiler' => true,
+            ])
+            ->assertStatus(201);
+
+        Http::assertSent(function ($request) {
+            if ($request->url() !== 'https://discord.example.test/api/webhooks/123/abc') {
+                return false;
+            }
+            $embed = $request->data()['embeds'][0] ?? [];
+
+            return ($embed['author']['name'] ?? '') === '@bima_discord'
+                && ($embed['description'] ?? '') === '||Spoiler alert: Nano wins!||'
+                && str_contains((string) ($embed['title'] ?? ''), 'New Anime Comment');
+        });
     }
 }

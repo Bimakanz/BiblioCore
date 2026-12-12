@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Comment;
 use App\Models\User;
+use App\Services\Notifications\DiscordCommentNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -214,6 +215,8 @@ class CommentController extends Controller
             ]);
 
             $comment->setRelation('user', $user);
+            app(DiscordCommentNotifier::class)->notify($comment, $user, $request);
+
             $formatted = $this->serializeComment($comment, $user, []);
             if ($parentId === null) {
                 $formatted['replies'] = [];

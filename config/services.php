@@ -51,4 +51,8 @@ return [
         'secret' => (string) env('MEDIA_PROXY_SECRET', ''),
     ],
 
+    'discord' => [
+        'comments_webhook' => trim((string) env('DISCORD_COMMENTS_WEBHOOK_URL', '')),
+    ],
+
 ];
