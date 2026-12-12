@@ -28,6 +28,11 @@ body {
     display: block;
 }
 
+/* Optical centering for asymmetric Play triangle inside circular & square buttons */
+[data-lucide="play"] > svg.lucide-svg {
+    transform: translateX(0.03em);
+}
+
 .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -212,9 +217,9 @@ html.dark .anime-type-label {
 
 html.dark .ambient-bg-glow {
     background:
-        radial-gradient(40rem circle at 6% -8%, rgba(20, 184, 166, 0.08), transparent 62%),
-        radial-gradient(42rem circle at 96% 18%, rgba(15, 118, 110, 0.09), transparent 65%),
-        radial-gradient(32rem circle at 50% 96%, rgba(249, 115, 22, 0.035), transparent 62%);
+        radial-gradient(40rem circle at 6% -8%, rgba(20, 184, 166, 0.065), transparent 62%),
+        radial-gradient(42rem circle at 96% 18%, rgba(15, 118, 110, 0.06), transparent 65%),
+        radial-gradient(32rem circle at 50% 96%, rgba(249, 115, 22, 0.04), transparent 62%);
 }
 
 /* Custom scroll track (light & dark aware) */
@@ -248,19 +253,19 @@ html.dark .ambient-bg-glow {
     z-index: 9999;
 }
 
-/* ===== Dark Mode theme (Warm Ink Charcoal — toggled via html.dark) ===== */
+/* ===== Dark Mode theme (Warm Obsidian Charcoal — toggled via html.dark) ===== */
 html.dark {
     color-scheme: dark;
-    --bc-dark-canvas: #0f1419;
-    --bc-dark-canvas-alt: #0b1014;
-    --bc-dark-surface: #151c23;
-    --bc-dark-surface-2: #1c252e;
-    --bc-dark-surface-3: #24303c;
-    --bc-dark-border: #26323e;
-    --bc-dark-border-strong: #334353;
-    --bc-dark-text: #edf2f6;
-    --bc-dark-text-secondary: #b5c3ce;
-    --bc-dark-text-muted: #7f91a0;
+    --bc-dark-canvas: #0e0e0f;
+    --bc-dark-canvas-alt: #09090a;
+    --bc-dark-surface: #161618;
+    --bc-dark-surface-2: #1e1e21;
+    --bc-dark-surface-3: #27272b;
+    --bc-dark-border: #2a2a2f;
+    --bc-dark-border-strong: #393940;
+    --bc-dark-text: #f1efe9;
+    --bc-dark-text-secondary: #b7b5ae;
+    --bc-dark-text-muted: #82807a;
     --bc-dark-teal: #2dd4bf;
     --bc-dark-teal-solid: #0f766e;
     --bc-dark-warm: #fb923c;
@@ -272,7 +277,7 @@ html.dark body {
 }
 
 html.dark header:not(.nav-transparent) {
-    background-color: rgba(15, 20, 25, 0.92) !important;
+    background-color: rgba(14, 14, 15, 0.92) !important;
     border-color: var(--bc-dark-border) !important;
 }
 
@@ -282,13 +287,13 @@ html.dark header.nav-transparent {
 }
 
 html.dark .mobile-dock {
-    background-color: rgba(17, 23, 29, 0.96) !important;
+    background-color: rgba(18, 18, 20, 0.96) !important;
     border-color: var(--bc-dark-border) !important;
-    box-shadow: 0 -8px 24px -10px rgba(0, 0, 0, 0.6) !important;
+    box-shadow: 0 -8px 24px -10px rgba(0, 0, 0, 0.65) !important;
 }
 
 html.dark .mobile-dock .ring-\[\#faf7f0\] {
-    --tw-ring-color: #11171d !important;
+    --tw-ring-color: #121214 !important;
 }
 
 /* Primary elevated surfaces (cards, modals, dropdowns) — respect explicit dark:bg-* */
@@ -479,24 +484,25 @@ html.dark .pill-btn {
     color: var(--bc-dark-text) !important;
 }
 
-/* Keep hero topbar search bar transparent & frosted in dark mode (higher specificity than general input rule) */
-html.dark header.nav-transparent input[type="text"]:not(.bg-transparent),
-html.dark header.nav-transparent input[type="search"]:not(.bg-transparent) {
-    background-color: rgba(0, 0, 0, 0.3) !important;
-    border-color: rgba(255, 255, 255, 0.22) !important;
+/* Keep hero topbar search bar consistently frosted & glassy in both Light & Dark mode */
+header.nav-transparent input[type="text"]:not(.bg-transparent),
+header.nav-transparent input[type="search"]:not(.bg-transparent) {
+    background-color: rgba(12, 16, 20, 0.34) !important;
+    border-color: rgba(255, 255, 255, 0.24) !important;
     color: #ffffff !important;
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 16px -6px rgba(0, 0, 0, 0.35);
 }
 
-html.dark header.nav-transparent input[type="text"]:focus,
-html.dark header.nav-transparent input[type="search"]:focus {
-    background-color: rgba(0, 0, 0, 0.46) !important;
-    border-color: rgba(255, 255, 255, 0.4) !important;
+header.nav-transparent input[type="text"]:focus,
+header.nav-transparent input[type="search"]:focus {
+    background-color: rgba(12, 16, 20, 0.52) !important;
+    border-color: rgba(255, 255, 255, 0.44) !important;
 }
 
-html.dark header.nav-transparent input::placeholder {
-    color: rgba(255, 255, 255, 0.65) !important;
+header.nav-transparent input::placeholder {
+    color: rgba(255, 255, 255, 0.7) !important;
 }
 
 html.dark input::placeholder {

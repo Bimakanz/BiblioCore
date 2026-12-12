@@ -109,7 +109,7 @@
                 @mouseleave="start()"
                 @touchstart.passive="handleTouchStart($event)"
                 @touchend.passive="handleTouchEnd($event)"
-                class="relative w-full h-[70svh] min-h-[460px] max-h-[620px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent select-none">
+                class="relative isolate z-0 w-full h-[70svh] min-h-[460px] max-h-[620px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent select-none">
 
                 @foreach($hero as $i => $slide)
                     @php
@@ -196,7 +196,7 @@
                 @endforeach
 
                 {{-- Dot Indicators: mobile centered above fade zone; desktop bottom-right --}}
-                <div class="absolute inset-x-0 bottom-[52px] justify-center gap-0.5 sm:gap-0 sm:inset-x-auto sm:right-6 lg:right-12 sm:bottom-6 lg:bottom-7 z-40 flex items-center">
+                <div class="absolute inset-x-0 bottom-[52px] justify-center gap-0.5 sm:gap-0 sm:inset-x-auto sm:right-6 lg:right-12 sm:bottom-6 lg:bottom-7 z-30 flex items-center">
                     @foreach(array_slice($hero, 0, 6) as $i => $slide)
                         <button type="button" @click="goTo({{ $i }})"
                                 :aria-label="'Go to slide {{ $i + 1 }}'"
@@ -312,7 +312,7 @@
                                 {{-- Subtle centered frosted play cue on hover --}}
                                 <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
                                     <span class="grid h-12 w-12 scale-90 place-items-center rounded-full bg-white/20 text-white opacity-0 ring-1 ring-white/35 backdrop-blur-md transition duration-200 group-hover:scale-100 group-hover:opacity-100">
-                                        <span class="translate-x-0.5 text-[22px]" data-lucide="play"></span>
+                                        <span class="text-[22px]" data-lucide="play"></span>
                                     </span>
                                 </div>
 
@@ -351,56 +351,77 @@
                 </section>
             @endif
 
-            {{-- 1. TRENDING CHART / TOP 10 RIGHT NOW --}}
+            {{-- 1. TRENDING CHART / TOP 10 RIGHT NOW (Editorial Cinema Chart) --}}
             @php
                 $top10 = array_slice($trending ?? [], 0, 10);
+                $rank1 = $top10[0] ?? null;
+                $runnersUp = array_slice($top10, 1, 2);
                 $podium = array_slice($top10, 0, 3);
                 $rest = array_slice($top10, 3);
-                $rankBadgeStyles = [
-                    'bg-[#fbbf24] text-[#172a37]',
-                    'bg-[#e2e8f0] text-[#172a37]',
-                    'bg-[#f97316] text-white',
+                $podiumAccent = [
+                    0 => ['num' => '01', 'tag' => 'bg-[#fbbf24] text-[#172a37]', 'stroke' => 'rgba(251, 191, 36, 0.32)', 'glow' => 'text-[#fbbf24]'],
+                    1 => ['num' => '02', 'tag' => 'bg-[#e2e8f0] text-[#172a37]', 'stroke' => 'rgba(226, 232, 240, 0.28)', 'glow' => 'text-[#e2e8f0]'],
+                    2 => ['num' => '03', 'tag' => 'bg-[#f97316] text-white', 'stroke' => 'rgba(249, 115, 22, 0.34)', 'glow' => 'text-[#fb923c]'],
                 ];
             @endphp
             @if(count($top10))
                 <section>
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-                        <div>
-                            <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#84948a]">Trending chart</p>
-                            <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Top {{ count($top10) }} right now</h2>
+                        <div class="flex items-baseline gap-3">
+                            <h2 class="font-display text-xl font-extrabold tracking-tight text-[#172a37] sm:text-2xl">Top {{ count($top10) }} right now</h2>
+                            <span class="hidden text-xs font-medium text-[#84948a] sm:inline">Live weekly ranking</span>
                         </div>
                         <x-section-link :href="route('anime.index', ['category' => 'trending'])">Full ranking</x-section-link>
                     </div>
 
-                    {{-- Top 3: balanced, clean 3-column showcase --}}
-                    <div class="grid gap-3.5 sm:grid-cols-3">
+                    {{-- Mobile (<sm): Horizontal Editorial Snap Deck (distinctive cover-stage cards, not 3 identical stacked boxes) --}}
+                    <div class="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 no-scrollbar sm:hidden">
                         @foreach($podium as $i => $anime)
+                            @php $acc = $podiumAccent[$i] ?? $podiumAccent[2]; @endphp
                             <a href="{{ route('anime.show', ['id' => $anime['id']]) }}"
-                               class="group relative flex min-h-[210px] flex-col justify-between overflow-hidden rounded-2xl border border-[#e0d9c8] bg-[#172a37] p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_42px_-18px_rgba(23,42,55,0.55)] sm:min-h-[248px] sm:rounded-3xl sm:p-5">
+                               class="group relative flex flex-shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[22px] border border-[#e0d9c8] bg-[#121417] p-4 shadow-sm {{ $i === 0 ? 'w-[84vw] max-w-[330px] min-h-[268px]' : 'w-[76vw] max-w-[296px] min-h-[268px]' }}">
                                 <img src="{{ $anime['bannerUrl'] ?: $anime['coverUrl'] }}" alt="{{ $anime['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
-                                     class="absolute inset-0 h-full w-full object-cover object-top opacity-85 transition duration-700 group-hover:scale-105" />
-                                <div class="absolute inset-0 bg-gradient-to-t from-[#0b1a23]/95 via-[#0b1a23]/40 to-[#0b1a23]/15"></div>
+                                     class="absolute inset-0 h-full w-full object-cover object-top opacity-70 transition duration-500 group-hover:scale-105" />
+                                <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b0d10] via-[#0b0d10]/65 to-[#0b0d10]/20"></div>
 
+                                {{-- Oversized architectural numeral --}}
+                                <span aria-hidden="true"
+                                      class="pointer-events-none absolute -right-2 -top-4 select-none font-display text-[104px] font-black leading-none tracking-tighter tabular-nums text-transparent"
+                                      style="-webkit-text-stroke: 1.5px {{ $acc['stroke'] }};">
+                                    {{ $acc['num'] }}
+                                </span>
+
+                                {{-- Top bar: rank label + score --}}
                                 <div class="relative flex items-center justify-between gap-2">
-                                    <span class="inline-flex h-7 items-center justify-center rounded-full px-2.5 text-xs font-extrabold tabular-nums shadow-sm {{ $rankBadgeStyles[$i] ?? 'bg-white text-[#172a37]' }}">
-                                        #{{ $i + 1 }}
+                                    <span class="inline-flex h-6 items-center rounded-full px-2.5 text-[10px] font-extrabold tracking-wide tabular-nums {{ $acc['tag'] }}">
+                                        NO. {{ $acc['num'] }}
                                     </span>
                                     @if($anime['score'])
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-xs font-bold text-white tabular-nums">
-                                            <span class="text-[13px] text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm tabular-nums">
+                                            <span class="text-xs text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
                                         </span>
                                     @endif
                                 </div>
 
-                                <div class="relative mt-auto pt-12">
-                                    <h3 class="line-clamp-2 font-display text-base font-extrabold leading-snug text-white transition-colors group-hover:text-[#fde68a] lg:text-lg">{{ $anime['title'] }}</h3>
-                                    <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-white/85">
-                                        <span class="rounded-md bg-white/15 px-2 py-0.5">{{ $anime['format'] }}</span>
-                                        @if($anime['year'])
-                                            <span class="rounded-md bg-white/15 px-2 py-0.5">{{ $anime['year'] }}</span>
-                                        @endif
-                                        @if($anime['episodes'])
-                                            <span class="rounded-md bg-white/15 px-2 py-0.5">{{ $anime['episodes'] }} EP</span>
+                                {{-- Bottom editorial split: framed mini poster + title & meta --}}
+                                <div class="relative mt-auto flex items-end gap-3 pt-10">
+                                    <img src="{{ $anime['coverUrl'] }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                         class="h-[92px] w-[64px] flex-shrink-0 rounded-lg border border-white/20 object-cover object-top shadow-lg" />
+                                    <div class="min-w-0 flex-1">
+                                        <h3 class="line-clamp-2 font-display text-[15px] font-extrabold leading-snug text-white">
+                                            {{ $anime['title'] }}
+                                        </h3>
+                                        <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-white/80">
+                                            <span class="rounded bg-white/15 px-1.5 py-0.5">{{ $anime['format'] }}</span>
+                                            @if($anime['year'])
+                                                <span>{{ $anime['year'] }}</span>
+                                            @endif
+                                            @if($anime['episodes'])
+                                                <span>&middot; {{ $anime['episodes'] }} EP</span>
+                                            @endif
+                                        </div>
+                                        @if($i === 0 && !empty($anime['description']))
+                                            <p class="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-white/65">{{ $anime['description'] }}</p>
                                         @endif
                                     </div>
                                 </div>
@@ -408,22 +429,127 @@
                         @endforeach
                     </div>
 
-                    {{-- The rest of the chart, as a swipeable poster shelf. --}}
+                    {{-- Tablet & Desktop (sm+): Asymmetric Editorial Podium (#1 monolith left + #2 & #3 stacked split strips right) --}}
+                    @if($rank1)
+                        <div class="hidden gap-4 sm:grid lg:grid-cols-12">
+                            {{-- Rank #1 Feature Monolith --}}
+                            <a href="{{ route('anime.show', ['id' => $rank1['id']]) }}"
+                               class="group relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-3xl border border-[#e0d9c8] bg-[#121417] p-6 shadow-sm transition-[border-color,box-shadow] duration-300 hover:border-[#fbbf24]/60 hover:shadow-[0_24px_48px_-22px_rgba(0,0,0,0.65)] lg:col-span-7 lg:min-h-[348px]">
+                                <img src="{{ $rank1['bannerUrl'] ?: $rank1['coverUrl'] }}" alt="{{ $rank1['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                     class="absolute inset-0 h-full w-full object-cover object-top opacity-80 transition duration-700 group-hover:scale-[1.03]" />
+                                <div class="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#0a0c0e]/95 via-[#0a0c0e]/60 to-[#0a0c0e]/15"></div>
+
+                                {{-- Architectural oversized 01 watermark --}}
+                                <span aria-hidden="true"
+                                      class="pointer-events-none absolute -right-2 -top-6 select-none font-display text-[156px] font-black leading-none tracking-tighter tabular-nums text-transparent transition-opacity duration-300 group-hover:opacity-90"
+                                      style="-webkit-text-stroke: 2px rgba(251, 191, 36, 0.28);">
+                                    01
+                                </span>
+
+                                <div class="relative flex items-center justify-between gap-2">
+                                    <span class="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#fbbf24] px-3 text-xs font-extrabold tracking-wide text-[#172a37] tabular-nums shadow-sm">
+                                        NO. 01
+                                    </span>
+                                    @if($rank1['score'])
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-black/65 px-3 py-1 text-xs font-bold text-white backdrop-blur-md tabular-nums">
+                                            <span class="text-[13px] text-[#fbbf24]" data-lucide="star"></span>{{ $rank1['score'] }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <div class="relative mt-auto flex items-end gap-4 pt-12">
+                                    <img src="{{ $rank1['coverUrl'] }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                         class="h-[120px] w-[84px] flex-shrink-0 rounded-xl border border-white/25 object-cover object-top shadow-2xl transition duration-300 group-hover:-translate-y-0.5" />
+                                    <div class="min-w-0 flex-1 space-y-2">
+                                        <h3 class="line-clamp-2 font-display text-xl font-extrabold leading-tight text-white transition-colors group-hover:text-[#fde68a] lg:text-2xl">
+                                            {{ $rank1['title'] }}
+                                        </h3>
+                                        <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-white/85">
+                                            <span class="rounded-md bg-white/15 px-2 py-0.5 backdrop-blur-sm">{{ $rank1['format'] }}</span>
+                                            @if($rank1['year'])
+                                                <span class="rounded-md bg-white/15 px-2 py-0.5 backdrop-blur-sm">{{ $rank1['year'] }}</span>
+                                            @endif
+                                            @if($rank1['episodes'])
+                                                <span class="rounded-md bg-white/15 px-2 py-0.5 backdrop-blur-sm">{{ $rank1['episodes'] }} EP</span>
+                                            @endif
+                                        </div>
+                                        @if(!empty($rank1['description']))
+                                            <p class="line-clamp-2 max-w-xl text-xs leading-relaxed text-white/70">{{ $rank1['description'] }}</p>
+                                        @endif
+                                    </div>
+                                </div>
+                            </a>
+
+                            {{-- Rank #2 & #3 Twin Editorial Strips --}}
+                            <div class="grid gap-4 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
+                                @foreach($runnersUp as $idx => $anime)
+                                    @php $acc = $podiumAccent[$idx + 1] ?? $podiumAccent[2]; @endphp
+                                    <a href="{{ route('anime.show', ['id' => $anime['id']]) }}"
+                                       class="group relative flex min-h-[164px] items-center gap-4 overflow-hidden rounded-3xl border border-[#e0d9c8] bg-[#121417] p-4 shadow-sm transition-[border-color,box-shadow] duration-300 hover:border-[#2dd4bf]/50 hover:shadow-[0_20px_40px_-20px_rgba(0,0,0,0.6)]">
+                                        <img src="{{ $anime['bannerUrl'] ?: $anime['coverUrl'] }}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                             class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-35 transition duration-700 group-hover:scale-[1.04] group-hover:opacity-45" />
+                                        <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b0d10]/95 via-[#0b0d10]/80 to-[#0b0d10]/55"></div>
+
+                                        {{-- Oversized architectural numeral anchored bottom-right --}}
+                                        <span aria-hidden="true"
+                                              class="pointer-events-none absolute -bottom-3 right-3 select-none font-display text-[88px] font-black leading-none tracking-tighter tabular-nums text-transparent"
+                                              style="-webkit-text-stroke: 1.5px {{ $acc['stroke'] }};">
+                                            {{ $acc['num'] }}
+                                        </span>
+
+                                        <img src="{{ $anime['coverUrl'] }}" alt="{{ $anime['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                                             class="relative z-10 h-[124px] w-[84px] flex-shrink-0 rounded-xl border border-white/20 object-cover object-top shadow-lg" />
+
+                                        <div class="relative z-10 flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5 pr-6">
+                                            <div class="flex items-center gap-2">
+                                                <span class="inline-flex h-6 items-center rounded-full px-2.5 text-[10px] font-extrabold tracking-wide tabular-nums {{ $acc['tag'] }}">
+                                                    NO. {{ $acc['num'] }}
+                                                </span>
+                                                @if($anime['score'])
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                                                        <span class="text-xs text-[#fbbf24]" data-lucide="star"></span>{{ $anime['score'] }}
+                                                    </span>
+                                                @endif
+                                            </div>
+
+                                            <div class="mt-2">
+                                                <h3 class="line-clamp-2 font-display text-base font-extrabold leading-snug text-white transition-colors group-hover:text-[#fde68a]">
+                                                    {{ $anime['title'] }}
+                                                </h3>
+                                                <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-white/75">
+                                                    <span class="rounded bg-white/12 px-1.5 py-0.5">{{ $anime['format'] }}</span>
+                                                    @if($anime['year'])
+                                                        <span>{{ $anime['year'] }}</span>
+                                                    @endif
+                                                    @if($anime['episodes'])
+                                                        <span>&middot; {{ $anime['episodes'] }} EP</span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- Ranks 4 to 10: cohesive editorial poster shelf --}}
                     @if(count($rest))
                         <div class="mt-4 rounded-2xl border border-[#e0d9c8] bg-white/75 p-3.5 shadow-sm sm:rounded-3xl sm:p-5">
                             <div class="mb-3 flex items-center justify-between">
-                                <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#84948a]">Ranks 4 to {{ count($top10) }}</p>
+                                <p class="text-xs font-bold text-[#6f7e75]">Ranks 04 &ndash; {{ str_pad((string) count($top10), 2, '0', STR_PAD_LEFT) }}</p>
                                 <span class="text-[11px] font-medium text-[#84948a] lg:hidden">Swipe &rarr;</span>
                             </div>
                             <div class="rail-x no-scrollbar !pb-0">
                                 @foreach($rest as $i => $anime)
+                                    @php $rankNum = str_pad((string) ($i + 4), 2, '0', STR_PAD_LEFT); @endphp
                                     <a href="{{ route('anime.show', ['id' => $anime['id']]) }}" class="group w-[118px] sm:w-[134px] lg:w-auto lg:flex-1">
-                                        <div class="relative aspect-[2/3] overflow-hidden rounded-xl border border-[#dcd2bd] bg-[#eaddc2] shadow-sm transition duration-300 group-hover:-translate-y-1 group-hover:border-[#0f766e]/60 group-hover:shadow-lg">
+                                        <div class="relative aspect-[2/3] overflow-hidden rounded-xl border border-[#dcd2bd] bg-[#eaddc2] shadow-sm transition-[border-color,transform] duration-300 group-hover:-translate-y-0.5 group-hover:border-[#0f766e]/60">
                                             <img src="{{ $anime['coverUrl'] }}" alt="{{ $anime['title'] }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"
                                                  class="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
-                                            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b1a23]/85 via-[#0b1a23]/10 to-transparent"></div>
-                                            <span class="absolute bottom-1 left-2 font-display text-2xl font-extrabold leading-none text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] tabular-nums">
-                                                {{ $i + 4 }}
+                                            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b0d10]/90 via-[#0b0d10]/15 to-transparent"></div>
+                                            <span class="absolute bottom-1 left-2 font-display text-2xl font-black leading-none tracking-tight text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] tabular-nums">
+                                                {{ $rankNum }}
                                             </span>
                                             @if($anime['score'])
                                                 <span class="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
@@ -433,9 +559,9 @@
                                         </div>
                                         <h4 class="mt-2 line-clamp-2 min-h-[2.1rem] text-xs font-bold leading-snug text-[#172a37] transition-colors group-hover:text-[#0f766e]" title="{{ $anime['title'] }}">{{ $anime['title'] }}</h4>
                                         @if($anime['year'] || $anime['episodes'])
-                                            <div class="mt-0.5 flex items-center gap-1.5 text-[10px] font-medium text-[#7b8a82]">
+                                            <div class="mt-0.5 flex items-center gap-1.5 text-[10px] font-medium text-[#7b8a82] tabular-nums">
                                                 @if($anime['year'])<span>{{ $anime['year'] }}</span>@endif
-                                                @if($anime['episodes'])<span>{{ $anime['episodes'] }} EP</span>@endif
+                                                @if($anime['episodes'])<span>&middot; {{ $anime['episodes'] }} EP</span>@endif
                                             </div>
                                         @endif
                                     </a>
@@ -736,7 +862,6 @@
             $catLabels = [
                 'popular' => 'Popular',
                 'trending' => 'Trending',
-                'season' => 'This Season',
                 'top' => 'Highest Rated',
                 'ongoing' => 'Ongoing',
                 'completed' => 'Finished',
@@ -831,7 +956,7 @@
             </div>
 
             @php
-                $catLabels = ['popular' => 'Popular', 'trending' => 'Trending', 'season' => 'This Season', 'top' => 'Highest Rated', 'ongoing' => 'Ongoing', 'completed' => 'Finished', 'upcoming' => 'Coming Soon'];
+                $catLabels = ['popular' => 'Popular', 'trending' => 'Trending', 'top' => 'Highest Rated', 'ongoing' => 'Ongoing', 'completed' => 'Finished', 'upcoming' => 'Coming Soon'];
                 $formatLabels = ['TV' => 'Series (TV)', 'MOVIE' => 'Movie', 'OVA' => 'OVA', 'ONA' => 'ONA', 'SPECIAL' => 'Special'];
                 $sortLabels = ['year_desc' => 'Year: Newest', 'year_asc' => 'Year: Oldest', 'score_desc' => 'Highest Rated', 'popularity_desc' => 'Most Popular'];
                 $activeFormat = $currentFormat ?? '';

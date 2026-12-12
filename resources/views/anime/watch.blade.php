@@ -266,91 +266,188 @@
                     </button>
                 </div>
 
-                {{-- Control bar (compact single-row toolbar) --}}
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-[#e0d9c8] bg-white px-3 py-2 shadow-sm">
-                    <div id="audioWrap" class="flex items-center gap-1.5">
-                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Audio</span>
-                        <div id="audioToggle" class="flex items-center gap-0.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5">
-                            <button type="button" id="audioSubBtn" data-audio="sub"
-                                    class="rounded-full px-2.5 py-0.5 text-[11px] font-bold transition bg-[#0f766e] text-white shadow-sm">Sub</button>
-                            <button type="button" id="audioDubBtn" data-audio="dub"
-                                    class="rounded-full px-2.5 py-0.5 text-[11px] font-bold text-[#4c5b54] transition hover:text-[#0f766e] disabled:cursor-not-allowed disabled:opacity-40">Dub</button>
-                        </div>
+                {{-- Player Controls: Compact Live-Status Strip + Slide-Up Bottom Sheet on Mobile, Inline Toolbar on Desktop --}}
+                <div x-data="{
+                        sheetOpen: false,
+                        tab: 'stream',
+                        audioLabel: 'Sub',
+                        qualityLabel: 'Auto',
+                        subLabel: 'Off',
+                        syncLabels() {
+                            const dubBtn = document.getElementById('audioDubBtn');
+                            this.audioLabel = dubBtn && dubBtn.classList.contains('bg-[#0f766e]') ? 'Dub' : 'Sub';
+                            const q = document.getElementById('qualityBtnLabel');
+                            if (q && q.textContent) this.qualityLabel = q.textContent.trim();
+                            const s = document.getElementById('subtitleBtnLabel');
+                            if (s && s.textContent) this.subLabel = s.textContent.trim();
+                        },
+                        init() {
+                            this.$nextTick(() => this.syncLabels());
+                            const obs = new MutationObserver(() => this.syncLabels());
+                            ['audioSubBtn', 'audioDubBtn', 'qualityBtnLabel', 'subtitleBtnLabel'].forEach((id) => {
+                                const el = document.getElementById(id);
+                                if (el) obs.observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+                            });
+                            if (typeof this.$cleanup === 'function') this.$cleanup(() => obs.disconnect());
+                        }
+                    }"
+                    @keydown.escape.window="sheetOpen = false">
+
+                    {{-- Mobile Compact Live-Status Dock (clean 1-row summary + instant sheet trigger) --}}
+                    <div class="flex items-center justify-between gap-2 rounded-2xl border border-[#e0d9c8] bg-white px-3 py-2 shadow-sm sm:hidden">
+                        <button type="button" @click="tab = 'stream'; sheetOpen = true"
+                                class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left">
+                            <span class="inline-flex flex-shrink-0 items-center rounded-full bg-[#0f766e] px-2.5 py-1 text-[11px] font-bold text-white"
+                                  x-text="audioLabel">Sub</span>
+                            <span class="inline-flex flex-shrink-0 items-center rounded-full bg-[#f6f1e8] px-2.5 py-1 text-[11px] font-bold text-[#172a37] tabular-nums"
+                                  x-text="qualityLabel">Auto</span>
+                            <span class="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-[#f6f1e8] px-2.5 py-1 text-[11px] font-semibold text-[#4c5b54]">
+                                <span class="text-[13px] flex-shrink-0 text-[#0f766e]" data-lucide="captions"></span>
+                                <span class="truncate" x-text="subLabel">Off</span>
+                            </span>
+                        </button>
+                        <button type="button" @click="sheetOpen = true"
+                                class="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3 py-1.5 text-[11px] font-bold text-[#172a37] transition active:scale-95"
+                                aria-label="Open playback and subtitle settings">
+                            <span class="text-[14px] text-[#0f766e]" data-lucide="sliders-horizontal"></span>
+                            <span>Tune</span>
+                        </button>
                     </div>
 
-                    <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
+                    {{-- Mobile Bottom Sheet Backdrop --}}
+                    <div x-show="sheetOpen" x-cloak
+                         @click="sheetOpen = false"
+                         x-transition:enter="transition ease-out duration-200"
+                         x-transition:enter-start="opacity-0"
+                         x-transition:enter-end="opacity-100"
+                         x-transition:leave="transition ease-in duration-150"
+                         x-transition:leave-start="opacity-100"
+                         x-transition:leave-end="opacity-0"
+                         class="fixed inset-0 z-[65] bg-black/60 backdrop-blur-[2px] sm:hidden"></div>
 
-                    {{-- Mode selector: hidden until async probe confirms at least one Burned-in
-                         copy exists for this title + episode (no disappointing dead options). --}}
-                    @if(count($modes ?? []) > 1)
-                        <div id="modeWrap" class="hidden items-center gap-1.5">
-                            <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Mode</span>
+                    {{-- Unified Controls Container: Slide-Up Bottom Sheet on Mobile (<sm), Inline Toolbar on Desktop (sm+) --}}
+                    <div id="playerSettingsPanel"
+                         :class="sheetOpen ? 'max-sm:flex' : 'max-sm:hidden'"
+                         class="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[70] max-sm:flex-col max-sm:items-stretch max-sm:gap-3 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-t max-sm:p-5 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-sm:shadow-2xl sm:flex sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2 sm:rounded-2xl sm:border sm:px-3 sm:py-2 sm:shadow-sm border-[#e0d9c8] bg-white">
+
+                        {{-- Mobile Sheet Header + Segmented Tabs --}}
+                        <div class="sm:hidden space-y-3 pb-1">
+                            <div class="mx-auto h-1 w-10 rounded-full bg-[#dcd2bd] dark:bg-[#393940]"></div>
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="text-sm font-extrabold tracking-tight text-[#172a37]">Playback &amp; Subtitles</p>
+                                <button type="button" @click="sheetOpen = false"
+                                        class="grid h-8 w-8 place-items-center rounded-full bg-[#f6f1e8] text-[#4c5b54] transition active:scale-95"
+                                        aria-label="Close settings">
+                                    <span class="text-base" data-lucide="x"></span>
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-1 rounded-xl bg-[#f6f1e8] p-1">
+                                <button type="button" @click="tab = 'stream'"
+                                        class="rounded-lg py-1.5 text-xs font-bold transition"
+                                        :class="tab === 'stream' ? 'bg-white text-[#0f766e] shadow-sm dark:bg-[#27272b] dark:text-[#2dd4bf]' : 'text-[#6f7e75]'">
+                                    Stream
+                                </button>
+                                <button type="button" @click="tab = 'subtitles'"
+                                        class="rounded-lg py-1.5 text-xs font-bold transition"
+                                        :class="tab === 'subtitles' ? 'bg-white text-[#0f766e] shadow-sm dark:bg-[#27272b] dark:text-[#2dd4bf]' : 'text-[#6f7e75]'">
+                                    Subtitles
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="audioWrap"
+                             :class="tab === 'stream' ? 'max-sm:flex' : 'max-sm:hidden'"
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
+                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Audio</span>
+                            <div id="audioToggle" class="flex items-center gap-0.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5">
+                                <button type="button" id="audioSubBtn" data-audio="sub"
+                                        class="rounded-full px-3 py-1 sm:px-2.5 sm:py-0.5 text-xs sm:text-[11px] font-bold transition bg-[#0f766e] text-white shadow-sm">Sub</button>
+                                <button type="button" id="audioDubBtn" data-audio="dub"
+                                        class="rounded-full px-3 py-1 sm:px-2.5 sm:py-0.5 text-xs sm:text-[11px] font-bold text-[#4c5b54] transition hover:text-[#0f766e] disabled:cursor-not-allowed disabled:opacity-40">Dub</button>
+                            </div>
+                        </div>
+
+                        <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
+
+                        {{-- Mode selector: hidden until async probe confirms at least one Burned-in
+                             copy exists for this title + episode (no disappointing dead options). --}}
+                        @if(count($modes ?? []) > 1)
+                            <div id="modeWrap"
+                                 :class="tab === 'stream' ? '' : 'max-sm:!hidden'"
+                                 class="hidden items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
+                                <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Mode</span>
+                                <div class="relative">
+                                    <button type="button" id="modeBtn" class="pill-btn" title="Standard uses the soft-sub tracks (you can shift them). Burned-in plays a copy with the subtitles already inside the video."><span id="modeBtnLabel">Standard</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
+                                    <div id="modeMenu" class="pill-menu pill-menu-right hidden">
+                                        <button type="button" class="pill-option is-active" data-value="">Standard</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <span id="modeDivider" class="hidden h-4 w-px bg-[#e0d9c8]"></span>
+                        @endif
+
+                        <div :class="tab === 'stream' ? 'max-sm:flex' : 'max-sm:hidden'"
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
+                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Quality</span>
                             <div class="relative">
-                                <button type="button" id="modeBtn" class="pill-btn" title="Standard uses the soft-sub tracks (you can shift them). Burned-in plays a copy with the subtitles already inside the video."><span id="modeBtnLabel">Standard</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                                <div id="modeMenu" class="pill-menu hidden">
-                                    <button type="button" class="pill-option is-active" data-value="">Standard</button>
+                                <button type="button" id="qualityBtn" class="pill-btn"><span id="qualityBtnLabel">Auto</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
+                                <div id="qualityMenu" class="pill-menu pill-menu-right hidden">
+                                    <button type="button" class="pill-option is-active" data-value="-1">Auto</button>
                                 </div>
                             </div>
                         </div>
 
-                        <span id="modeDivider" class="hidden h-4 w-px bg-[#e0d9c8]"></span>
-                    @endif
-
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Quality</span>
-                        <div class="relative">
-                            <button type="button" id="qualityBtn" class="pill-btn"><span id="qualityBtnLabel">Auto</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                            <div id="qualityMenu" class="pill-menu hidden">
-                                <button type="button" class="pill-option is-active" data-value="-1">Auto</button>
+                        <div :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
+                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Subtitles</span>
+                            <div class="relative">
+                                <button type="button" id="subtitleBtn" class="pill-btn"><span id="subtitleBtnLabel">Off</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
+                                <div id="subtitleMenu" class="pill-menu pill-menu-right hidden">
+                                    <button type="button" class="pill-option is-active" data-value="-1">Off</button>
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="flex items-center gap-1.5">
-                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Sub</span>
-                        <div class="relative">
-                            <button type="button" id="subtitleBtn" class="pill-btn"><span id="subtitleBtnLabel">Off</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                            <div id="subtitleMenu" class="pill-menu hidden">
-                                <button type="button" class="pill-option is-active" data-value="-1">Off</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="subStyleWrap" class="flex items-center gap-1.5">
-                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Style</span>
-                        <div class="relative">
-                            <button type="button" id="subStyleBtn" class="pill-btn" title="Customize subtitle appearance"><span id="subStyleBtnLabel">Clean</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                            <div id="subStyleMenu" class="pill-menu hidden">
-                                <button type="button" class="pill-option is-active" data-value="clean">Anime Clean</button>
-                                <button type="button" class="pill-option" data-value="yellow">Classic Yellow</button>
-                                <button type="button" class="pill-option" data-value="box">Soft Cinema Box</button>
-                                <div class="my-1.5 border-t border-[#efe7d6]"></div>
-                                <div class="flex items-center justify-between gap-1 px-2 py-1">
-                                    <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Size</span>
-                                    <div class="flex items-center gap-1">
-                                        <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="sm">S</button>
-                                        <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold bg-[#0f766e] text-white" data-size="md">M</button>
-                                        <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="lg">L</button>
+                        <div id="subStyleWrap"
+                             :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
+                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Style</span>
+                            <div class="relative">
+                                <button type="button" id="subStyleBtn" class="pill-btn" title="Customize subtitle appearance"><span id="subStyleBtnLabel">Clean</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
+                                <div id="subStyleMenu" class="pill-menu pill-menu-right hidden">
+                                    <button type="button" class="pill-option is-active" data-value="clean">Anime Clean</button>
+                                    <button type="button" class="pill-option" data-value="yellow">Classic Yellow</button>
+                                    <button type="button" class="pill-option" data-value="box">Soft Cinema Box</button>
+                                    <div class="my-1.5 border-t border-[#efe7d6]"></div>
+                                    <div class="flex items-center justify-between gap-1 px-2 py-1">
+                                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Size</span>
+                                        <div class="flex items-center gap-1">
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="sm">S</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold bg-[#0f766e] text-white" data-size="md">M</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="lg">L</button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
 
-                    <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
+                        <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
 
-                    <div class="flex items-center gap-1.5" title="Subtitle sync: − shows earlier, + shows later. Tap value to reset.">
-                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Sync</span>
-                        <div class="inline-flex items-center rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5">
-                            <button type="button" id="subMinus"
-                                    class="rounded-full px-2 py-0.5 text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
-                                    title="Show subtitles 0.5s earlier — hold Shift for 0.1s">&minus;0.5s</button>
-                            <button type="button" id="subOffsetLabel"
-                                    class="min-w-[34px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold text-[#0f766e] tabular-nums transition hover:bg-[#0f766e]/10"
-                                    title="Subtitle offset — tap to reset to 0s">0s</button>
-                            <button type="button" id="subPlus"
-                                    class="rounded-full px-2 py-0.5 text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
-                                    title="Show subtitles 0.5s later — hold Shift for 0.1s">+0.5s</button>
+                        <div :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5" title="Subtitle sync: − shows earlier, + shows later. Tap value to reset.">
+                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Timing sync</span>
+                            <div class="inline-flex items-center rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5">
+                                <button type="button" id="subMinus"
+                                        class="rounded-full px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs sm:text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
+                                        title="Show subtitles 0.5s earlier — hold Shift for 0.1s">&minus;0.5s</button>
+                                <button type="button" id="subOffsetLabel"
+                                        class="min-w-[38px] sm:min-w-[34px] rounded-full px-1.5 py-1 sm:py-0.5 text-center text-xs sm:text-[11px] font-bold text-[#0f766e] tabular-nums transition hover:bg-[#0f766e]/10"
+                                        title="Subtitle offset — tap to reset to 0s">0s</button>
+                                <button type="button" id="subPlus"
+                                        class="rounded-full px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs sm:text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
+                                        title="Show subtitles 0.5s later — hold Shift for 0.1s">+0.5s</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -706,7 +803,9 @@
             -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center / contain;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center / contain;
         }
-        @media (max-width: 640px) { .pill-menu-right { left: auto; right: 0; } }
+        @media (max-width: 639px) {
+            .pill-menu-right { left: auto; right: 0; top: auto; bottom: calc(100% + 8px); z-index: 80; }
+        }
 
         /* Skip buttons glow */
         #skipBtns button { box-shadow: 0 0 15px rgba(15, 118, 110, 0.35); }

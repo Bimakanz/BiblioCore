@@ -128,7 +128,7 @@
         @mouseleave="start()"
         @touchstart.passive="handleTouchStart($event)"
         @touchend.passive="handleTouchEnd($event)"
-        class="relative w-full h-[70svh] min-h-[460px] max-h-[620px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent select-none">
+        class="relative isolate z-0 w-full h-[70svh] min-h-[460px] max-h-[620px] sm:h-[560px] lg:h-[600px] overflow-hidden bg-transparent select-none">
 
         @foreach($heroSlides as $i => $slide)
             @php
@@ -209,7 +209,7 @@
         @endforeach
 
         {{-- Dot Indicators: mobile centered above fade zone; desktop bottom-right --}}
-        <div class="absolute inset-x-0 bottom-[52px] justify-center gap-0.5 sm:gap-0 sm:inset-x-auto sm:right-6 lg:right-12 sm:bottom-6 lg:bottom-7 z-40 flex items-center">
+        <div class="absolute inset-x-0 bottom-[52px] justify-center gap-0.5 sm:gap-0 sm:inset-x-auto sm:right-6 lg:right-12 sm:bottom-6 lg:bottom-7 z-30 flex items-center">
             @foreach(array_slice($heroSlides, 0, 6) as $i => $slide)
                 <button type="button" @click="goTo({{ $i }})"
                         :aria-label="'Go to slide {{ $i + 1 }}'"

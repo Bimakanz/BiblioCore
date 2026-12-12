@@ -41,7 +41,7 @@
                 if (isDark) {
                     document.documentElement.classList.add('dark');
                     var meta = document.querySelector('meta[name="theme-color"]');
-                    if (meta) meta.setAttribute('content', '#0f1419');
+                    if (meta) meta.setAttribute('content', '#0e0e0f');
                 }
             } catch (e) {}
         })();
@@ -318,30 +318,20 @@
                         @include('partials.live-search', ['variant' => 'topbar', 'hasHero' => $hasHero])
                     </div>
 
-                    <!-- Mobile/tablet Theme toggle button (Moon in Light mode, Sun in Dark mode) -->
-                    <button type="button" @click="toggleTheme($event)"
-                            class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] transition hover:text-[#0f766e] lg:hidden"
-                            @if($hasHero) :class="!scrolled ? '!border-white/20 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]' : ''" @endif
-                            :aria-label="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
-                            :title="darkMode ? 'Light Mode' : 'Dark Mode'">
-                        <span x-show="!darkMode" class="text-[19px]" data-lucide="moon"></span>
-                        <span x-show="darkMode" x-cloak class="text-[19px]" data-lucide="sun"></span>
-                    </button>
-
-                    <!-- Mobile/tablet Profile button -->
-                    <div class="relative lg:hidden" @click.away="profileMenuOpen = false">
-                        <button type="button" @click="onProfileClick()"
+                    <!-- Mobile/tablet Profile & Theme menu button -->
+                    <div class="relative lg:hidden">
+                        <button type="button" @click.stop="toggleProfileMenu()"
                                 class="inline-flex h-9 w-9 aspect-square shrink-0 items-center justify-center overflow-hidden transition hover:text-[#0f766e]"
                                 :class="{
-                                    'rounded-full border-0 p-0 bg-transparent': authUser && authUser.avatarUrl,
+                                    'rounded-full border-0 p-0 bg-transparent ring-2 ring-white/25': authUser && authUser.avatarUrl,
                                     'rounded-full border-0 bg-[#0f766e] text-white': authUser && !authUser.avatarUrl,
                                     'rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54]': !authUser && !profileMenuOpen,
                                     'rounded-xl border border-[#0f766e] bg-white/80 text-[#0f766e]': profileMenuOpen && !authUser,
-                                    @if($hasHero) '!border-white/20 !bg-black/35 !text-white backdrop-blur-md': !scrolled && !authUser && !profileMenuOpen @endif
+                                    @if($hasHero) '!border-white/25 !bg-black/35 !text-white backdrop-blur-md': !scrolled && !authUser && !profileMenuOpen @endif
                                 }"
-                                :aria-label="authUser ? ('Profile ' + authUser.username) : 'Account'"
-                                :aria-haspopup="authUser ? 'false' : 'true'"
-                                :aria-expanded="!authUser && profileMenuOpen ? 'true' : 'false'">
+                                :aria-label="authUser ? ('Account & Theme (' + authUser.username + ')') : 'Account & Theme'"
+                                aria-haspopup="true"
+                                :aria-expanded="profileMenuOpen ? 'true' : 'false'">
                             <template x-if="authUser && authUser.avatarUrl">
                                 <img :src="authUser.avatarUrl" :alt="authUser.username" class="block h-full w-full object-cover" />
                             </template>
@@ -416,8 +406,8 @@
                         </div>
                     </div>
 
-                    <!-- Guest Account Popover (Register / Login) -->
-                    <div x-show="profileMenuOpen && !authUser" x-cloak
+                    <!-- Account & Mobile Theme Popover -->
+                    <div x-show="profileMenuOpen" x-cloak
                          @click.away="profileMenuOpen = false"
                          x-transition:enter="transition ease-out duration-150"
                          x-transition:enter-start="opacity-0 -translate-y-1.5 scale-95"
@@ -425,18 +415,59 @@
                          x-transition:leave="transition ease-in duration-100"
                          x-transition:leave-start="opacity-100 translate-y-0 scale-100"
                          x-transition:leave-end="opacity-0 -translate-y-1 scale-95"
-                         class="fixed right-3 top-[60px] z-50 w-[308px] max-w-[calc(100vw-24px)] origin-top-right rounded-2xl border border-[#dcd2bd] bg-[#fbf9f4] p-4 text-[#172a37] shadow-2xl dark:border-[#26323e] dark:bg-[#151c23] dark:text-[#edf2f6] sm:right-6 lg:top-[68px] lg:right-7">
+                         class="fixed right-3 top-[60px] z-50 w-[292px] max-w-[calc(100vw-24px)] origin-top-right rounded-2xl border border-[#dcd2bd] bg-[#fbf9f4] p-3.5 text-[#172a37] shadow-2xl dark:border-[#2a2a2f] dark:bg-[#161618] dark:text-[#f1efe9] sm:right-6 lg:top-[68px] lg:right-7">
 
-                        <!-- Guest State: Register or Login -->
+                        <!-- Authenticated State (Mobile quick menu: Profile + Theme toggle) -->
+                        <template x-if="authUser">
+                            <div class="space-y-2">
+                                <a href="{{ route('profile.edit') }}"
+                                   class="group flex items-center gap-3 rounded-xl border border-[#e5dcc9] bg-white/80 p-2.5 transition hover:border-[#0f766e]/50 hover:bg-white dark:border-[#2a2a2f] dark:bg-[#1e1e21] dark:hover:border-[#2dd4bf]/50">
+                                    <span class="relative block h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-[#0f766e] text-white">
+                                        <template x-if="authUser.avatarUrl">
+                                            <img :src="authUser.avatarUrl" :alt="authUser.username" class="block h-full w-full object-cover" />
+                                        </template>
+                                        <template x-if="!authUser.avatarUrl">
+                                            <span class="grid h-full w-full place-items-center text-xs font-extrabold" x-text="authUser.initials"></span>
+                                        </template>
+                                    </span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-bold text-[#172a37] dark:text-[#f1efe9]" x-text="authUser.username"></p>
+                                        <p class="text-[11px] font-medium text-[#6f7e75] dark:text-[#b7b5ae]">Open profile &amp; settings</p>
+                                    </div>
+                                    <span class="text-base text-[#84948a] transition group-hover:translate-x-0.5 group-hover:text-[#0f766e] dark:group-hover:text-[#2dd4bf]" data-lucide="chevron-right"></span>
+                                </a>
+
+                                <button type="button" @click="toggleTheme($event)"
+                                        class="flex w-full items-center justify-between gap-3 rounded-xl border border-[#e5dcc9] bg-white/80 px-3 py-2.5 text-left transition hover:border-[#0f766e]/50 hover:bg-white dark:border-[#2a2a2f] dark:bg-[#1e1e21] dark:hover:border-[#2dd4bf]/50 lg:hidden">
+                                    <span class="flex items-center gap-2.5">
+                                        <span class="grid h-8 w-8 place-items-center rounded-lg bg-[#f6f1e8] text-[#0f766e] dark:bg-[#27272b] dark:text-[#2dd4bf]">
+                                            <span x-show="!darkMode" class="text-[17px]" data-lucide="moon"></span>
+                                            <span x-show="darkMode" x-cloak class="text-[17px]" data-lucide="sun"></span>
+                                        </span>
+                                        <span>
+                                            <span class="block text-xs font-bold text-[#172a37] dark:text-[#f1efe9]" x-text="darkMode ? 'Dark mode' : 'Light mode'"></span>
+                                            <span class="block text-[10px] font-medium text-[#6f7e75] dark:text-[#82807a]" x-text="darkMode ? 'Switch to light theme' : 'Switch to dark theme'"></span>
+                                        </span>
+                                    </span>
+                                    <span class="relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors"
+                                          :class="darkMode ? 'bg-[#0f766e]' : 'bg-[#d6cbb4]'">
+                                        <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"
+                                              :class="darkMode ? 'translate-x-4' : 'translate-x-1'"></span>
+                                    </span>
+                                </button>
+                            </div>
+                        </template>
+
+                        <!-- Guest State: Register or Login + Mobile Theme toggle -->
                         <template x-if="!authUser">
-                            <div class="space-y-4">
+                            <div class="space-y-3.5">
                                 <div class="flex items-start gap-3">
-                                    <div class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl border border-[#e0d9c8] bg-[#f6f1e8] text-[#0f766e] dark:border-[#26323e] dark:bg-[#1c252e] dark:text-[#2dd4bf]">
+                                    <div class="grid h-10 w-10 flex-shrink-0 place-items-center rounded-xl border border-[#e0d9c8] bg-[#f6f1e8] text-[#0f766e] dark:border-[#2a2a2f] dark:bg-[#1e1e21] dark:text-[#2dd4bf]">
                                         <span class="text-[20px]" data-lucide="user"></span>
                                     </div>
                                     <div class="min-w-0">
-                                        <p class="text-sm font-extrabold tracking-tight text-[#172a37] dark:text-[#edf2f6]">Save your progress</p>
-                                        <p class="mt-0.5 text-xs leading-relaxed text-[#5f6b63] dark:text-[#b5c3ce]">
+                                        <p class="text-sm font-extrabold tracking-tight text-[#172a37] dark:text-[#f1efe9]">Save your progress</p>
+                                        <p class="mt-0.5 text-xs leading-relaxed text-[#5f6b63] dark:text-[#b7b5ae]">
                                             Register with a username &amp; password. Your browser history moves straight into your account.
                                         </p>
                                     </div>
@@ -444,7 +475,7 @@
 
                                 <!-- Live local progress preview -->
                                 <div x-show="animeHistory.length > 0 || readingHistory.length > 0 || totalFavoritesCount > 0"
-                                     class="flex items-center justify-between rounded-xl border border-[#e5dcc9] bg-[#f6f1e8]/80 px-3 py-2 text-[11px] font-semibold text-[#37474f] dark:border-[#26323e] dark:bg-[#0f1419] dark:text-[#b5c3ce]">
+                                     class="flex items-center justify-between rounded-xl border border-[#e5dcc9] bg-[#f6f1e8]/80 px-3 py-2 text-[11px] font-semibold text-[#37474f] dark:border-[#2a2a2f] dark:bg-[#0e0e0f] dark:text-[#b7b5ae]">
                                     <span>In this browser</span>
                                     <span class="font-bold tabular-nums text-[#0f766e] dark:text-[#2dd4bf]"
                                           x-text="animeHistory.length + ' anime · ' + readingHistory.length + ' manga'"></span>
@@ -457,10 +488,28 @@
                                         <span>Register</span>
                                     </a>
                                     <a href="{{ route('login') }}"
-                                       class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#d6cbb4] bg-white px-3 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#334353] dark:bg-[#1c252e] dark:text-[#edf2f6] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
+                                       class="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#d6cbb4] bg-white px-3 text-xs font-bold text-[#172a37] transition hover:border-[#0f766e] hover:text-[#0f766e] dark:border-[#393940] dark:bg-[#1e1e21] dark:text-[#f1efe9] dark:hover:border-[#2dd4bf] dark:hover:text-[#2dd4bf]">
                                         <span class="text-[15px]" data-lucide="log-in"></span>
                                         <span>Login</span>
                                     </a>
+                                </div>
+
+                                <div class="border-t border-[#e5dcc9] pt-2.5 dark:border-[#2a2a2f] lg:hidden">
+                                    <button type="button" @click="toggleTheme($event)"
+                                            class="flex w-full items-center justify-between gap-3 rounded-xl border border-[#e5dcc9] bg-white/80 px-3 py-2 text-left transition hover:border-[#0f766e]/50 hover:bg-white dark:border-[#2a2a2f] dark:bg-[#1e1e21] dark:hover:border-[#2dd4bf]/50">
+                                        <span class="flex items-center gap-2.5">
+                                            <span class="grid h-7 w-7 place-items-center rounded-lg bg-[#f6f1e8] text-[#0f766e] dark:bg-[#27272b] dark:text-[#2dd4bf]">
+                                                <span x-show="!darkMode" class="text-[16px]" data-lucide="moon"></span>
+                                                <span x-show="darkMode" x-cloak class="text-[16px]" data-lucide="sun"></span>
+                                            </span>
+                                            <span class="text-xs font-bold text-[#172a37] dark:text-[#f1efe9]" x-text="darkMode ? 'Dark mode' : 'Light mode'"></span>
+                                        </span>
+                                        <span class="relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors"
+                                              :class="darkMode ? 'bg-[#0f766e]' : 'bg-[#d6cbb4]'">
+                                            <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"
+                                                  :class="darkMode ? 'translate-x-4' : 'translate-x-1'"></span>
+                                        </span>
+                                    </button>
                                 </div>
                             </div>
                         </template>

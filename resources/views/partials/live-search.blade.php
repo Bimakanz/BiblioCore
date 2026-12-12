@@ -34,7 +34,7 @@
                    aria-label="{{ $searchPlaceholder }}"
                    class="w-full font-medium transition focus:outline-none focus:ring-2 {{ $variant === 'topbar' ? 'h-10 lg:h-11 rounded-2xl pl-4 pr-11 text-sm' : 'h-9 rounded-xl pl-3.5 pr-10 text-xs sm:text-[13px]' }} {{ $hasHero ? '' : 'border border-[#dcd2bd] bg-white/90 text-[#172a37] placeholder:text-[#84948a] focus:border-[#0f766e] focus:bg-white focus:ring-[#0f766e]/15' }}"
                    @if($hasHero)
-                   :class="!scrolled ? 'border border-white/20 bg-black/35 text-white placeholder:text-white/60 focus:bg-black/50 focus:border-white/40 focus:ring-white/20' : 'border border-[#dcd2bd] bg-white/90 text-[#172a37] placeholder:text-[#84948a] focus:border-[#0f766e] focus:bg-white focus:ring-[#0f766e]/15'"
+                   :class="!scrolled ? 'border border-white/25 bg-black/35 text-white placeholder:text-white/70 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] focus:bg-black/50 focus:border-white/45 focus:ring-white/20' : 'border border-[#dcd2bd] bg-white/90 text-[#172a37] placeholder:text-[#84948a] focus:border-[#0f766e] focus:bg-white focus:ring-[#0f766e]/15'"
                    @endif />
 
             <span class="pointer-events-none absolute {{ $variant === 'topbar' ? 'right-3.5' : 'right-3' }} top-1/2 -translate-y-1/2 transition {{ $hasHero ? '' : 'text-[#5f6b63]' }}"
