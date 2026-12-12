@@ -919,6 +919,7 @@
                 <x-comments-section
                     media-type="manga"
                     :media-id="$manga['id']"
+                    :media-title="$manga['title']"
                     :episode-key="'ch-' . ($chapter['chapter'] ?? $chapter['id'] ?? '')"
                     title="Chapter Comments"
                     :compact="true"

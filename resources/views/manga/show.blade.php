@@ -462,7 +462,7 @@
                 </section>
 
                 {{-- Series Comments --}}
-                <x-comments-section media-type="manga" :media-id="$manga['id']" title="Comments" />
+                <x-comments-section media-type="manga" :media-id="$manga['id']" :media-title="$manga['title']" title="Comments" />
             </div>
 
             {{-- Sidebar --}}

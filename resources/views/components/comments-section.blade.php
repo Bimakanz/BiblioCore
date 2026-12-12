@@ -1,6 +1,7 @@
 @props([
     'mediaType' => 'anime',
     'mediaId' => '',
+    'mediaTitle' => '',
     'episodeKey' => '',
     'title' => 'Comments',
     'compact' => false,
@@ -11,6 +12,7 @@
     x-data="biblioComments({
         mediaType: @js($mediaType),
         mediaId: @js((string) $mediaId),
+        mediaTitle: @js((string) $mediaTitle),
         episodeKey: @js((string) $episodeKey),
         deferLoad: @js((bool) $deferLoad),
     })"

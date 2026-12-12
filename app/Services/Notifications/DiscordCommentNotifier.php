@@ -38,9 +38,15 @@ class DiscordCommentNotifier
                 $description = $comment->is_spoiler ? '||' . $clipped . '||' : $clipped;
             }
 
-            $locationParts = [$typeLabel . ' #' . $comment->media_id];
-            if ($comment->episode_key) {
-                $locationParts[] = $comment->episode_key;
+            $mediaTitle = trim((string) $request->input('media_title', ''));
+            if (mb_strlen($mediaTitle) > 180) {
+                $mediaTitle = mb_substr($mediaTitle, 0, 177) . '...';
+            }
+
+            $locationParts = [$mediaTitle !== '' ? $mediaTitle : ($typeLabel . ' #' . $comment->media_id)];
+            $epLabel = $this->formatEpisodeKey($comment->episode_key);
+            if ($epLabel !== null) {
+                $locationParts[] = $epLabel;
             }
 
             $fields = [
@@ -107,6 +113,22 @@ class DiscordCommentNotifier
         } catch (\Throwable $e) {
             Log::warning('Discord comment webhook failed: ' . $e->getMessage());
         }
+    }
+
+    private function formatEpisodeKey(?string $episodeKey): ?string
+    {
+        $raw = trim((string) $episodeKey);
+        if ($raw === '') {
+            return null;
+        }
+        if (preg_match('/^ep-(.+)$/i', $raw, $m)) {
+            return 'Episode ' . $m[1];
+        }
+        if (preg_match('/^ch-(.+)$/i', $raw, $m)) {
+            return 'Chapter ' . $m[1];
+        }
+
+        return $raw;
     }
 
     private function resolvePageUrl(Comment $comment, Request $request): string

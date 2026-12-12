@@ -278,6 +278,7 @@ class AvatarAndCommentsTest extends TestCase
             ->postJson('/discussion/comments', [
                 'type' => 'anime',
                 'id' => '10165',
+                'media_title' => 'Nichijou',
                 'ep' => 'ep-12',
                 'body' => 'Spoiler alert: Nano wins!',
                 'is_spoiler' => true,
@@ -289,9 +290,11 @@ class AvatarAndCommentsTest extends TestCase
                 return false;
             }
             $embed = $request->data()['embeds'][0] ?? [];
+            $where = $embed['fields'][0]['value'] ?? '';
 
             return ($embed['author']['name'] ?? '') === '@bima_discord'
                 && ($embed['description'] ?? '') === '||Spoiler alert: Nano wins!||'
+                && $where === 'Nichijou · Episode 12'
                 && str_contains((string) ($embed['title'] ?? ''), 'New Anime Comment');
         });
     }

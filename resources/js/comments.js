@@ -89,6 +89,7 @@ export function biblioComments(config = {}) {
     return {
         mediaType: config.mediaType || 'anime',
         mediaId: String(config.mediaId || ''),
+        mediaTitle: config.mediaTitle ? String(config.mediaTitle) : '',
         episodeKey: config.episodeKey ? String(config.episodeKey) : '',
         sort: 'newest',
         comments: [],
@@ -364,6 +365,7 @@ export function biblioComments(config = {}) {
                     body: JSON.stringify({
                         type: this.mediaType,
                         id: this.mediaId,
+                        media_title: this.mediaTitle || null,
                         ep: this.episodeKey || null,
                         body: trimmed || null,
                         media: this.mediaData || null,
@@ -436,6 +438,7 @@ export function biblioComments(config = {}) {
                     body: JSON.stringify({
                         type: this.mediaType,
                         id: this.mediaId,
+                        media_title: this.mediaTitle || null,
                         ep: this.episodeKey || null,
                         parent_id: parentComment.id,
                         body: trimmed || null,

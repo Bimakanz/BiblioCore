@@ -370,7 +370,7 @@
                 </div>
 
                 {{-- Per-Episode Discussion (updates automatically on Next Episode) --}}
-                <x-comments-section media-type="anime" :media-id="$anime['id']" :episode-key="'ep-' . $episodeNumber" title="Episode Discussion" />
+                <x-comments-section media-type="anime" :media-id="$anime['id']" :media-title="$anime['title']" :episode-key="'ep-' . $episodeNumber" title="Episode Discussion" />
             </div>
 
             {{-- ===== RIGHT COLUMN: episodes + recommendations ===== --}}
