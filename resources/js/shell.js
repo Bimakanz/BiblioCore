@@ -242,6 +242,8 @@ export function biblioShell(isAnimeMode = false) {
                 });
                 if (!res.ok) {
                     this.authChecked = true;
+                    window.__biblioAuth = { user: this.authUser, csrfToken: this.csrfToken, checked: true };
+                    window.dispatchEvent(new CustomEvent('biblio:auth-updated', { detail: window.__biblioAuth }));
                     return;
                 }
                 const data = await res.json();
@@ -300,6 +302,8 @@ export function biblioShell(isAnimeMode = false) {
                 }
             } catch {
                 this.authChecked = true;
+                window.__biblioAuth = { user: this.authUser, csrfToken: this.csrfToken, checked: true };
+                window.dispatchEvent(new CustomEvent('biblio:auth-updated', { detail: window.__biblioAuth }));
             }
         },
 

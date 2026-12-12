@@ -1,6 +1,17 @@
 const MAX_GIF_BYTES = 1572864; // 1.5 MB
 const MAX_STATIC_WIDTH = 720;
 
+function readUserHint() {
+    try {
+        const raw = localStorage.getItem('biblio_user_hint');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && parsed.username ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
 function readFileAsDataUrl(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -89,7 +100,8 @@ export function biblioComments(config = {}) {
         error: '',
 
         // Auth state (shared with biblioShell or hydrated standalone on reader)
-        authUser: window.__biblioAuth?.user || null,
+        authUser: window.__biblioAuth?.user || readUserHint(),
+        authChecked: Boolean(window.__biblioAuth?.checked),
         csrfToken: window.__biblioAuth?.csrfToken || '',
 
         // Main composer
@@ -125,6 +137,7 @@ export function biblioComments(config = {}) {
             window.addEventListener('biblio:auth-updated', (ev) => {
                 const detail = ev?.detail || {};
                 this.authUser = detail.user || null;
+                this.authChecked = Boolean(detail.checked ?? true);
                 this.csrfToken = detail.csrfToken || this.csrfToken;
                 this.syncMyAvatarInList();
             });
@@ -189,10 +202,13 @@ export function biblioComments(config = {}) {
                     checked: true,
                 };
                 this.authUser = window.__biblioAuth.user;
+                this.authChecked = true;
                 this.csrfToken = window.__biblioAuth.csrfToken;
                 window.dispatchEvent(new CustomEvent('biblio:auth-updated', { detail: window.__biblioAuth }));
             } catch {
                 // Ignore
+            } finally {
+                this.authChecked = true;
             }
         },
 

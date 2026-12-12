@@ -112,7 +112,7 @@
             </form>
         </template>
 
-        <template x-if="!authUser">
+        <template x-if="authChecked && !authUser && !loading">
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e5dcc9] bg-[#fbf9f4] px-4 py-3 dark:border-[#26323e] dark:bg-[#1c252e]">
                 <div class="min-w-0">
                     <p class="text-xs font-extrabold text-[#172a37] dark:text-[#edf2f6] sm:text-sm">Join the discussion</p>

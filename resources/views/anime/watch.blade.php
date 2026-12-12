@@ -375,34 +375,36 @@
 
             {{-- ===== RIGHT COLUMN: episodes + recommendations ===== --}}
             <div id="watchSidebar" class="space-y-5 lg:sticky lg:top-[76px] lg:max-h-[calc(100dvh-5.75rem)] lg:overflow-y-auto lg:pr-1 lg:no-scrollbar">
-            <aside class="h-fit overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white shadow-sm"
+            <aside id="epListAside" class="h-fit overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white shadow-sm"
                    x-data="{ epOpen: false }">
-                <button type="button" @click="epOpen = !epOpen"
-                        class="flex w-full items-center justify-between gap-2 border-b border-[#e0d9c8] px-4 py-3 text-left lg:cursor-default">
-                    <span class="flex items-center gap-2 font-display text-sm font-bold text-[#172a37]">
-                        <span>Episode List</span>
-                        <span id="epCountBadge" class="hidden rounded-full bg-[#f6f1e8] px-2 py-0.5 text-[11px] font-semibold text-[#6f7e75] tabular-nums"></span>
-                    </span>
-                    <span class="text-base text-[#84948a] transition-transform lg:hidden" data-lucide="chevron-down"
-                          :class="epOpen ? 'rotate-180' : ''"></span>
-                </button>
-                <div class="p-3" :class="epOpen ? 'block' : 'hidden lg:block'">
-                    <div id="epSearchWrap" class="relative mb-2.5 hidden">
-                        <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#84948a]" data-lucide="search"></span>
-                        <input type="text" id="epSearchInput" placeholder="Filter episode..." autocomplete="off"
-                               class="w-full rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] py-1.5 pl-8 pr-8 text-xs font-medium text-[#172a37] placeholder-[#84948a] transition focus:border-[#0f766e] focus:bg-white focus:outline-none">
-                        <button type="button" id="epSearchClear" class="hidden absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#84948a] hover:text-[#172a37]" aria-label="Clear filter">
-                            <span class="text-sm" data-lucide="x"></span>
-                        </button>
-                    </div>
-                    <div id="epList" class="custom-scroll max-h-[560px] space-y-1.5 overflow-y-auto pr-1">
-                        <div class="space-y-1.5">
-                            @for($i = 0; $i < 8; $i++)
-                                <div class="h-10 animate-pulse rounded-xl bg-[#f1ebd8]"></div>
-                            @endfor
+                <div id="epListCardInner" class="flex flex-col">
+                    <button type="button" @click="epOpen = !epOpen"
+                            class="flex w-full shrink-0 items-center justify-between gap-2 border-b border-[#e0d9c8] px-4 py-3 text-left lg:cursor-default">
+                        <span class="flex items-center gap-2 font-display text-sm font-bold text-[#172a37]">
+                            <span>Episode List</span>
+                            <span id="epCountBadge" class="hidden rounded-full bg-[#f6f1e8] px-2 py-0.5 text-[11px] font-semibold text-[#6f7e75] tabular-nums"></span>
+                        </span>
+                        <span class="text-base text-[#84948a] transition-transform lg:hidden" data-lucide="chevron-down"
+                              :class="epOpen ? 'rotate-180' : ''"></span>
+                    </button>
+                    <div id="epListBody" class="p-3" :class="epOpen ? 'block' : 'hidden lg:block'">
+                        <div id="epSearchWrap" class="relative mb-2.5 hidden shrink-0">
+                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#84948a]" data-lucide="search"></span>
+                            <input type="text" id="epSearchInput" placeholder="Filter episode..." autocomplete="off"
+                                   class="w-full rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] py-1.5 pl-8 pr-8 text-xs font-medium text-[#172a37] placeholder-[#84948a] transition focus:border-[#0f766e] focus:bg-white focus:outline-none">
+                            <button type="button" id="epSearchClear" class="hidden absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#84948a] hover:text-[#172a37]" aria-label="Clear filter">
+                                <span class="text-sm" data-lucide="x"></span>
+                            </button>
                         </div>
+                        <div id="epList" class="custom-scroll max-h-[560px] space-y-1.5 overflow-y-auto pr-1">
+                            <div class="space-y-1.5">
+                                @for($i = 0; $i < 8; $i++)
+                                    <div class="h-10 animate-pulse rounded-xl bg-[#f1ebd8]"></div>
+                                @endfor
+                            </div>
+                        </div>
+                        <p id="epSearchEmpty" class="hidden py-6 text-center text-xs font-medium text-[#84948a]">No matching episodes.</p>
                     </div>
-                    <p id="epSearchEmpty" class="hidden py-6 text-center text-xs font-medium text-[#84948a]">No matching episodes.</p>
                 </div>
             </aside>
 
@@ -597,12 +599,15 @@
             border-radius: 0;
             width: 100vw;
             height: 100dvh;
+            max-height: none;
             background: #000000;
         }
         #playerWrap:fullscreen video,
         #playerWrap:-webkit-full-screen video {
             width: 100%;
             height: 100%;
+            max-height: none;
+            aspect-ratio: auto;
             object-fit: contain;
         }
         #playerWrap:fullscreen .player-hud-top,
@@ -714,6 +719,20 @@
             #watchGrid.is-theater #player {
                 max-height: 78vh;
             }
+            #watchGrid.is-theater #playerWrap:fullscreen #player {
+                width: 100%;
+                height: 100%;
+                max-height: none;
+                aspect-ratio: auto;
+                object-fit: contain;
+            }
+            #watchGrid.is-theater #playerWrap:-webkit-full-screen #player {
+                width: 100%;
+                height: 100%;
+                max-height: none;
+                aspect-ratio: auto;
+                object-fit: contain;
+            }
             #watchGrid.is-theater #watchSidebar {
                 position: static;
                 max-height: none;
@@ -721,10 +740,32 @@
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 1.25rem;
-                align-items: start;
+                align-items: stretch;
             }
             #watchGrid.is-theater #watchSidebar > aside {
                 margin-top: 0;
+                height: auto;
+            }
+            #watchGrid.is-theater #epListAside {
+                position: relative;
+                min-height: 420px;
+            }
+            #watchGrid.is-theater #epListCardInner {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            #watchGrid.is-theater #epListBody {
+                display: flex !important;
+                flex-direction: column;
+                flex: 1 1 0%;
+                min-height: 0;
+            }
+            #watchGrid.is-theater #epList {
+                flex: 1 1 0%;
+                min-height: 0;
+                max-height: none;
             }
         }
     </style>
