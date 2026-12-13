@@ -252,7 +252,7 @@
         </template>
 
         {{-- Sticky Mobile-First 7-Day Selector --}}
-        <div class="sticky top-[64px] z-20 -mx-4 border-y border-[#e5decb]/85 bg-[#f6f1e8]/95 px-4 py-2.5 backdrop-blur-md dark:border-[#242428] dark:bg-[#0e0e0f]/95 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none sm:dark:bg-transparent">
+        <div class="sticky top-[102px] z-20 -mx-4 border-y border-[#e5decb]/85 bg-[#f6f1e8]/95 px-4 py-2.5 backdrop-blur-md dark:border-[#242428] dark:bg-[#0e0e0f]/95 md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none md:dark:bg-transparent">
             <div class="flex gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory sm:grid sm:grid-cols-7 sm:overflow-visible">
                 <template x-for="day in days" :key="day.key">
                     <button type="button"

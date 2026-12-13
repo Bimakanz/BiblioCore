@@ -24,11 +24,11 @@
                 <div class="absolute inset-0 bg-gradient-to-r from-[#0e1419]/90 via-[#0e1419]/55 via-45% to-transparent"></div>
 
                 {{-- Subtle top dark gradient for transparent navbar legibility --}}
-                <div class="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/60 via-black/20 to-transparent"></div>
+                <div class="absolute inset-x-0 top-0 h-40 md:h-28 bg-gradient-to-b from-black/65 via-black/25 to-transparent"></div>
             </div>
 
             {{-- Header Content --}}
-            <div class="relative z-30 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 pt-20 sm:pt-24 lg:pt-28 pb-36 sm:pb-40 lg:pb-44">
+            <div class="relative z-30 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 pt-32 md:pt-24 lg:pt-28 pb-36 sm:pb-40 lg:pb-44">
                 {{-- Breadcrumb inside header --}}
                 <div class="mb-6 flex flex-wrap items-center gap-2 text-xs">
                     <a href="{{ route('anime.index') }}"

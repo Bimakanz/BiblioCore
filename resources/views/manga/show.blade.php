@@ -250,7 +250,7 @@
             </div>
 
             {{-- Header Content --}}
-            <div class="relative z-30 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 pt-20 sm:pt-24 lg:pt-28 pb-36 sm:pb-40 lg:pb-44">
+            <div class="relative z-30 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7 pt-32 md:pt-24 lg:pt-28 pb-36 sm:pb-40 lg:pb-44">
                 {{-- Breadcrumb inside header --}}
                 <div class="mb-6 flex flex-wrap items-center gap-2 text-xs">
                     <a href="{{ route('manga.index') }}"
