@@ -59,6 +59,7 @@ Route::get('/manga/{id}', [MangaController::class, 'show'])->name('manga.show');
 
 // Anime mode (AniList catalogue + own HLS player, embed fallback)
 Route::get('/anime', [AnimeController::class, 'index'])->name('anime.index');
+Route::get('/anime/schedule', [AnimeController::class, 'schedule'])->name('anime.schedule');
 Route::get('/anime/api/live-search', [AnimeController::class, 'liveSearch'])
     ->middleware('throttle:60,1')
     ->name('anime.api.live-search');

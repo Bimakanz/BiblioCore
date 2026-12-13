@@ -100,6 +100,7 @@ class AnimeController extends Controller
         $season = $this->animeService->currentSeason();
         $sections = $this->animeService->homeSections();
         $hero = $this->animeService->enrichHeroImages($sections['trending'] ?? [], 6);
+        $airingSchedule = $this->animeService->getAiringSchedule();
 
         // Merge any unreleased seasonal titles into Coming Soon (deduplicated)
         $upcomingMerged = [];
@@ -127,6 +128,7 @@ class AnimeController extends Controller
             'mode' => 'home',
             'hero' => $hero,
             'trending' => $sections['trending'] ?? [],
+            'airingSchedule' => $airingSchedule,
             'seasonPopular' => [],
             'topRated' => $sections['top'] ?? [],
             'upcoming' => $upcomingMerged,
@@ -137,6 +139,20 @@ class AnimeController extends Controller
             'currentGenre' => '',
             'currentFormat' => '',
             'currentSort' => '',
+        ])->header('Cache-Control', $cacheHeader);
+    }
+
+    /** Weekly anime airing schedule (UTC timestamps, formatted client-side in user's local timezone). */
+    public function schedule(): Response
+    {
+        $items = $this->animeService->getAiringSchedule();
+        $cacheHeader = ! empty($items)
+            ? 'public, max-age=60, s-maxage=600, stale-while-revalidate=3600'
+            : 'no-store, no-cache, must-revalidate';
+
+        return response()->view('anime.schedule', [
+            'scheduleItems' => $items,
+            'seasonInfo' => $this->animeService->currentSeason(),
         ])->header('Cache-Control', $cacheHeader);
     }
 

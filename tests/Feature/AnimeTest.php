@@ -398,4 +398,32 @@ class AnimeTest extends TestCase
 
         $this->assertSame([101, 103], $ids);
     }
+
+    public function test_anime_schedule_page_renders_and_sets_edge_cache(): void
+    {
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('currentSeason')->andReturn(['season' => 'WINTER', 'year' => 2027]);
+            $mock->shouldReceive('getAiringSchedule')->once()->andReturn([
+                [
+                    'id' => 'al_500',
+                    'anilistId' => 500,
+                    'title' => 'Sample Airing Show',
+                    'coverUrl' => 'https://example.com/cover.jpg',
+                    'episode' => 7,
+                    'airingAt' => time() + 3600,
+                    'score' => 8.4,
+                    'popularity' => 50000,
+                    'format' => 'TV',
+                ],
+            ]);
+        });
+
+        $response = $this->get('/anime/schedule');
+
+        $response->assertOk()
+            ->assertSee('Airing Schedule', false)
+            ->assertSee('Sample Airing Show', false);
+
+        $this->assertStringContainsString('s-maxage=600', (string) $response->headers->get('Cache-Control'));
+    }
 }

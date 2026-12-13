@@ -641,6 +641,132 @@ class AnimeService
         return $this->heroArtwork->enrichAnimeHero($cards, $limit);
     }
 
+    /**
+     * Weekly anime airing schedule (from -24h to +7d UTC) in ONE aliased
+     * AniList GraphQL request, cached for 1 hour with a 24-hour stale fallback.
+     *
+     * Returns raw UTC Unix timestamps (`airingAt`) so HTML/JSON stays 100%
+     * edge-cacheable while Alpine.js formats times in each visitor's local timezone.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getAiringSchedule(): array
+    {
+        $cacheKey = 'anilist_airing_schedule_v1';
+        $staleKey = 'anilist_airing_schedule_v1_stale';
+
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && ! empty($cached)) {
+            return $cached;
+        }
+
+        if (app()->runningUnitTests()) {
+            return [];
+        }
+
+        $now = time();
+        $from = $now - 86400;
+        $to = $now + (7 * 86400);
+
+        $fields = '
+            airingAt
+            episode
+            media {
+                id
+                isAdult
+                format
+                popularity
+                averageScore
+                title { romaji english native }
+                coverImage { extraLarge large medium }
+            }
+        ';
+
+        $gql = "query (\$from: Int, \$to: Int) {
+            p1: Page(page: 1, perPage: 50) {
+                airingSchedules(airingAt_greater: \$from, airingAt_lesser: \$to, sort: TIME) { {$fields} }
+            }
+            p2: Page(page: 2, perPage: 50) {
+                airingSchedules(airingAt_greater: \$from, airingAt_lesser: \$to, sort: TIME) { {$fields} }
+            }
+        }";
+
+        $response = $this->query($gql, ['from' => $from, 'to' => $to]);
+        $data = $response['data'] ?? null;
+
+        $rows = [];
+        if (is_array($data)) {
+            foreach (['p1', 'p2'] as $alias) {
+                $batch = $data[$alias]['airingSchedules'] ?? [];
+                if (is_array($batch)) {
+                    foreach ($batch as $row) {
+                        if (is_array($row)) {
+                            $rows[] = $row;
+                        }
+                    }
+                }
+            }
+        }
+
+        $items = [];
+        $seen = [];
+        foreach ($rows as $row) {
+            $media = is_array($row['media'] ?? null) ? $row['media'] : null;
+            if (! $media || ! empty($media['isAdult'])) {
+                continue;
+            }
+            $format = strtoupper((string) ($media['format'] ?? 'TV'));
+            if ($format === 'MUSIC') {
+                continue;
+            }
+            $mediaId = (int) ($media['id'] ?? 0);
+            $ep = (int) ($row['episode'] ?? 0);
+            $airingAt = (int) ($row['airingAt'] ?? 0);
+            if ($mediaId <= 0 || $ep <= 0 || $airingAt <= 0) {
+                continue;
+            }
+            $dedupeKey = "{$mediaId}_{$ep}";
+            if (isset($seen[$dedupeKey])) {
+                continue;
+            }
+            $seen[$dedupeKey] = true;
+
+            $title = $media['title']['english']
+                ?? $media['title']['romaji']
+                ?? $media['title']['native']
+                ?? 'Untitled';
+            $cover = $media['coverImage']['large']
+                ?? $media['coverImage']['extraLarge']
+                ?? $media['coverImage']['medium']
+                ?? '';
+
+            $items[] = [
+                'id' => 'al_' . $mediaId,
+                'anilistId' => $mediaId,
+                'title' => (string) $title,
+                'coverUrl' => (string) $cover,
+                'episode' => $ep,
+                'airingAt' => $airingAt,
+                'score' => ! empty($media['averageScore']) ? round(((float) $media['averageScore']) / 10, 1) : null,
+                'popularity' => (int) ($media['popularity'] ?? 0),
+                'format' => $format,
+            ];
+        }
+
+        usort($items, static fn (array $a, array $b): int => $a['airingAt'] <=> $b['airingAt']);
+
+        if (! empty($items)) {
+            Cache::put($cacheKey, $items, 3600);
+            Cache::put($staleKey, $items, 86400);
+
+            return $items;
+        }
+
+        $stale = Cache::get($staleKey);
+
+        return is_array($stale) ? $stale : [];
+    }
+
     public function getGenres(): array
     {
         return ['Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy', 'Horror', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'];
