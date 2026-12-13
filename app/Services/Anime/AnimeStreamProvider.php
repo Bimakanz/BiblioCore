@@ -783,11 +783,11 @@ $headers = ['Accept: application/json'];
             // for 30-60 seconds before falling back to Standard.
             // Prefer HD (>= 720p): if an early provider only has 480p/360p,
             // keep it as a fallback and check remaining providers for 720p/1080p.
-            $deadline = microtime(true) + 10.0;
+            $deadline = microtime(true) + 14.0;
             $bestStream = null;
             $bestHeight = -1;
 
-            foreach (['nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $idx => $idSource) {
+            foreach (['nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu', 'oploverz'] as $idx => $idSource) {
                 if ($idx > 0 && microtime(true) >= $deadline) {
                     break;
                 }

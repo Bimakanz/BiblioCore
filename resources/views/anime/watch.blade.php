@@ -1248,7 +1248,8 @@
         function streamUrlFor(epId, epNumber) {
             let url = STREAM_BASE_URL
                 + '?ep=' + encodeURIComponent(epId)
-                + '&n=' + encodeURIComponent(epNumber);
+                + '&n=' + encodeURIComponent(epNumber)
+                + '&v=2';
             if (hardsubServer) {
                 url += '&server=' + encodeURIComponent(hardsubServer);
             }
