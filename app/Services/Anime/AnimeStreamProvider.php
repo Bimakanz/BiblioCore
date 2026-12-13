@@ -654,7 +654,7 @@ $headers = ['Accept: application/json'];
             }
         }
 
-        $cacheKey = 'anivexa_stream_v7_' . md5($watchPath . '|' . ($providerOverride ?? ''));
+        $cacheKey = 'anivexa_stream_v8_' . md5($watchPath . '|' . ($providerOverride ?? ''));
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return $cached;
@@ -781,7 +781,12 @@ $headers = ['Accept: application/json'];
             // Walk Indonesian burned-in libraries within a tight time budget
             // so a missing/slow title fails over cleanly instead of stalling
             // for 30-60 seconds before falling back to Standard.
+            // Prefer HD (>= 720p): if an early provider only has 480p/360p,
+            // keep it as a fallback and check remaining providers for 720p/1080p.
             $deadline = microtime(true) + 10.0;
+            $bestStream = null;
+            $bestHeight = -1;
+
             foreach (['nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $idx => $idSource) {
                 if ($idx > 0 && microtime(true) >= $deadline) {
                     break;
@@ -794,12 +799,28 @@ $headers = ['Accept: application/json'];
                     'kuramanime' => $this->extra->kuramanimeStreamFor($anime, $number),
                     default => $this->extra->samehadakuStreamFor($anime, $number),
                 };
-                if (is_array($stream) && ($stream['kind'] ?? '') === 'mp4') {
+                if (! is_array($stream) || ($stream['kind'] ?? '') !== 'mp4' || empty($stream['sources'])) {
+                    continue;
+                }
+
+                $maxHeight = 0;
+                foreach ($stream['sources'] as $srcItem) {
+                    if (preg_match('/(\d{3,4})/', (string) ($srcItem['quality'] ?? ''), $qm)) {
+                        $maxHeight = max($maxHeight, (int) $qm[1]);
+                    }
+                }
+
+                if ($maxHeight >= 720) {
                     return $stream;
+                }
+
+                if ($bestStream === null || $maxHeight > $bestHeight) {
+                    $bestStream = $stream;
+                    $bestHeight = $maxHeight;
                 }
             }
 
-            return null;
+            return $bestStream;
         }
 
         if (in_array($source, ['nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'], true)) {

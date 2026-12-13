@@ -542,7 +542,7 @@ class NimegamiSource
      */
     protected function resolveEpisode(string $slug, int $number, array $candidates): ?array
     {
-        $cacheKey = 'nimegami_stream_v4_'.md5($slug.'|'.$number);
+        $cacheKey = 'nimegami_stream_v5_'.md5($slug.'|'.$number);
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return $cached;
@@ -550,7 +550,14 @@ class NimegamiSource
 
         $sources = [];
         $seen = [];
-        foreach (array_slice($candidates, 0, 6) as $candidate) {
+        $seenQualities = [];
+        foreach (array_slice($candidates, 0, 8) as $candidate) {
+            $qKey = strtolower(trim((string) ($candidate['quality'] ?? 'auto')));
+            // Keep at most 1 working mirror per distinct quality (plus 1 backup
+            // for the highest quality) so users get selectable 1080p/720p/480p.
+            if (isset($seenQualities[$qKey]) && count($seenQualities) >= 2) {
+                continue;
+            }
             $targetUrl = preg_match('#^https?://#i', $candidate['path'])
                 ? $candidate['path']
                 : $this->base.$candidate['path'];
@@ -567,12 +574,13 @@ class NimegamiSource
             }
 
             $seen[$src] = true;
+            $seenQualities[$qKey] = true;
             $sources[] = [
                 'url' => $src,
                 'quality' => $candidate['quality'] ?? 'auto',
                 'isM3U8' => false,
             ];
-            if (count($sources) >= 2) {
+            if (count($seenQualities) >= 3 || count($sources) >= 4) {
                 break;
             }
         }
