@@ -224,7 +224,20 @@ class SubtitleTranslator
                 continue;
             }
             $textLines = array_slice($lines, $timingIdx + 1);
-            $plain = trim(strip_tags(implode(' ', $textLines)));
+            $cleanedLines = [];
+            foreach ($textLines as $rawLine) {
+                $lineText = (string) preg_replace('/\{[^}\r\n]*\}/', '', $rawLine);
+                $lineText = str_replace(['\\N', '\\n', '\\h'], ' ', $lineText);
+                $lineText = trim(strip_tags($lineText));
+                if ($lineText === '' || preg_match('/^\s*m\s+-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?)+(?:\s+[mnlbspc](?:\s+-?\d+(?:\.\d+)?)*)*\s*$/i', $lineText)) {
+                    continue;
+                }
+                $cleanedLines[] = $lineText;
+            }
+            $plain = trim(preg_replace('/\s{2,}/', ' ', implode(' ', $cleanedLines)) ?? '');
+            if ($plain === '') {
+                continue;
+            }
             $cues[] = [
                 'timing' => $lines[$timingIdx],
                 'text' => $plain,

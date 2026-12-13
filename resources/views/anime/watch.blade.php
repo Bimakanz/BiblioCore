@@ -1510,6 +1510,24 @@
 
         const subOverlay = document.getElementById('subOverlay');
 
+        const ASS_DRAWING_LINE_RE = /^\s*m\s+-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?)+(?:\s+[mnlbspc](?:\s+-?\d+(?:\.\d+)?)*)*\s*$/i;
+
+        function cleanCueText(raw) {
+            const normalized = String(raw || '')
+                // Strip ASS/SSA override tags & translator comments like {gattai sakusen}, {titled?}, {\an8}
+                .replace(/\{[^}\r\n]*\}/g, '')
+                // Convert literal ASS line-breaks and hard spaces
+                .replace(/\\[Nn]/g, '\n')
+                .replace(/\\h/g, ' ');
+
+            const keptLines = normalized
+                .split(/\r?\n/)
+                .map(line => line.replace(/[ \t]{2,}/g, ' ').trim())
+                .filter(line => line !== '' && !ASS_DRAWING_LINE_RE.test(line));
+
+            return keptLines.join('\n');
+        }
+
         function sanitizeCueText(raw) {
             const escaped = String(raw || '')
                 .replace(/&/g, '&amp;')
@@ -1524,6 +1542,31 @@
         function isSpriteCueText(raw) {
             const s = String(raw || '').trim();
             return /#xywh=\d+,\d+,\d+,\d+/i.test(s) || /thumbnails\/sprite/i.test(s);
+        }
+
+        function buildSubtitleSpans(entries) {
+            if (!entries || entries.length === 0) return [];
+
+            // Collapse ASS per-character karaoke bursts (e.g. '-', 't', 'a', 't', 'a', ...)
+            // into a single clean horizontal line instead of stacking vertically across the screen.
+            if (entries.length >= 4) {
+                const tinyCount = entries.filter(e => e.plain.length <= 2).length;
+                if (tinyCount / entries.length >= 0.7) {
+                    const merged = entries.map(e => e.cleaned).join('').replace(/\s{2,}/g, ' ').trim();
+                    if (!merged) return [];
+                    const span = document.createElement('span');
+                    span.className = 'sub-line';
+                    span.innerHTML = sanitizeCueText(merged);
+                    return [span];
+                }
+            }
+
+            return entries.slice(0, 6).map(e => {
+                const span = document.createElement('span');
+                span.className = 'sub-line';
+                span.innerHTML = sanitizeCueText(e.cleaned);
+                return span;
+            });
         }
 
         function getCuePlacement(cue) {
@@ -1626,47 +1669,63 @@
                 return;
             }
 
-            const defaultLines = [];
+            const defaultEntries = [];
             const posGroups = new Map();
+            const seenDefault = new Set();
 
             for (let i = 0; i < activeCues.length; i++) {
                 const cue = activeCues[i];
-                const text = cue && cue.text;
-                if (!text || !String(text).trim() || isSpriteCueText(text)) continue;
+                const rawText = cue && cue.text;
+                if (!rawText || !String(rawText).trim() || isSpriteCueText(rawText)) continue;
 
-                const span = document.createElement('span');
-                span.className = 'sub-line';
-                span.innerHTML = sanitizeCueText(text);
+                const cleaned = cleanCueText(rawText);
+                if (!cleaned) continue;
+                const plain = cleaned.replace(/<\/?(?:i|b|u)>/gi, '').trim();
+                if (!plain) continue;
 
+                const entry = { cleaned, plain };
                 const p = getCuePlacement(cue);
                 if (!p) {
-                    defaultLines.push(span);
+                    // Deduplicate identical dialogue/sign cues (common when ASS outline/shadow layers convert to VTT)
+                    if (plain.length > 2 && seenDefault.has(plain)) continue;
+                    seenDefault.add(plain);
+                    defaultEntries.push(entry);
                 } else {
                     const key = p.topPct + '|' + p.leftPct + '|' + p.translateX + '|' + p.translateY + '|' + p.textAlign;
                     let group = posGroups.get(key);
                     if (!group) {
-                        group = document.createElement('div');
-                        group.className = 'sub-pos-group';
-                        group.style.top = p.topPct + '%';
-                        group.style.left = p.leftPct + '%';
-                        group.style.transform = 'translate(' + p.translateX + ', ' + p.translateY + ')';
-                        group.style.textAlign = p.textAlign;
-                        group.style.alignItems = p.alignItems;
-                        group.style.maxWidth = p.maxWidthPct + '%';
+                        group = { placement: p, entries: [], seen: new Set() };
                         posGroups.set(key, group);
                     }
-                    group.appendChild(span);
+                    if (plain.length > 2 && group.seen.has(plain)) continue;
+                    group.seen.add(plain);
+                    group.entries.push(entry);
                 }
             }
 
             const frag = document.createDocumentFragment();
-            if (defaultLines.length > 0) {
+            const defaultSpans = buildSubtitleSpans(defaultEntries);
+            if (defaultSpans.length > 0) {
                 const stack = document.createElement('div');
                 stack.className = 'sub-default-stack';
-                defaultLines.forEach(el => stack.appendChild(el));
+                defaultSpans.forEach(el => stack.appendChild(el));
                 frag.appendChild(stack);
             }
-            posGroups.forEach(group => frag.appendChild(group));
+            posGroups.forEach(group => {
+                const spans = buildSubtitleSpans(group.entries);
+                if (spans.length === 0) return;
+                const p = group.placement;
+                const el = document.createElement('div');
+                el.className = 'sub-pos-group';
+                el.style.top = p.topPct + '%';
+                el.style.left = p.leftPct + '%';
+                el.style.transform = 'translate(' + p.translateX + ', ' + p.translateY + ')';
+                el.style.textAlign = p.textAlign;
+                el.style.alignItems = p.alignItems;
+                el.style.maxWidth = p.maxWidthPct + '%';
+                spans.forEach(sp => el.appendChild(sp));
+                frag.appendChild(el);
+            });
 
             subOverlay.innerHTML = '';
             subOverlay.appendChild(frag);
