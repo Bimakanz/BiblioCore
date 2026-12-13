@@ -426,4 +426,33 @@ class AnimeTest extends TestCase
 
         $this->assertStringContainsString('s-maxage=600', (string) $response->headers->get('Cache-Control'));
     }
+
+    public function test_season_matching_never_cross_matches_unrelated_sequels(): void
+    {
+        $matcher = new class {
+            use \App\Services\Anime\Concerns\MatchesTitles;
+
+            public function score(string $a, string $b): float
+            {
+                return $this->adjustForSeason($a, $b, $this->titleScore($a, $b));
+            }
+        };
+
+        $badEn = $matcher->score(
+            "Little Shark's Day Out Season 2",
+            'Skeleton Knight in Another World Season 2'
+        );
+        $badJp = $matcher->score(
+            'Odekake Kozame Season 2',
+            'Gaikotsu Kishi-sama, Tadaima Isekai e Odekakechuu Season 2'
+        );
+        $goodMatch = $matcher->score(
+            "Frieren: Beyond Journey's End Season 2",
+            'Frieren Season 2'
+        );
+
+        $this->assertLessThan(0.6, $badEn);
+        $this->assertLessThan(0.6, $badJp);
+        $this->assertGreaterThanOrEqual(0.8, $goodMatch);
+    }
 }

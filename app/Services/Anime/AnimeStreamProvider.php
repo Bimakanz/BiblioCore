@@ -654,7 +654,7 @@ $headers = ['Accept: application/json'];
             }
         }
 
-        $cacheKey = 'anivexa_stream_v8_' . md5($watchPath . '|' . ($providerOverride ?? ''));
+        $cacheKey = 'anivexa_stream_v9_' . md5($watchPath . '|' . ($providerOverride ?? ''));
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return $cached;

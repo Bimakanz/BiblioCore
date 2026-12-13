@@ -174,7 +174,7 @@ class NimegamiSource
             return null;
         }
 
-        $cacheKey = 'nimegami_slug_v2_'.md5(implode('|', $titles));
+        $cacheKey = 'nimegami_slug_v3_'.md5(implode('|', $titles));
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             return $cached === '' ? null : $cached;

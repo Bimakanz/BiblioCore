@@ -162,7 +162,7 @@ class OtakudesuSource
             return null;
         }
 
-        $cacheKey = 'otakudesu_slug_v1_' . md5(strtolower(implode('|', $titles)));
+        $cacheKey = 'otakudesu_slug_v2_' . md5(strtolower(implode('|', $titles)));
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             return $cached !== '' ? $cached : null;

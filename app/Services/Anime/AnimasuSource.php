@@ -163,7 +163,7 @@ class AnimasuSource
             return null;
         }
 
-        $cacheKey = 'animasu_slug_v1_'.md5(implode('|', $titles));
+        $cacheKey = 'animasu_slug_v2_'.md5(implode('|', $titles));
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             return $cached === '' ? null : $cached;

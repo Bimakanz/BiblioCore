@@ -179,7 +179,7 @@ trait MatchesTitles
             'witch', 'knight', 'princess', 'prince', 'maid', 'wolf', 'secret',
             'shadow', 'ghost', 'music', 'song', 'home', 'town', 'city', 'island',
             'forest', 'ocean', 'space', 'future', 'past', 'today', 'tomorrow',
-            'yesterday',
+            'yesterday', 'odekake', 'little', 'great', 'super', 'ultra',
         ];
     }
 
@@ -319,7 +319,23 @@ trait MatchesTitles
         $found = $this->seasonHint($candidate);
 
         if ($wanted !== null && $found !== null) {
-            return $wanted === $found ? min(1.0, $score + 0.3) : $score * 0.35;
+            if ($wanted !== $found) {
+                return $score * 0.35;
+            }
+
+            // Only reward matching season numbers when the underlying show titles
+            // actually match. Otherwise two unrelated sequels ("Little Shark's Day Out
+            // Season 2" vs "Skeleton Knight in Another World Season 2") would both
+            // receive +0.30 and cross the match threshold.
+            $distA = $this->distinctiveTokens($title);
+            $distB = $this->distinctiveTokens($candidate);
+            $sharedDistinctive = array_intersect($distA, $distB);
+
+            if ($score < 0.55 || (count($distA) >= 2 && count($distB) >= 2 && empty($sharedDistinctive))) {
+                return empty($sharedDistinctive) ? $score * 0.8 : $score;
+            }
+
+            return min(1.0, $score + 0.25);
         }
 
         // The title names no season, so a "season 2" hit is a different cour.

@@ -161,7 +161,7 @@ class OploverzSource
             return null;
         }
 
-        $cacheKey = 'oploverz_slug_v2_'.md5(strtolower(implode('|', $titles)));
+        $cacheKey = 'oploverz_slug_v3_'.md5(strtolower(implode('|', $titles)));
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             return $cached === '' ? null : $cached;

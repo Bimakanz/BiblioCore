@@ -167,7 +167,7 @@ class SamehadakuSource
             return null;
         }
 
-        $cacheKey = 'samehadaku_slug_v5_'.md5(implode('|', $titles));
+        $cacheKey = 'samehadaku_slug_v6_'.md5(implode('|', $titles));
         $cached = Cache::get($cacheKey);
         if (is_string($cached)) {
             return $cached === '' ? null : $cached;

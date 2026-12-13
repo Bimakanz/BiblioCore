@@ -652,8 +652,8 @@ class AnimeService
      */
     public function getAiringSchedule(): array
     {
-        $cacheKey = 'anilist_airing_schedule_v1';
-        $staleKey = 'anilist_airing_schedule_v1_stale';
+        $cacheKey = 'anilist_airing_schedule_v2';
+        $staleKey = 'anilist_airing_schedule_v2_stale';
 
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && ! empty($cached)) {
@@ -675,10 +675,13 @@ class AnimeService
                 id
                 isAdult
                 format
+                duration
                 popularity
                 averageScore
                 title { romaji english native }
                 coverImage { extraLarge large medium }
+                streamingEpisodes { site }
+                externalLinks { site type }
             }
         ';
 
@@ -725,6 +728,29 @@ class AnimeService
             if ($mediaId <= 0 || $ep <= 0 || $airingAt <= 0) {
                 continue;
             }
+
+            // Skip obscure short-form clips / kids shorts that streaming providers rarely carry
+            $popularity = (int) ($media['popularity'] ?? 0);
+            $duration = (int) ($media['duration'] ?? 0);
+            $hasStreamingSignal = ! empty($media['streamingEpisodes']);
+            if (! $hasStreamingSignal && is_array($media['externalLinks'] ?? null)) {
+                foreach ($media['externalLinks'] as $link) {
+                    if (($link['type'] ?? '') === 'STREAMING') {
+                        $hasStreamingSignal = true;
+                        break;
+                    }
+                }
+            }
+            if ($format === 'TV_SHORT' && ($duration > 0 && $duration < 10) && $popularity < 15000) {
+                continue;
+            }
+            if (! $hasStreamingSignal && $popularity < 3500) {
+                continue;
+            }
+            if (Cache::get("anime_unavailable_{$mediaId}") === true) {
+                continue;
+            }
+
             $dedupeKey = "{$mediaId}_{$ep}";
             if (isset($seen[$dedupeKey])) {
                 continue;
@@ -748,7 +774,7 @@ class AnimeService
                 'episode' => $ep,
                 'airingAt' => $airingAt,
                 'score' => ! empty($media['averageScore']) ? round(((float) $media['averageScore']) / 10, 1) : null,
-                'popularity' => (int) ($media['popularity'] ?? 0),
+                'popularity' => $popularity,
                 'format' => $format,
             ];
         }
