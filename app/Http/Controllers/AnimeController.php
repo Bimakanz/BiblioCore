@@ -425,35 +425,71 @@ class AnimeController extends Controller
 
             $this->animeService->markAvailable((int) preg_replace('/[^0-9]/', '', $id));
 
-            // AnimeHeaven's, Nimegami's (Berkasdrive), and Kuramanime's file CDNs
-            // reject or serve decoy clips for cross-site media requests (checking
-            // Sec-Fetch-Site or Referer), so the browser cannot open the file
-            // directly even though a server-side fetch succeeds. Route those
-            // MP4s through our range-capable proxy instead.
-            $playbackUrl = $url;
-            $host = strtolower((string) parse_url($url, PHP_URL_HOST));
-            $needsFileProxy = ! empty($stream['proxy_file'])
-                || str_ends_with($host, 'animeheaven.me')
-                || str_ends_with($host, 'berkasdrive.com')
-                || str_ends_with($host, 'komari.my.id');
-            if ($needsFileProxy) {
-                $entry = ['url' => $url, 'referer' => $sourceReferer];
-                Cache::put('anime_file_' . md5($url), $entry, 21600);
+            $wrapMp4Url = function (string $fileUrl, ?string $referer) use ($stream): string {
+                $host = strtolower((string) parse_url($fileUrl, PHP_URL_HOST));
+                $needsFileProxy = ! empty($stream['proxy_file'])
+                    || str_ends_with($host, 'animeheaven.me')
+                    || str_ends_with($host, 'berkasdrive.com')
+                    || str_ends_with($host, 'komari.my.id');
+                if (! $needsFileProxy) {
+                    return $fileUrl;
+                }
+                $entry = ['url' => $fileUrl, 'referer' => $referer];
+                Cache::put('anime_file_' . md5($fileUrl), $entry, 21600);
+
                 // Uses the external Cloudflare Worker when MEDIA_PROXY_URL is set,
                 // otherwise falls back to the local stateless signed proxy route.
-                $playbackUrl = $this->proxyService->fileProxyUrl(
+                return $this->proxyService->fileProxyUrl(
                     $entry['url'],
                     $entry['referer'],
-                    md5($url)
+                    md5($fileUrl)
                 );
+            };
+
+            $playbackUrl = $wrapMp4Url($url, $sourceReferer);
+            $chosenQuality = trim((string) ($chosenSource['quality'] ?? 'auto')) ?: 'auto';
+
+            // Expose selectable MP4 quality variants (deduplicated per resolution,
+            // highest first) without extra upstream HEAD probes so TTFB stays fast.
+            $qualityMap = [];
+            $chosenKey = strtolower($chosenQuality);
+            $qualityMap[$chosenKey] = [
+                'quality' => $chosenQuality,
+                'url' => $playbackUrl,
+            ];
+            foreach (($stream['sources'] ?? []) as $candidateSource) {
+                $candUrl = trim((string) ($candidateSource['url'] ?? ''));
+                if ($candUrl === '') {
+                    continue;
+                }
+                $candQuality = trim((string) ($candidateSource['quality'] ?? 'auto')) ?: 'auto';
+                $candKey = strtolower($candQuality);
+                if (isset($qualityMap[$candKey])) {
+                    continue;
+                }
+                $candReferer = array_key_exists('referer', $candidateSource)
+                    ? $candidateSource['referer']
+                    : ($stream['referer'] ?? null);
+                $qualityMap[$candKey] = [
+                    'quality' => $candQuality,
+                    'url' => $wrapMp4Url($candUrl, $candReferer),
+                ];
             }
+            $mp4Qualities = array_values($qualityMap);
+            usort($mp4Qualities, static function (array $a, array $b): int {
+                preg_match('/(\d{3,4})/', (string) $a['quality'], $ma);
+                preg_match('/(\d{3,4})/', (string) $b['quality'], $mb);
+
+                return ((int) ($mb[1] ?? 0)) <=> ((int) ($ma[1] ?? 0));
+            });
 
             return response()->json([
                 'source' => [
                     'url' => $playbackUrl,
-                    'quality' => $chosenSource['quality'] ?? 'auto',
+                    'quality' => $chosenQuality,
                     'type' => 'mp4',
                 ],
+                'qualities' => $mp4Qualities,
                 'subtitles' => [],
                 'servers' => $this->streamProvider->servers(),
                 'modes' => $this->streamProvider->modes(),

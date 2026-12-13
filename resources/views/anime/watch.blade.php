@@ -16,7 +16,7 @@
         <div id="watchGrid" class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
             {{-- ===== PLAYER COLUMN ===== --}}
             <div class="min-w-0 space-y-4">
-                <div id="playerWrap" class="relative overflow-hidden rounded-2xl sm:rounded-[1.75rem] bg-black shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] select-none group">
+                <div id="playerWrap" class="relative -mx-4 overflow-hidden rounded-none bg-black shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] select-none group sm:mx-0 sm:rounded-[1.75rem]">
                     <video id="player" class="aspect-video w-full bg-black block" crossorigin="anonymous" playsinline
                            poster="{{ $anime['bannerUrl'] ?: $anime['coverUrl'] }}"></video>
 
@@ -1053,7 +1053,25 @@
         if (audioSubBtn) audioSubBtn.addEventListener('click', function () { pickAudio('sub'); });
         if (audioDubBtn) audioDubBtn.addEventListener('click', function () { pickAudio('dub'); });
         paintAudioButtons();
+        let mp4Qualities = [];
         const qualityDropdown = setupDropdown('qualityBtn', 'qualityMenu', 'qualityBtnLabel', function (v) {
+            if (playMode === 'mp4') {
+                const idx = parseInt(v, 10);
+                const chosen = (!isNaN(idx) && mp4Qualities[idx]) ? mp4Qualities[idx] : null;
+                if (!chosen || !chosen.url || video.src === chosen.url) return;
+                const resumeTime = (video.currentTime && isFinite(video.currentTime)) ? video.currentTime : 0;
+                const shouldPlay = !video.paused && !video.ended;
+                mp4Failed = false;
+                video.src = chosen.url;
+                video.addEventListener('loadedmetadata', function () {
+                    if (resumeTime > 0 && video.duration && isFinite(video.duration)) {
+                        try { video.currentTime = Math.min(resumeTime, Math.max(0, video.duration - 0.5)); } catch (e) {}
+                    }
+                    if (shouldPlay) video.play().catch(function () {});
+                }, { once: true });
+                video.load();
+                return;
+            }
             qualityPref = parseInt(v, 10);
             if (isNaN(qualityPref)) qualityPref = -1;
             try { localStorage.setItem('biblioanime_quality', String(qualityPref)); } catch (e) {}
@@ -1917,11 +1935,11 @@
                 loadingEl.style.display = 'none';
                 return;
             }
-            // Hard-subtitled sources ship a single MP4 with the text already
+            // Hard-subtitled sources ship progressive MP4(s) with the text already
             // in the frames: no manifest, no tracks, no offset.
             if (data.source.type === 'mp4') {
                 buildSubtitleOptions([]);
-                attachFile(data.source.url, data.hardSubLang);
+                attachFile(data.source.url, data.hardSubLang, data.qualities || [], data.source.quality || 'auto');
                 loadingEl.style.display = 'none';
                 loadSkipTimes();
                 return;
@@ -2016,12 +2034,14 @@
                     nudgeOffset: 0.2,
                     nudgeMaxRetry: 8,
                     maxFragLookUpTolerance: 0.25,
-                    abrEwmaDefaultEstimate: 4000000,
+                    abrEwmaDefaultEstimate: 5000000,
                     enableWorker: true,
                     lowLatencyMode: false,
                     startLevel: -1,
                     startPosition: initialStart > 0 ? initialStart : -1,
-                    capLevelToPlayerSize: true,
+                    // Never cap HLS quality to the non-fullscreen player box size:
+                    // keeps 720p/1080p sharp on mobile portrait & desktop windowed mode.
+                    capLevelToPlayerSize: false,
                     manifestLoadingMaxRetry: 4,
                     manifestLoadingRetryDelay: 1000,
                     levelLoadingMaxRetry: 4,
@@ -2044,6 +2064,14 @@
                     hls.subtitleTrack = -1;
                     loadingEl.style.display = 'none';
                     buildQualityOptions();
+                });
+                hls.on(Hls.Events.LEVEL_SWITCHED, function (ev, data) {
+                    if (!hls || !hls.levels || qualityPref !== -1) return;
+                    const lv = hls.levels[data && typeof data.level === 'number' ? data.level : -1];
+                    const lbl = document.getElementById('qualityBtnLabel');
+                    if (lbl && lv && lv.height) {
+                        lbl.textContent = 'Auto (' + lv.height + 'p)';
+                    }
                 });
                 // Reset recovery counter once segments flow normally so an early
                 // hiccup never prevents recovery later in a 24-minute episode.
@@ -2091,9 +2119,9 @@
             video.play().catch(function () {});
         }
 
-        // Progressive MP4 with burned-in subtitles (AnimeHeaven, Samehadaku).
+        // Progressive MP4 with burned-in subtitles (AnimeHeaven, Nimegami, Animasu, Kuramanime, Samehadaku).
         // Played by the native element: hls.js only understands playlists.
-        function attachFile(src, lang) {
+        function attachFile(src, lang, qualities, activeQuality) {
             if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
             playMode = 'mp4';
             const wrapEl = document.getElementById('playerWrap');
@@ -2109,8 +2137,36 @@
             video.removeAttribute('crossorigin');
             mp4Failed = false;
             video.style.visibility = '';
-            qualityDropdown.btn.disabled = true;
-            qualityDropdown.btn.title = 'This source is a single file';
+            mp4Qualities = Array.isArray(qualities) ? qualities.filter(q => q && q.url) : [];
+            const qLabelEl = document.getElementById('qualityBtnLabel');
+            if (mp4Qualities.length > 1) {
+                const menu = qualityDropdown.menu;
+                menu.innerHTML = '';
+                let activeIdx = 0;
+                mp4Qualities.forEach(function (q, idx) {
+                    const opt = document.createElement('button');
+                    opt.type = 'button';
+                    opt.className = 'pill-option';
+                    opt.dataset.value = String(idx);
+                    opt.textContent = q.quality && q.quality.toLowerCase() !== 'auto' ? q.quality : ('Source ' + (idx + 1));
+                    menu.appendChild(opt);
+                    if (q.url === src || (activeQuality && String(q.quality).toLowerCase() === String(activeQuality).toLowerCase())) {
+                        activeIdx = idx;
+                    }
+                });
+                qualityDropdown.btn.disabled = false;
+                qualityDropdown.btn.title = '';
+                qualityDropdown.setActive(activeIdx);
+            } else {
+                qualityDropdown.menu.innerHTML = '';
+                qualityDropdown.btn.disabled = true;
+                qualityDropdown.btn.title = 'This source is a single file';
+                if (qLabelEl) {
+                    qLabelEl.textContent = (activeQuality && String(activeQuality).toLowerCase() !== 'auto')
+                        ? String(activeQuality)
+                        : 'Source';
+                }
+            }
             subtitleDropdown.btn.disabled = true;
             subtitleDropdown.btn.title = 'Subtitles are built into this video';
             const subLabel = document.getElementById('subtitleBtnLabel');
@@ -2139,6 +2195,13 @@
                 video.load();
                 showError('This server returned a blocked/placeholder clip. Please try another server or mode.');
                 return;
+            }
+            // Show actual detected video height when single-file MP4 had generic "Source"/"auto" label
+            if (playMode === 'mp4' && video.videoHeight > 0 && mp4Qualities.length <= 1) {
+                const qLabelEl = document.getElementById('qualityBtnLabel');
+                if (qLabelEl && (qLabelEl.textContent === 'Source' || qLabelEl.textContent === 'Auto')) {
+                    qLabelEl.textContent = video.videoHeight + 'p';
+                }
             }
             // Re-assert the chosen subtitle track: browsers may reset a
             // freshly added track to hidden/disabled while its VTT loads,

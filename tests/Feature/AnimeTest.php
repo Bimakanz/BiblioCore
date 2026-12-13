@@ -325,4 +325,50 @@ class AnimeTest extends TestCase
 
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
+
+    public function test_burned_in_mp4_stream_exposes_sorted_qualities(): void
+    {
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('getDetail')->andReturn([
+                'id' => 'al_50',
+                'anilistId' => 50,
+                'title' => 'Multi Quality Anime',
+                'altTitles' => [],
+            ]);
+            $mock->shouldReceive('markAvailable')->andReturnNull();
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldReceive('rememberTitles')->andReturnNull();
+            $mock->shouldReceive('servers')->andReturn([]);
+            $mock->shouldReceive('modes')->andReturn([]);
+            $mock->shouldReceive('getStream')->andReturn([
+                'provider' => 'nimegami',
+                'kind' => 'mp4',
+                'hard_sub_lang' => 'id',
+                'referer' => 'https://nimegami.id/',
+                'sources' => [
+                    ['url' => 'https://cdn.example.com/ep1-480.mp4', 'quality' => '480p'],
+                    ['url' => 'https://cdn.example.com/ep1-1080.mp4', 'quality' => '1080p'],
+                    ['url' => 'https://cdn.example.com/ep1-720.mp4', 'quality' => '720p'],
+                    ['url' => 'https://cdn.example.com/ep1-720-mirror.mp4', 'quality' => '720p'],
+                ],
+                'subtitles' => [],
+                'intro' => null,
+                'outro' => null,
+            ]);
+        });
+
+        $response = $this->getJson('/anime/al_50/stream.json?ep=ep-mp4&n=1&server=id');
+
+        $response->assertOk()
+            ->assertJsonPath('source.type', 'mp4')
+            ->assertJsonPath('hardSub', true)
+            ->assertJsonCount(3, 'qualities')
+            ->assertJsonPath('qualities.0.quality', '1080p')
+            ->assertJsonPath('qualities.1.quality', '720p')
+            ->assertJsonPath('qualities.2.quality', '480p');
+    }
 }
