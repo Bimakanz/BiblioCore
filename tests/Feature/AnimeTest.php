@@ -371,4 +371,31 @@ class AnimeTest extends TestCase
             ->assertJsonPath('qualities.1.quality', '720p')
             ->assertJsonPath('qualities.2.quality', '480p');
     }
+
+    public function test_anime_service_batch_playability_filter_honours_available_and_unavailable_flags(): void
+    {
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $service = new \App\Services\Anime\AnimeService();
+        $service->markAvailable(101);
+        $service->markUnavailable(102);
+
+        $season = $service->currentSeason();
+        $cacheKey = 'anilist_anime_home_v6_' . $season['season'] . '_' . $season['year'];
+        \Illuminate\Support\Facades\Cache::put($cacheKey, [
+            'trending' => [
+                ['id' => 'al_101', 'anilistId' => 101, 'title' => 'Forced Available Movie', 'format' => 'MOVIE', 'statusRaw' => 'FINISHED', 'year' => (int) date('Y')],
+                ['id' => 'al_102', 'anilistId' => 102, 'title' => 'Marked Unavailable TV', 'format' => 'TV', 'statusRaw' => 'FINISHED', 'year' => 2024],
+                ['id' => 'al_103', 'anilistId' => 103, 'title' => 'Normal Playable TV', 'format' => 'TV', 'statusRaw' => 'RELEASING', 'year' => 2025],
+            ],
+            'season' => [],
+            'top' => [],
+            'upcoming' => [],
+        ], 3600);
+
+        $sections = $service->homeSections();
+        $ids = array_column($sections['trending'], 'anilistId');
+
+        $this->assertSame([101, 103], $ids);
+    }
 }

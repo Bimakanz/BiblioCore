@@ -178,7 +178,7 @@
             $trendingManga = array_slice(array_reverse($mangas), 0, 10);
         @endphp
         @if(count($trendingManga) > 1)
-            <section class="space-y-4">
+            <section class="section-cv space-y-4">
                 <div class="flex flex-wrap items-end justify-between gap-2">
                     <div>
                         <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Trending</p>

@@ -16,9 +16,9 @@
     @endphp
     <title>{{ $pageTitle }}</title>
 
-    {{-- Animated site icon. The ICO is the static fallback for Safari. --}}
+    {{-- Lightweight PNG + ICO icons (replaces 395 KB animated GIF on every page load) --}}
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32.png') }}">
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
-    <link rel="icon" type="image/gif" href="{{ asset('favicon.gif') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('apple-touch-icon.png') }}">
     <meta name="description" content="{{ $metaDescription }}">
     <meta property="og:type" content="website">
@@ -49,9 +49,11 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    @if(request()->is('anime*'))
-        <link rel="preconnect" href="https://s4.anilist.co" crossorigin>
-        <link rel="preconnect" href="https://i.ytimg.com" crossorigin>
+    <link rel="preconnect" href="https://s4.anilist.co" crossorigin>
+    @if(request()->is('anime'))
+        <link rel="dns-prefetch" href="https://media.kitsu.app">
+        <link rel="dns-prefetch" href="https://i.ytimg.com">
+    @elseif(request()->is('anime/*/watch'))
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     @endif
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">

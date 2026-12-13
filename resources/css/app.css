@@ -55,10 +55,15 @@ body {
     flex-shrink: 0;
 }
 
-/* Skip offscreen layout & paint for dense poster/card grids */
+/* Skip offscreen layout & paint for dense poster/card grids & below-the-fold sections */
 .card-cv {
     content-visibility: auto;
     contain-intrinsic-size: auto 280px;
+}
+
+.section-cv {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 480px;
 }
 
 /* Keep fixed mobile nav clear of the iOS home indicator. */

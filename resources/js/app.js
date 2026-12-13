@@ -4,6 +4,7 @@ import { liveSearch } from './live-search';
 import { biblioComments } from './comments';
 import { biblioProfileSettings } from './profile-settings';
 import { initLucideIcons, renderLucideIcons, setLucideIcon } from './icons';
+import { initSmartPrefetch } from './prefetch';
 
 Alpine.data('biblioShell', biblioShell);
 Alpine.data('liveSearch', liveSearch);
@@ -16,8 +17,13 @@ window.setLucideIcon = setLucideIcon;
 
 Alpine.start();
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initLucideIcons, { once: true });
-} else {
+function bootUiHelpers() {
     initLucideIcons();
+    initSmartPrefetch();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootUiHelpers, { once: true });
+} else {
+    bootUiHelpers();
 }

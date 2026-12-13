@@ -257,10 +257,82 @@ class AnimeService
      * Drop titles that can never play. Applied AFTER the cache read so a
      * "no stream" result written by the player takes effect immediately
      * instead of waiting for the 6h AniList catalogue cache to expire.
+     *
+     * Uses a single batched Cache::many() (Redis MGET) instead of 2 sequential
+     * Cache::get() round-trips per card.
+     *
+     * @param  array<int, array<string, mixed>>  $cards
+     * @param  array<string, mixed>|null  $prefetchedFlags
+     * @return array<int, array<string, mixed>>
      */
-    protected function filterPlayable(array $cards): array
+    protected function filterPlayable(array $cards, ?array $prefetchedFlags = null): array
     {
-        return array_values(array_filter($cards, fn ($card) => ! $this->isUnplayable($card)));
+        if (empty($cards)) {
+            return [];
+        }
+
+        $flags = $prefetchedFlags ?? $this->fetchPlayabilityFlags($cards);
+
+        return array_values(array_filter(
+            $cards,
+            fn ($card) => is_array($card) && ! $this->isUnplayable($card, $flags)
+        ));
+    }
+
+    /**
+     * Filter every section in a homeSections() payload using ONE batched Cache::many().
+     *
+     * @param  array<string, mixed>  $sections
+     * @return array<string, mixed>
+     */
+    protected function filterPlayableSections(array $sections): array
+    {
+        $allCards = [];
+        foreach ($sections as $cards) {
+            if (is_array($cards)) {
+                foreach ($cards as $card) {
+                    if (is_array($card)) {
+                        $allCards[] = $card;
+                    }
+                }
+            }
+        }
+
+        $flags = $this->fetchPlayabilityFlags($allCards);
+
+        foreach ($sections as $name => $cards) {
+            if (is_array($cards)) {
+                $sections[$name] = $this->filterPlayable($cards, $flags);
+            }
+        }
+
+        return $sections;
+    }
+
+    /**
+     * Batch-fetch anime_available_* and anime_unavailable_* flags in a single Cache::many().
+     *
+     * @param  array<int, array<string, mixed>>  $cards
+     * @return array<string, mixed>
+     */
+    protected function fetchPlayabilityFlags(array $cards): array
+    {
+        $keys = [];
+        foreach ($cards as $card) {
+            $id = (int) ($card['anilistId'] ?? 0);
+            if ($id > 0) {
+                $keys["anime_available_{$id}"] = true;
+                $keys["anime_unavailable_{$id}"] = true;
+            }
+        }
+
+        if (empty($keys)) {
+            return [];
+        }
+
+        $result = Cache::many(array_keys($keys));
+
+        return is_array($result) ? $result : [];
     }
 
     protected function fetchPage(array $variables): array
@@ -471,12 +543,7 @@ class AnimeService
 
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && (!empty($cached['trending']) || !empty($cached['season']) || !empty($cached['top']))) {
-            foreach ($cached as $name => $cards) {
-                if (is_array($cards)) {
-                    $cached[$name] = $this->filterPlayable($cards);
-                }
-            }
-            return $cached;
+            return $this->filterPlayableSections($cached);
         }
 
         $fields = '
@@ -546,23 +613,13 @@ class AnimeService
             Cache::put($cacheKey, $sections, 3600);
             Cache::put($staleKey, $sections, 604800);
 
-            foreach ($sections as $name => $cards) {
-                if (is_array($cards)) {
-                    $sections[$name] = $this->filterPlayable($cards);
-                }
-            }
-            return $sections;
+            return $this->filterPlayableSections($sections);
         }
 
         // Upstream failed completely: serve last known good snapshot if available, and NEVER poison cache with empty arrays.
         $stale = Cache::get($staleKey);
         if (is_array($stale) && (!empty($stale['trending']) || !empty($stale['season']) || !empty($stale['top']))) {
-            foreach ($stale as $name => $cards) {
-                if (is_array($cards)) {
-                    $stale[$name] = $this->filterPlayable($cards);
-                }
-            }
-            return $stale;
+            return $this->filterPlayableSections($stale);
         }
 
         // Last resort when both AniList and stale snapshot are empty: Jikan v4 fallback.
@@ -702,15 +759,27 @@ class AnimeService
      *  - only *recent* finished movies with zero streaming signals are
      *    hidden, so older catalogue films are never dropped by mistake.
      */
-    public function isUnplayable(array $anime): bool
+    public function isUnplayable(array $anime, ?array $prefetchedFlags = null): bool
     {
         $id = (int) ($anime['anilistId'] ?? 0);
         if ($id > 0) {
-            if (Cache::get("anime_available_{$id}") === true) {
-                return false;
-            }
-            if (Cache::get("anime_unavailable_{$id}") === true) {
-                return true;
+            $availKey = "anime_available_{$id}";
+            $unavailKey = "anime_unavailable_{$id}";
+
+            if ($prefetchedFlags !== null) {
+                if (($prefetchedFlags[$availKey] ?? null) === true) {
+                    return false;
+                }
+                if (($prefetchedFlags[$unavailKey] ?? null) === true) {
+                    return true;
+                }
+            } else {
+                if (Cache::get($availKey) === true) {
+                    return false;
+                }
+                if (Cache::get($unavailKey) === true) {
+                    return true;
+                }
             }
         }
 

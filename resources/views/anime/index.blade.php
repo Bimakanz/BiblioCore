@@ -616,7 +616,7 @@
                 $topRest = array_slice($topRated ?? [], 1, 5);
             @endphp
             @if($topPick)
-                <section>
+                <section class="section-cv">
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
                         <div>
                             <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[#84948a]">All-time favourites</p>
@@ -731,7 +731,7 @@
                         'format' => $premiereLead['format'] ?? 'TV',
                     ];
                 @endphp
-                <section>
+                <section class="section-cv">
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
                         <div>
                             <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Upcoming slate</p>
