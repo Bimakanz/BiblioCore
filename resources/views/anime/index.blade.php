@@ -610,22 +610,35 @@
                 </section>
             @endif
 
-            {{-- 3.5. WEEKLY AIRING SCHEDULE (compact mobile-first widget, zero navbar clutter) --}}
+            {{-- 3.5. WEEKLY AIRING SCHEDULE (poster-first broadcast rail, zero navbar clutter) --}}
             @if(!empty($airingSchedule))
                 <section class="section-cv"
                          x-data="{
                             items: @js($airingSchedule),
                             nowSec: Math.floor(Date.now() / 1000),
                             selectedDay: '',
+                            savedIds: {},
+                            canLeft: false,
+                            canRight: false,
                             dayKey(tsSec) {
                                 const d = new Date(tsSec * 1000);
                                 return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                            },
+                            isSaved(id) {
+                                return Boolean(this.savedIds[id]);
                             },
                             get days() {
                                 const out = [];
                                 const base = new Date(this.nowSec * 1000);
                                 base.setHours(0, 0, 0, 0);
                                 const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+                                const counts = {};
+                                const hasSaved = {};
+                                for (const item of this.items) {
+                                    const k = this.dayKey(item.airingAt);
+                                    counts[k] = (counts[k] || 0) + 1;
+                                    if (this.savedIds[item.id]) hasSaved[k] = true;
+                                }
                                 for (let offset = 0; offset < 7; offset++) {
                                     const d = new Date(base.getTime() + offset * 86400000);
                                     const k = this.dayKey(Math.floor(d.getTime() / 1000));
@@ -634,12 +647,41 @@
                                         isToday: offset === 0,
                                         label: offset === 0 ? 'Today' : weekdayFmt.format(d),
                                         dateNum: d.getDate(),
+                                        count: counts[k] || 0,
+                                        hasSaved: Boolean(hasSaved[k]),
                                     });
                                 }
                                 return out;
                             },
                             get dayItems() {
                                 return this.items.filter(item => this.dayKey(item.airingAt) === this.selectedDay);
+                            },
+                            get activeDayMeta() {
+                                return this.days.find(d => d.key === this.selectedDay) || null;
+                            },
+                            selectDay(key) {
+                                this.selectedDay = key;
+                                this.$nextTick(() => {
+                                    if (this.$refs.rail) {
+                                        this.$refs.rail.scrollTo({ left: 0, behavior: 'smooth' });
+                                    }
+                                    this.syncArrows();
+                                });
+                            },
+                            syncArrows() {
+                                const el = this.$refs.rail;
+                                if (!el) {
+                                    this.canLeft = false;
+                                    this.canRight = false;
+                                    return;
+                                }
+                                this.canLeft = el.scrollLeft > 8;
+                                this.canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 8;
+                            },
+                            scrollRail(dir) {
+                                const el = this.$refs.rail;
+                                if (!el) return;
+                                el.scrollBy({ left: dir * Math.max(300, el.clientWidth * 0.78), behavior: 'smooth' });
                             },
                             formatClock(tsSec) {
                                 const d = new Date(tsSec * 1000);
@@ -651,81 +693,130 @@
                                 const mins = Math.ceil(diff / 60);
                                 if (mins < 60) return 'In ' + mins + 'm';
                                 const hrs = Math.floor(mins / 60);
-                                if (hrs < 24) return 'In ' + hrs + 'h ' + (mins % 60 ? (mins % 60) + 'm' : '');
+                                if (hrs < 24) return 'In ' + hrs + 'h' + (mins % 60 ? ' ' + (mins % 60) + 'm' : '');
                                 return 'In ' + Math.floor(hrs / 24) + 'd';
+                            },
+                            isSoon(tsSec) {
+                                const diff = tsSec - this.nowSec;
+                                return diff > 0 && diff <= 3600 * 3;
                             },
                             init() {
                                 this.selectedDay = this.dayKey(this.nowSec);
+                                try {
+                                    const map = {};
+                                    const favs = JSON.parse(localStorage.getItem('biblioanime_favs') || '[]');
+                                    const hist = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
+                                    if (Array.isArray(favs)) favs.forEach(f => { if (f && f.id) map[f.id] = true; });
+                                    if (Array.isArray(hist)) hist.forEach(h => { if (h && h.id) map[h.id] = true; });
+                                    this.savedIds = map;
+                                } catch (e) {}
+                                this.$nextTick(() => this.syncArrows());
                             }
-                         }">
-                    <div class="mb-3.5 flex flex-wrap items-end justify-between gap-2.5">
-                        <div>
-                            <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Release calendar</p>
+                         }"
+                         @resize.window.debounce.150ms="syncArrows()">
+                    <div class="mb-4 flex flex-wrap items-end justify-between gap-2.5">
+                        <div class="flex items-baseline gap-3">
                             <h2 class="font-display text-xl font-bold tracking-tight text-[#172a37] sm:text-2xl">Airing Schedule</h2>
+                            <span class="text-xs font-medium text-[#6f7e75] dark:text-[#9c9a92] tabular-nums"
+                                  x-text="dayItems.length + (dayItems.length === 1 ? ' episode' : ' episodes')"></span>
                         </div>
-                        <x-section-link :href="route('anime.schedule')">Full schedule</x-section-link>
+                        <x-section-link :href="route('anime.schedule')">Full timeline</x-section-link>
                     </div>
 
-                    {{-- 7-day compact pill bar (easy one-hand swipe on mobile) --}}
-                    <div class="mb-3.5 flex gap-1.5 overflow-x-auto no-scrollbar snap-x pb-1">
+                    {{-- 7-day compact pill bar --}}
+                    <div class="mb-4 flex gap-1.5 overflow-x-auto no-scrollbar snap-x pb-1">
                         <template x-for="day in days" :key="day.key">
                             <button type="button"
-                                    @click="selectedDay = day.key"
-                                    class="snap-start inline-flex min-h-[38px] flex-shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.97]"
+                                    @click="selectDay(day.key)"
+                                    class="snap-start inline-flex min-h-[38px] flex-shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.97]"
                                     :class="selectedDay === day.key
-                                        ? 'border-[#0f766e] bg-[#0f766e] text-white shadow-sm'
+                                        ? 'border-[#0f766e] bg-[#0f766e] text-white'
                                         : 'border-[#e0d9c8] bg-white text-[#4c5b54] hover:border-[#0f766e]/50 hover:text-[#172a37] dark:border-[#2a2a2f] dark:bg-[#161618] dark:text-[#b7b5ae] dark:hover:text-[#f1efe9]'">
                                 <span x-text="day.label"></span>
-                                <span class="font-mono text-[10px] tabular-nums opacity-75" x-text="day.dateNum"></span>
+                                <span class="font-mono text-[11px] tabular-nums opacity-75" x-text="day.dateNum"></span>
+                                <template x-if="day.hasSaved">
+                                    <span class="h-1.5 w-1.5 rounded-full"
+                                          :class="selectedDay === day.key ? 'bg-[#fde68a]' : 'bg-[#f97316]'"
+                                          title="Includes anime from your list"></span>
+                                </template>
                             </button>
                         </template>
                     </div>
 
-                    {{-- Compact 1-col mobile / 2-col tablet / 3-col desktop list (top 6) --}}
+                    {{-- Poster-First Broadcast Rail --}}
                     <template x-if="dayItems.length > 0">
-                        <div class="space-y-3">
-                            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 sm:gap-3">
-                                <template x-for="item in dayItems.slice(0, 6)" :key="item.id + '-' + item.episode">
+                        <div class="group/rail relative">
+                            <button type="button" x-show="canLeft" x-cloak @click="scrollRail(-1)" aria-label="Scroll schedule left"
+                                    class="hidden md:grid absolute -left-3 top-[42%] z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100 dark:border-[#2a2a2f] dark:bg-[#161618]/95 dark:text-[#f1efe9]">
+                                <span class="text-lg" data-lucide="chevron-left"></span>
+                            </button>
+                            <button type="button" x-show="canRight" x-cloak @click="scrollRail(1)" aria-label="Scroll schedule right"
+                                    class="hidden md:grid absolute -right-3 top-[42%] z-20 h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-[#e0d9c8] bg-white/95 text-[#172a37] shadow-md opacity-0 transition hover:border-[#0f766e] hover:text-[#0f766e] group-hover/rail:opacity-100 focus-visible:opacity-100 dark:border-[#2a2a2f] dark:bg-[#161618]/95 dark:text-[#f1efe9]">
+                                <span class="text-lg" data-lucide="chevron-right"></span>
+                            </button>
+
+                            <div x-ref="rail" @scroll.passive="syncArrows()" class="rail-x no-scrollbar !pb-1">
+                                <template x-for="item in dayItems.slice(0, 12)" :key="item.id + '-' + item.episode">
                                     <a :href="'/anime/' + item.id"
-                                       class="group flex items-center gap-3 rounded-2xl border border-[#e5decb] bg-white p-2.5 shadow-sm transition hover:border-[#0f766e]/55 hover:shadow-md active:scale-[0.99] dark:border-[#2a2a2f] dark:bg-[#161618] dark:hover:border-[#2dd4bf]/45">
-                                        <div class="flex w-11 flex-shrink-0 flex-col items-center justify-center rounded-xl py-1.5 text-center"
-                                             :class="item.airingAt <= nowSec
-                                                ? 'bg-[#f6f1e8] text-[#6f7e75] dark:bg-[#1e1e21] dark:text-[#82807a]'
-                                                : 'bg-[#0f766e]/10 text-[#0f766e] dark:bg-[#2dd4bf]/15 dark:text-[#2dd4bf]'">
-                                            <span class="font-mono text-xs font-extrabold tabular-nums" x-text="formatClock(item.airingAt)"></span>
-                                        </div>
-                                        <div class="h-[58px] w-[42px] flex-shrink-0 overflow-hidden rounded-lg bg-[#e8e1d2] dark:bg-[#1e1e21]">
+                                       class="group block w-[144px] sm:w-[162px] flex-shrink-0">
+                                        <div class="relative aspect-[2/3] overflow-hidden rounded-2xl border border-[#dcd2bd] bg-[#eaddc2] transition-[border-color,transform] duration-300 group-hover:-translate-y-0.5 group-hover:border-[#0f766e]/65 dark:border-[#2a2a2f] dark:bg-[#1c1c20] dark:group-hover:border-[#2dd4bf]/60">
                                             <img :src="item.coverUrl" :alt="item.title" loading="lazy" decoding="async" referrerpolicy="no-referrer"
-                                                 class="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-                                        </div>
-                                        <div class="min-w-0 flex-1">
-                                            <h3 class="truncate text-[13px] font-bold text-[#172a37] transition group-hover:text-[#0f766e] dark:text-[#f1efe9] dark:group-hover:text-[#2dd4bf]"
-                                                x-text="item.title"></h3>
-                                            <div class="mt-1 flex items-center gap-1.5 text-[11px] font-semibold">
-                                                <span class="rounded-full bg-[#0f766e]/12 px-2 py-0.5 text-[10px] font-bold text-[#0f766e] dark:bg-[#2dd4bf]/15 dark:text-[#2dd4bf]"
+                                                 class="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
+                                            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b0d10]/90 via-[#0b0d10]/15 to-[#0b0d10]/35"></div>
+
+                                            {{-- Top-left local air time stamp --}}
+                                            <span class="absolute left-2 top-2 inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums backdrop-blur-md"
+                                                  :class="isSoon(item.airingAt)
+                                                    ? 'bg-[#ea580c] text-white'
+                                                    : (item.airingAt <= nowSec ? 'bg-black/65 text-white/80' : 'bg-black/75 text-white')"
+                                                  x-text="formatClock(item.airingAt)"></span>
+
+                                            {{-- Top-right library marker --}}
+                                            <template x-if="isSaved(item.id)">
+                                                <span class="absolute right-2 top-2 inline-flex items-center rounded-md bg-[#0f766e]/90 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur-sm">
+                                                    Saved
+                                                </span>
+                                            </template>
+
+                                            {{-- Bottom episode + countdown bar --}}
+                                            <div class="absolute inset-x-2 bottom-2 flex items-center justify-between gap-1.5">
+                                                <span class="inline-flex items-center rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm tabular-nums"
                                                       x-text="'Ep ' + item.episode"></span>
-                                                <span class="truncate tabular-nums"
-                                                      :class="item.airingAt <= nowSec ? 'text-[#84948a]' : 'text-[#f97316]'"
+                                                <span class="truncate text-[10px] font-semibold tabular-nums"
+                                                      :class="isSoon(item.airingAt) ? 'text-[#fdba74]' : (item.airingAt <= nowSec ? 'text-white/70' : 'text-[#5eead4]')"
                                                       x-text="relativeStatus(item.airingAt)"></span>
                                             </div>
                                         </div>
+
+                                        <h3 class="mt-2 line-clamp-2 min-h-[2.25rem] text-[13px] font-semibold leading-snug text-[#172a37] transition-colors group-hover:text-[#0f766e] dark:text-[#f1efe9] dark:group-hover:text-[#2dd4bf]"
+                                            x-text="item.title"></h3>
+                                        <div class="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-[#7b8a82] dark:text-[#8e8c84] tabular-nums">
+                                            <span x-text="item.format || 'TV'"></span>
+                                            <template x-if="item.score">
+                                                <span>&middot; &#9733; <span x-text="item.score"></span></span>
+                                            </template>
+                                        </div>
+                                    </a>
+                                </template>
+
+                                {{-- End card to full timeline when a day has more than 12 releases --}}
+                                <template x-if="dayItems.length > 12">
+                                    <a href="{{ route('anime.schedule') }}"
+                                       class="group flex w-[144px] sm:w-[162px] flex-shrink-0 flex-col items-center justify-center rounded-2xl border border-dashed border-[#dcd2bd] bg-white/60 p-4 text-center transition hover:border-[#0f766e] hover:bg-white dark:border-[#2a2a2f] dark:bg-[#161618]/60 dark:hover:border-[#2dd4bf]">
+                                        <span class="font-display text-2xl font-bold text-[#0f766e] dark:text-[#2dd4bf] tabular-nums"
+                                              x-text="'+' + (dayItems.length - 12)"></span>
+                                        <span class="mt-1 text-xs font-semibold text-[#172a37] dark:text-[#f1efe9]">More on timeline</span>
+                                        <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#6f7e75] group-hover:text-[#0f766e] dark:text-[#9c9a92] dark:group-hover:text-[#2dd4bf]">
+                                            View all <span class="text-xs" data-lucide="arrow-right"></span>
+                                        </span>
                                     </a>
                                 </template>
                             </div>
-                            <template x-if="dayItems.length > 6">
-                                <div class="text-center sm:text-left">
-                                    <a href="{{ route('anime.schedule') }}"
-                                       class="inline-flex items-center gap-1.5 text-xs font-bold text-[#0f766e] hover:underline dark:text-[#2dd4bf]">
-                                        <span x-text="'+' + (dayItems.length - 6) + ' more airing on this day — view full schedule'"></span>
-                                        <span class="text-sm" data-lucide="chevron-right"></span>
-                                    </a>
-                                </div>
-                            </template>
                         </div>
                     </template>
 
                     <template x-if="dayItems.length === 0">
-                        <div class="rounded-2xl border border-dashed border-[#dcd2bd] bg-white/60 px-4 py-6 text-center text-xs font-medium text-[#6f7e75] dark:border-[#2a2a2f] dark:bg-[#161618]/60 dark:text-[#82807a]">
+                        <div class="rounded-2xl border border-dashed border-[#dcd2bd] bg-white/60 px-4 py-8 text-center text-xs font-medium text-[#6f7e75] dark:border-[#2a2a2f] dark:bg-[#161618]/60 dark:text-[#8e8c84]">
                             No scheduled episodes on this day.
                         </div>
                     </template>

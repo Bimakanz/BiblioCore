@@ -652,8 +652,8 @@ class AnimeService
      */
     public function getAiringSchedule(): array
     {
-        $cacheKey = 'anilist_airing_schedule_v2';
-        $staleKey = 'anilist_airing_schedule_v2_stale';
+        $cacheKey = 'anilist_airing_schedule_v3';
+        $staleKey = 'anilist_airing_schedule_v3_stale';
 
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && ! empty($cached)) {
@@ -678,8 +678,10 @@ class AnimeService
                 duration
                 popularity
                 averageScore
+                genres
                 title { romaji english native }
                 coverImage { extraLarge large medium }
+                bannerImage
                 streamingEpisodes { site }
                 externalLinks { site type }
             }
@@ -709,6 +711,18 @@ class AnimeService
                     }
                 }
             }
+        }
+
+        $unavailKeys = [];
+        foreach ($rows as $row) {
+            $mid = (int) ($row['media']['id'] ?? 0);
+            if ($mid > 0) {
+                $unavailKeys["anime_unavailable_{$mid}"] = true;
+            }
+        }
+        $unavailFlags = ! empty($unavailKeys) ? Cache::many(array_keys($unavailKeys)) : [];
+        if (! is_array($unavailFlags)) {
+            $unavailFlags = [];
         }
 
         $items = [];
@@ -747,7 +761,7 @@ class AnimeService
             if (! $hasStreamingSignal && $popularity < 3500) {
                 continue;
             }
-            if (Cache::get("anime_unavailable_{$mediaId}") === true) {
+            if (($unavailFlags["anime_unavailable_{$mediaId}"] ?? null) === true) {
                 continue;
             }
 
@@ -761,16 +775,22 @@ class AnimeService
                 ?? $media['title']['romaji']
                 ?? $media['title']['native']
                 ?? 'Untitled';
-            $cover = $media['coverImage']['large']
-                ?? $media['coverImage']['extraLarge']
+            $cover = $media['coverImage']['extraLarge']
+                ?? $media['coverImage']['large']
                 ?? $media['coverImage']['medium']
                 ?? '';
+            $banner = ! empty($media['bannerImage']) ? (string) $media['bannerImage'] : null;
+            $genres = is_array($media['genres'] ?? null)
+                ? array_values(array_slice(array_filter($media['genres'], 'is_string'), 0, 2))
+                : [];
 
             $items[] = [
                 'id' => 'al_' . $mediaId,
                 'anilistId' => $mediaId,
                 'title' => (string) $title,
                 'coverUrl' => (string) $cover,
+                'bannerUrl' => $banner,
+                'genres' => $genres,
                 'episode' => $ep,
                 'airingAt' => $airingAt,
                 'score' => ! empty($media['averageScore']) ? round(((float) $media['averageScore']) / 10, 1) : null,
