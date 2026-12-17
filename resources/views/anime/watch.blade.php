@@ -2109,6 +2109,13 @@
                     fragLoadingMaxRetry: 5,
                     fragLoadingRetryDelay: 1000,
                     fragLoadingTimeOut: 25000,
+                    // Bypass any stale 24h browser/CDN cache entries from before the
+                    // .txt MPEG-TS segment proxy fix while keeping URLs cacheable.
+                    xhrSetup: function (xhr, url) {
+                        if (typeof url === 'string' && url.indexOf('/anime/proxy/segment?') !== -1 && url.indexOf('&v=') === -1) {
+                            xhr.open('GET', url + '&v=2', true);
+                        }
+                    },
                 });
                 // Never let HLS show subtitles baked into the stream: some
                 // providers embed an Arabic track and hls.js would render it
@@ -2158,7 +2165,11 @@
                     }
                     if (data.type === Hls.ErrorTypes.MEDIA_ERROR && fatalRecoveries < 2) {
                         fatalRecoveries++;
+                        const wasPlaying = !video.paused && !video.ended;
                         try { hls.recoverMediaError(); } catch (e) {}
+                        if (wasPlaying) {
+                            setTimeout(function () { video.play().catch(function () {}); }, 250);
+                        }
                         return;
                     }
                     if (fatalRecoveries < 4) {
@@ -2288,6 +2299,9 @@
         });
         video.addEventListener('canplay', function () {
             if (currentSubIdx >= 0) applySubtitle(currentSubIdx, false);
+            // Clear the static banner poster once real video frames are ready so
+            // mid-playback media recovery never flashes the blurry banner back.
+            if (video.hasAttribute('poster')) video.removeAttribute('poster');
         });
         function updateSkipButtons() {
             const t = video.currentTime || 0;
