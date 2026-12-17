@@ -884,10 +884,9 @@ class AnimeController extends Controller
         $ext = strtolower(pathinfo((string) parse_url($entry['url'], PHP_URL_PATH), PATHINFO_EXTENSION));
         $type = $ext === 'ts' ? 'video/mp2t' : 'application/octet-stream';
 
-        // Only run SRT->VTT conversion on actual subtitle files, never on binary video segments
-        if (in_array($ext, ['srt', 'vtt', 'txt'], true)) {
-            $content = OpenSubtitlesSource::srtToVtt($content);
-        }
+        // Never mutate segment bytes based on file extension: anime CDNs
+        // (e.g. nekotube.cc) disguise MPEG-TS video chunks as .txt, .js, .css,
+        // or image files, so running text/SRT conversion here corrupts playback.
 
         return response($content)
             ->header('Content-Type', $type)

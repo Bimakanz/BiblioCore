@@ -60,4 +60,28 @@ class MediaProxyWorkerTest extends TestCase
         $location = (string) $response->headers->get('Location');
         $this->assertStringStartsWith('https://bibliocore-media-proxy.example.workers.dev/image?t=', $location);
     }
+
+    public function test_segment_proxy_preserves_binary_mpeg_ts_disguised_as_txt(): void
+    {
+        $binaryTs = "\x47\x40\x00\x1D\x00\x00\xB0\x0A\r\n\x47\x41\x00\x10";
+        $segmentUrl = 'https://nekotube.cc/anime/abc/seg-286-f2-v1-a1.txt?mod=1';
+
+        $proxy = \Mockery::mock(AnimeProxyService::class)->makePartial();
+        $proxy->shouldReceive('fetchRemote')
+            ->once()
+            ->with($segmentUrl, 'https://megaplay.buzz/')
+            ->andReturn($binaryTs);
+        $this->app->instance(AnimeProxyService::class, $proxy);
+
+        $token = $proxy->signPayload([
+            'u' => $segmentUrl,
+            'r' => 'https://megaplay.buzz/',
+        ]);
+
+        $response = $this->get('/anime/proxy/segment?t=' . urlencode($token));
+
+        $response->assertOk();
+        $this->assertSame($binaryTs, $response->getContent());
+        $this->assertStringNotContainsString('WEBVTT', $response->getContent());
+    }
 }
