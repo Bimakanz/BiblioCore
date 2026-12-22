@@ -508,10 +508,10 @@ class MangaDexProvider implements MangaProviderInterface
 
             curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36');
             curl_setopt($ch, CURLOPT_REFERER, $this->refererFor($host, $currentUrl));
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
             curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Accept: image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+                'Accept: image/avif,image/webp,image/apng,image/png,image/jpeg,image/gif,*/*;q=0.8',
             ]);
 
             $body = curl_exec($ch);
@@ -543,18 +543,27 @@ class MangaDexProvider implements MangaProviderInterface
             return null;
         }
 
-        // Validate that response is actually an image and not HTML / bot challenge
-        $headerSnippet = strtolower(substr($content, 0, 300));
-        if (str_contains($headerSnippet, '<!doctype') ||
-            str_contains($headerSnippet, '<html') ||
-            str_contains($headerSnippet, '<?xml') ||
-            str_contains($headerSnippet, 'browser verification')) {
-            Log::warning("Proxy received non-image/HTML response for URL: {$url}");
+        // Validate binary is a real raster image (blocks SVG/HTML XSS on our origin)
+        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+        $detectedMime = null;
+        $imgInfo = @getimagesizefromstring($content);
+        if (is_array($imgInfo) && ! empty($imgInfo['mime'])) {
+            $detectedMime = strtolower((string) $imgInfo['mime']);
+        } elseif (function_exists('finfo_open')) {
+            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $detectedMime = strtolower((string) @finfo_buffer($finfo, $content));
+                @finfo_close($finfo);
+            }
+        }
+
+        if ($detectedMime === null || ! in_array($detectedMime, $allowedMimes, true)) {
+            Log::warning("Proxy rejected non-raster image ({$detectedMime}) for URL: {$url}");
 
             return null;
         }
 
-        $mime = $contentType ?: 'image/jpeg';
+        $mime = $detectedMime;
         File::put($cachedFile, $content);
         File::put($metaFile, $mime);
 

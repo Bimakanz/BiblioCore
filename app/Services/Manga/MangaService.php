@@ -534,21 +534,30 @@ class MangaService
             // Explicitly filter out any legacy MangaHere / foreign chapters
             $all = array_values(array_filter($all, fn ($c) => ($c['provider'] ?? '') !== 'MangaHere' && ! str_starts_with($c['id'] ?? '', 'mh_')));
 
-            // Deduplicate by language + chapter number. Labels such as
+            // Deduplicate by language + normalised chapter number. Labels such as
             // "Extra 36" and "Chapter 36" are different entries even though
             // they share a number, so keep the label kind in the key when
             // they collide.
             $uniqueMap = [];
             foreach ($all as $chap) {
                 $lang = $chap['language'] ?? 'en';
-                $num = (string) ($chap['chapter'] ?? '0');
+                $rawNum = trim((string) ($chap['chapter'] ?? '0'));
+                if ($rawNum !== '' && is_numeric($rawNum)) {
+                    $num = (string) ((float) $rawNum);
+                    if (str_contains($num, '.')) {
+                        $num = rtrim(rtrim($num, '0'), '.');
+                    }
+                    $chap['chapter'] = $num;
+                } else {
+                    $num = $rawNum !== '' ? $rawNum : '0';
+                }
                 $baseKey = "{$lang}_{$num}";
                 $key = $baseKey;
 
-                $kind = $this->chapterKind($chap['title'] ?? '');
+                $kind = $this->chapterKind($chap['title'] ?? '') ?: 'main';
                 if (isset($uniqueMap[$baseKey])) {
-                    $existingKind = $this->chapterKind($uniqueMap[$baseKey]['title'] ?? '');
-                    if ($kind !== '' && $existingKind !== '' && $kind !== $existingKind) {
+                    $existingKind = $this->chapterKind($uniqueMap[$baseKey]['title'] ?? '') ?: 'main';
+                    if ($kind !== $existingKind) {
                         $key = $baseKey.'_'.$kind;
                     }
                 }
@@ -568,14 +577,24 @@ class MangaService
 
             $merged = array_values($uniqueMap);
 
-            // Natural sort descending by chapter number
+            // Natural sort descending by chapter number with deterministic tie-breakers
             usort($merged, function ($a, $b) {
                 $numA = (float) ($a['chapter'] ?? 0);
                 $numB = (float) ($b['chapter'] ?? 0);
-                if ($numA == $numB) {
-                    return strcmp($a['language'] ?? '', $b['language'] ?? '');
+                if ($numA != $numB) {
+                    return ($numA < $numB) ? 1 : -1;
                 }
-                return ($numA < $numB) ? 1 : -1;
+                $kindA = $this->chapterKind($a['title'] ?? '') ?: 'main';
+                $kindB = $this->chapterKind($b['title'] ?? '') ?: 'main';
+                if ($kindA !== $kindB) {
+                    return $kindA === 'main' ? -1 : 1;
+                }
+                $langCmp = strcmp($a['language'] ?? '', $b['language'] ?? '');
+                if ($langCmp !== 0) {
+                    return $langCmp;
+                }
+
+                return strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? ''));
             });
 
             $ttl = $deadlineHit ? 300 : 43200;

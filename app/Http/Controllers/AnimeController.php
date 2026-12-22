@@ -197,8 +197,21 @@ class AnimeController extends Controller
         $providerId = null;
         $providers = [];
         $audioAvailable = ['sub' => false, 'dub' => false];
+        $statusRaw = strtoupper((string) ($anime['statusRaw'] ?? ''));
+        if (in_array($statusRaw, ['NOT_YET_RELEASED', 'CANCELLED'], true)) {
+            return response()->json([
+                'providerId' => null,
+                'providers' => [],
+                'episodes' => [],
+                'total' => 0,
+                'audio' => $audio,
+                'audioAvailable' => ['sub' => false, 'dub' => false],
+                'unreleased' => $statusRaw === 'NOT_YET_RELEASED',
+            ])->header('Cache-Control', 'public, max-age=300, s-maxage=900');
+        }
+
         try {
-            $numericId = (int) preg_replace('/[^0-9]/', '', $id);
+            $numericId = $this->resolveAnilistId($id, $anime);
             $data = $this->streamProvider->getEpisodes($numericId, $this->airedEpisodes($anime), $audio, $anime);
             $episodes = $data['episodes'] ?? [];
             $providerId = $data['provider'] ?? null;
@@ -231,13 +244,35 @@ class AnimeController extends Controller
      */
     protected function airedEpisodes(array $anime): ?int
     {
-        $next = $anime['nextAiring']['episode'] ?? null;
+        $statusRaw = strtoupper((string) ($anime['statusRaw'] ?? ''));
+        if (in_array($statusRaw, ['NOT_YET_RELEASED', 'CANCELLED'], true)) {
+            return 0;
+        }
+
+        $next = $anime['nextAiring']['episode'] ?? $anime['nextAiringEp'] ?? null;
         if (is_numeric($next) && (int) $next > 0) {
             return max(0, (int) $next - 1);
         }
 
         $total = $anime['episodes'] ?? null;
         return is_numeric($total) && (int) $total > 0 ? (int) $total : null;
+    }
+
+    /**
+     * Extract a real AniList ID without ever mistaking MAL (`mal_*`) or
+     * Kitsu (`kitsu_*`) numeric IDs for AniList IDs.
+     */
+    protected function resolveAnilistId(string $id, ?array $anime = null): int
+    {
+        $fromAnime = (int) ($anime['anilistId'] ?? 0);
+        if ($fromAnime > 0) {
+            return $fromAnime;
+        }
+        if (str_starts_with($id, 'mal_') || str_starts_with($id, 'kitsu_')) {
+            return 0;
+        }
+
+        return (int) preg_replace('/[^0-9]/', '', $id);
     }
 
     /** Watch page shell. Stream resolution happens async via streamJson. */
@@ -326,7 +361,7 @@ class AnimeController extends Controller
             'episodeId' => $episodeId,
             'episodeNumber' => max(1, (int) $request->query('n', 1)),
             'audio' => $request->query('audio') === 'dub' ? 'dub' : 'sub',
-            'dubAvailable' => $this->streamProvider->dubAvailable((int) preg_replace('/[^0-9]/', '', $id)),
+            'dubAvailable' => $this->streamProvider->dubAvailable($this->resolveAnilistId($id, $anime)),
             'modes' => $this->streamProvider->modes(),
             'streamUrl' => route('anime.stream.json', ['id' => $id])
                 . '?ep=' . urlencode($episodeId)
@@ -349,7 +384,7 @@ class AnimeController extends Controller
         }
         $server = $request->query('server');
         $server = is_string($server) && $server !== '' ? $server : null;
-        $numericId = (int) preg_replace('/[^0-9]/', '', $id);
+        $numericId = $this->resolveAnilistId($id);
         $episodeNumber = max(0, (int) $request->query('n', 0));
 
         // Watch pages are edge-cached and serverless containers may not share
@@ -389,7 +424,9 @@ class AnimeController extends Controller
         // Embed sources (Megaplay/VidWish) are rendered in an iframe by the
         // player with a warning banner about third-party pop-ups/redirects.
         if (($stream['kind'] ?? 'hls') === 'embed') {
-            $this->animeService->markAvailable((int) preg_replace('/[^0-9]/', '', $id));
+            if ($numericId > 0) {
+                $this->animeService->markAvailable($numericId);
+            }
             return $this->embedResponse($stream, $server);
         }
 
@@ -439,7 +476,9 @@ class AnimeController extends Controller
             $url = (string) $chosenSource['url'];
             $sourceReferer = $chosenSource['referer'] ?? null;
 
-            $this->animeService->markAvailable((int) preg_replace('/[^0-9]/', '', $id));
+            if ($numericId > 0) {
+                $this->animeService->markAvailable($numericId);
+            }
 
             $wrapMp4Url = function (string $fileUrl, ?string $referer) use ($stream): string {
                 $host = strtolower((string) parse_url($fileUrl, PHP_URL_HOST));
@@ -530,7 +569,9 @@ class AnimeController extends Controller
             $check = $this->fetchRemote($stream['sources'][0]['url'], $stream['referer'] ?? null);
             if ($check === null || !str_contains($check, '#EXTM3U')) {
                 if (!empty($stream['embed'])) {
-                    $this->animeService->markAvailable((int) preg_replace('/[^0-9]/', '', $id));
+                    if ($numericId > 0) {
+                $this->animeService->markAvailable($numericId);
+            }
                     return $this->embedResponse($stream, $server);
                 }
                 $this->markUnavailableWhenNoEpisodes($id);
@@ -633,15 +674,21 @@ class AnimeController extends Controller
         // "English"-labelled track and drop the ones that are actually a
         // different language, so they can never be picked by default.
         $englishLabelIndexes = [];
+        $englishForcedIndexes = [];
         foreach ($stream['subtitles'] as $i => $sub) {
             if ($this->subtitleLanguageFromLabel($sub['label'] ?? null) === 'en') {
-                $englishLabelIndexes[] = $i;
+                if ($this->isForcedOrSignsSubtitle((string) ($sub['label'] ?? ''))) {
+                    $englishForcedIndexes[] = $i;
+                } else {
+                    $englishLabelIndexes[] = $i;
+                }
             }
         }
 
         $hasEnglish = false;
         if (app()->runningUnitTests()) {
             // Tests mock the provider; do not hit real CDNs from phpunit.
+            // Forced/Signs-only tracks do not count as a full English track.
             $hasEnglish = !empty($englishLabelIndexes);
         } else {
             foreach (array_slice($englishLabelIndexes, 0, 3) as $i) {
@@ -675,6 +722,10 @@ class AnimeController extends Controller
                 ];
             }
         }
+
+        // Order subtitles so full dialogue English always appears ahead of
+        // SDH/CC, Auto, and Forced/Signs tracks.
+        $subtitles = $this->sortSubtitlesForPlayer($subtitles);
 
         // Only expose real provider-supplied Indonesian subtitle tracks (no synthetic
         // "Indonesian (Auto)" option that frequently fails/shows blank cues when
@@ -831,12 +882,14 @@ class AnimeController extends Controller
 
         // VOD playlists are static; a 60s server-side cache makes quality
         // switches and first loads skip a redundant CDN round trip.
-        $plKey = 'anime_playlist_' . md5($entry['playlist']);
+        $plKey = 'anime_playlist_' . md5($entry['playlist'] . '|' . ($entry['referer'] ?? ''));
         $content = Cache::get($plKey);
         if (!is_string($content)) {
             $content = $this->fetchRemote($entry['playlist'], $entry['referer'] ?? null);
             if ($content === null || !str_contains($content, '#EXTM3U')) {
-                abort(502, 'Unable to fetch the playlist from the source.');
+                return response('Unable to fetch the playlist from the source.', 502)
+                    ->header('Access-Control-Allow-Origin', '*')
+                    ->header('Cache-Control', 'no-store');
             }
             Cache::put($plKey, $content, 60);
         }
@@ -850,7 +903,7 @@ class AnimeController extends Controller
         return response($rewritten)
             ->header('Content-Type', 'application/vnd.apple.mpegurl')
             ->header('Access-Control-Allow-Origin', '*')
-            ->header('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            ->header('Cache-Control', 'public, max-age=60, s-maxage=60');
     }
 
     /**
@@ -1114,12 +1167,64 @@ class AnimeController extends Controller
         ];
 
         foreach ($map as $name => $code) {
-            if ($l === $name || str_starts_with($l, $name . ' ')) {
+            if ($l === $name || str_starts_with($l, $name . ' ') || str_starts_with($l, $name . '(') || str_starts_with($l, $name . '-') || str_starts_with($l, $name . '[')) {
                 return $code;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Detect forced / signs-only / songs-only subtitle tracks that contain
+     * almost no spoken dialogue and should never win default selection over
+     * a full dialogue track.
+     */
+    protected function isForcedOrSignsSubtitle(string $label): bool
+    {
+        return preg_match('/\b(forced|signs?\s*(?:&|and|\/)?\s*songs?|songs?\s*(?:&|and|\/)?\s*signs?|signs?\s*only|lyrics?|karaoke)\b/i', $label) === 1;
+    }
+
+    /**
+     * Stable-sort subtitle tracks so Full English appears first, followed by
+     * English SDH/CC, English (Auto), Indonesian, other full tracks, and
+     * Forced/Signs-only tracks last.
+     *
+     * @param  array<int, array<string, mixed>>  $subtitles
+     * @return array<int, array<string, mixed>>
+     */
+    protected function sortSubtitlesForPlayer(array $subtitles): array
+    {
+        $indexed = [];
+        foreach (array_values($subtitles) as $idx => $sub) {
+            $label = (string) ($sub['label'] ?? '');
+            $code = $this->subtitleLanguageFromLabel($label);
+            $isForced = $this->isForcedOrSignsSubtitle($label);
+            $isAuto = preg_match('/\bauto\b/i', $label) === 1;
+            $isSdh = preg_match('/\b(sdh|cc|closed\s*captions?|hearing\s*impaired)\b/i', $label) === 1;
+
+            if ($code === 'en' && ! $isForced && ! $isAuto && ! $isSdh) {
+                $rank = 0;
+            } elseif ($code === 'en' && ! $isForced && ! $isAuto && $isSdh) {
+                $rank = 1;
+            } elseif ($code === 'en' && $isAuto && ! $isForced) {
+                $rank = 2;
+            } elseif ($code === 'id' && ! $isForced) {
+                $rank = 3;
+            } elseif (! $isForced) {
+                $rank = 4;
+            } else {
+                $rank = 9;
+            }
+
+            $indexed[] = ['rank' => $rank, 'idx' => $idx, 'sub' => $sub];
+        }
+
+        usort($indexed, static function (array $a, array $b): int {
+            return $a['rank'] <=> $b['rank'] ?: $a['idx'] <=> $b['idx'];
+        });
+
+        return array_map(static fn (array $row) => $row['sub'], $indexed);
     }
 
     /** Prefer the Indonesian track, otherwise the first labelled track. */

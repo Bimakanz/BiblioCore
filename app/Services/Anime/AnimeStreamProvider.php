@@ -731,8 +731,12 @@ $headers = ['Accept: application/json'];
 
         // The requested burned-in language was not available and the player
         // is getting something else. Flag it so the UI can say so instead of
-        // pretending the subtitles are burned in.
+        // pretending the subtitles are burned in, and evict the failed mode
+        // from the availability cache so future visits don't offer it again.
         if ($stream && $forced !== null && ($stream['hard_sub_lang'] ?? null) !== $forced['lang']) {
+            if ($forcedId && $forcedEp) {
+                $this->forgetAvailableMode((int) $forcedId, (int) $forcedEp, $forced['id']);
+            }
             $stream['hardsub_fallback'] = $forced['lang'];
             $errors = $this->extra->hardsubErrors();
             $titlesCount = is_array(Cache::get('anime_titles_'.($forcedId ?? 0)))
@@ -1063,61 +1067,105 @@ $headers = ['Accept: application/json'];
      */
     public function availableModes(array $anime, int $episodeNumber): array
     {
-        $anilistId = (int) ($anime['anilistId'] ?? preg_replace('/[^0-9]/', '', (string) ($anime['id'] ?? '')));
+        $anilistId = (int) ($anime['anilistId'] ?? 0);
+        if ($anilistId <= 0 && str_starts_with((string) ($anime['id'] ?? ''), 'al_')) {
+            $anilistId = (int) preg_replace('/[^0-9]/', '', (string) $anime['id']);
+        }
         $episodeNumber = max(1, $episodeNumber);
-        $cacheKey = "anime_avail_modes_v1_{$anilistId}_{$episodeNumber}";
+        $keyPart = $anilistId > 0 ? (string) $anilistId : md5((string) ($anime['id'] ?? $anime['title'] ?? ''));
+        $cacheKey = "anime_avail_modes_v2_{$keyPart}_{$episodeNumber}";
 
-        return Cache::remember($cacheKey, 21600, function () use ($anime, $anilistId, $episodeNumber) {
-            $all = $this->extra->hardsubModes();
-            $available = [$all[0]]; // Standard is always available
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && ! empty($cached)) {
+            return $cached;
+        }
 
-            $hasEpisode = static function (array $episodes, int $epNum): bool {
-                foreach ($episodes as $ep) {
-                    if ((int) ($ep['number'] ?? 0) === $epNum) {
-                        return true;
-                    }
-                }
+        $all = $this->extra->hardsubModes();
+        $available = [$all[0]]; // Standard is always available
 
-                return false;
-            };
-
-            foreach (array_slice($all, 1) as $mode) {
-                $modeId = $mode['id'] ?? '';
-                if ($modeId === 'animeheaven') {
-                    try {
-                        $eps = $this->extra->animeHeavenEpisodes($anime, $anilistId);
-                        if ($hasEpisode($eps, $episodeNumber)) {
-                            $available[] = $mode;
-                        }
-                    } catch (\Throwable $e) {
-                    }
-                } elseif ($modeId === 'id') {
-                    $foundId = false;
-                    foreach (['nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $idSource) {
-                        try {
-                            $eps = match ($idSource) {
-                                'nimegami' => $this->extra->nimegamiEpisodes($anime),
-                                'oploverz' => $this->extra->oploverzEpisodes($anime),
-                                'otakudesu' => $this->extra->otakudesuEpisodes($anime),
-                                'animasu' => $this->extra->animasuEpisodes($anime),
-                                'kuramanime' => $this->extra->kuramanimeEpisodes($anime),
-                                default => $this->extra->samehadakuEpisodes($anime),
-                            };
-                            if ($hasEpisode($eps, $episodeNumber)) {
-                                $foundId = true;
-                                break;
-                            }
-                        } catch (\Throwable $e) {
-                        }
-                    }
-                    if ($foundId) {
-                        $available[] = $mode;
-                    }
+        $hasEpisode = static function (array $episodes, int $epNum): bool {
+            foreach ($episodes as $ep) {
+                if ((int) ($ep['number'] ?? 0) === $epNum) {
+                    return true;
                 }
             }
 
-            return $available;
-        });
+            return false;
+        };
+
+        // Keep total probe time bounded and mirror the exact provider order
+        // used by hardsubFor() so availability matches playback resolution.
+        $deadline = microtime(true) + 8.0;
+
+        foreach (array_slice($all, 1) as $mode) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+            $modeId = $mode['id'] ?? '';
+            if ($modeId === 'animeheaven') {
+                try {
+                    $eps = $this->extra->animeHeavenEpisodes($anime, $anilistId);
+                    if ($hasEpisode($eps, $episodeNumber)) {
+                        $available[] = $mode;
+                    }
+                } catch (\Throwable $e) {
+                }
+            } elseif ($modeId === 'id') {
+                $foundId = false;
+                foreach (['nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu', 'oploverz'] as $idSource) {
+                    if (microtime(true) >= $deadline) {
+                        break;
+                    }
+                    try {
+                        $eps = match ($idSource) {
+                            'nimegami' => $this->extra->nimegamiEpisodes($anime),
+                            'oploverz' => $this->extra->oploverzEpisodes($anime),
+                            'otakudesu' => $this->extra->otakudesuEpisodes($anime),
+                            'animasu' => $this->extra->animasuEpisodes($anime),
+                            'kuramanime' => $this->extra->kuramanimeEpisodes($anime),
+                            default => $this->extra->samehadakuEpisodes($anime),
+                        };
+                        if ($hasEpisode($eps, $episodeNumber)) {
+                            $foundId = true;
+                            break;
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                }
+                if ($foundId) {
+                    $available[] = $mode;
+                }
+            }
+        }
+
+        // Shorter TTL when only Standard was found so newly uploaded episodes
+        // appear sooner, while verified burned-in results stay cached 2 hours.
+        Cache::put($cacheKey, $available, count($available) > 1 ? 7200 : 900);
+
+        return $available;
+    }
+
+    /**
+     * Remove a burned-in mode from the cached availability list after a
+     * runtime fallback proved that no playable MP4 exists for that episode.
+     */
+    public function forgetAvailableMode(int $anilistId, int $episodeNumber, string $failedModeId): void
+    {
+        if ($anilistId <= 0 || $episodeNumber < 1 || $failedModeId === '') {
+            return;
+        }
+        $cacheKey = "anime_avail_modes_v2_{$anilistId}_{$episodeNumber}";
+        $cached = Cache::get($cacheKey);
+        if (! is_array($cached) || empty($cached)) {
+            return;
+        }
+        $filtered = array_values(array_filter(
+            $cached,
+            static fn ($m) => ($m['id'] ?? '') !== $failedModeId
+        ));
+        if (! empty($filtered)) {
+            Cache::put($cacheKey, $filtered, 900);
+        }
     }
 
     /**
@@ -1129,7 +1177,10 @@ $headers = ['Accept: application/json'];
      */
     public function rememberTitles(array $anime): void
     {
-        $id = (int) ($anime['anilistId'] ?? preg_replace('/[^0-9]/', '', (string) ($anime['id'] ?? '')));
+        $id = (int) ($anime['anilistId'] ?? 0);
+        if ($id <= 0 && str_starts_with((string) ($anime['id'] ?? ''), 'al_')) {
+            $id = (int) preg_replace('/[^0-9]/', '', (string) $anime['id']);
+        }
         if ($id > 0) {
             $this->extra->rememberTitles($id, $anime);
         }

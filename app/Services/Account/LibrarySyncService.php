@@ -243,12 +243,16 @@ class LibrarySyncService
             if (! is_array($row) || empty($row['id'])) {
                 continue;
             }
-            $out[] = [
+            $item = [
                 'id' => mb_substr((string) $row['id'], 0, 120),
                 'title' => mb_substr((string) ($row['title'] ?? 'Untitled'), 0, 255),
                 'coverUrl' => mb_substr((string) ($row['coverUrl'] ?? ''), 0, 500),
                 'status' => mb_substr((string) ($row['status'] ?? 'Ongoing'), 0, 64),
             ];
+            if (! empty($row['format'])) {
+                $item['format'] = mb_substr((string) $row['format'], 0, 32);
+            }
+            $out[] = $item;
         }
 
         return $out;

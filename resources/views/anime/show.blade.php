@@ -220,12 +220,18 @@
                                         // source now instead of at click time.
                                         if (this.episodes.length) {
                                             const streamBase = '{{ url('/anime/' . $anime['id'] . '/stream.json') }}';
-                                            const warm = (epId) => { fetch(streamBase + '?ep=' + encodeURIComponent(epId)).catch(() => {}); };
-                                            warm(this.episodes[0].id);
+                                            const warm = (epId, epNum) => {
+                                                let u = streamBase + '?ep=' + encodeURIComponent(epId);
+                                                if (epNum) u += '&n=' + encodeURIComponent(epNum);
+                                                fetch(u).catch(() => {});
+                                            };
+                                            warm(this.episodes[0].id, this.episodes[0].number);
                                             try {
                                                 const hist = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
                                                 const mine = hist.find(h => h.id === '{{ $anime['id'] }}');
-                                                if (mine && mine.episodeId && mine.episodeId !== this.episodes[0].id) warm(mine.episodeId);
+                                                if (mine && mine.episodeId && mine.episodeId !== this.episodes[0].id) {
+                                                    warm(mine.episodeId, mine.episodeNumber || mine.number || 0);
+                                                }
                                             } catch (e) {}
                                         }
                                     } catch (e) {

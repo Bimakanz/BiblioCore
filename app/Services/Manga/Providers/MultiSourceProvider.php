@@ -3,6 +3,7 @@
 namespace App\Services\Manga\Providers;
 
 use App\Services\Manga\Support\ChapterLabel;
+use App\Services\Security\SafeUrlGuard;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -285,8 +286,14 @@ class MultiSourceProvider
                 }
 
                 if (! $url && request()->has('p')) {
-                    $decoded = base64_decode(request()->query('p'), true);
-                    if ($decoded && filter_var($decoded, FILTER_VALIDATE_URL)) {
+                    $decoded = base64_decode((string) request()->query('p'), true);
+                    $allowedHosts = match ($prefix) {
+                        'wm' => ['westmanga.me', 'westmanga.fun', 'westmanga.info'],
+                        'bk' => ['bacakomik.my', 'bacakomik.net', 'bacakomik.co'],
+                        'shn' => ['shinigami.ae', 'shinigami.id', 'shinigami.moe', 'shinigami03.com'],
+                        default => [],
+                    };
+                    if ($decoded && ! empty($allowedHosts) && SafeUrlGuard::matchesAllowedHost($decoded, $allowedHosts)) {
                         $url = $decoded;
                         Cache::put("{$prefix}_url_{$chapterId}", $url, 604800);
                     }

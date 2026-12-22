@@ -901,14 +901,22 @@
         const skipIntroBtn = document.getElementById('skipIntroBtn');
         const skipOutroBtn = document.getElementById('skipOutroBtn');
         const nextOverlay = document.getElementById('nextEpOverlay');
+        // Quality preference stores target resolution height (e.g. 1080, 720)
+        // or -1 for Auto, rather than raw hls.levels array index which varies
+        // between providers.
         let qualityPref = -1;
-        try { qualityPref = parseInt(localStorage.getItem('biblioanime_quality') || '-1', 10); if (isNaN(qualityPref)) qualityPref = -1; } catch (e) {}
+        try {
+            const rawQ = parseInt(localStorage.getItem('biblioanime_quality_h') || '-1', 10);
+            if (!isNaN(rawQ) && (rawQ === -1 || rawQ >= 144)) qualityPref = rawQ;
+        } catch (e) {}
         let audioValue = @js($audio) === 'dub' ? 'dub' : 'sub';
         let dubAvailable = @js($dubAvailable);
         let MODE_IDS = @json(array_column($modes ?? [], 'id'));
         // Burned-in mode: '' = the standard soft-sub chain, otherwise the id
-        // of a hardsub library ("animeheaven" / "samehadaku"). The URL wins so
-        // episode links and refreshes keep the choice.
+        // of a hardsub library ("animeheaven" / "id"). Only honour an explicit
+        // URL ?server=... or a saved choice for THIS specific anime — never
+        // carry a global burned-in choice blindly onto an anime that may not
+        // have burned-in sources at all.
         let hardsubServer = '';
         try {
             const normalizeMode = function (m) {
@@ -921,16 +929,13 @@
             const histEntry = (JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') || []).find(function (h) {
                 return h && String(h.id) === String(ANIME.id);
             });
-            const hasHistoryMode = !!(histEntry && typeof histEntry.server === 'string');
+            const hasHistoryMode = !!(histEntry && typeof histEntry.server === 'string' && histEntry.server !== '');
             const historyMode = normalizeMode(hasHistoryMode ? histEntry.server : '');
-            const savedMode = normalizeMode(localStorage.getItem('biblioanime_mode') || '');
 
             if (hasRequestedMode && MODE_IDS.indexOf(requestedMode) !== -1) {
                 hardsubServer = requestedMode;
             } else if (hasHistoryMode && MODE_IDS.indexOf(historyMode) !== -1) {
                 hardsubServer = historyMode;
-            } else if (MODE_IDS.indexOf(savedMode) !== -1) {
-                hardsubServer = savedMode;
             }
         } catch (e) { hardsubServer = ''; }
         // Burned-in libraries are subtitled only: never carry the mode into a
@@ -1072,10 +1077,17 @@
                 video.load();
                 return;
             }
-            qualityPref = parseInt(v, 10);
-            if (isNaN(qualityPref)) qualityPref = -1;
-            try { localStorage.setItem('biblioanime_quality', String(qualityPref)); } catch (e) {}
-            if (hls) hls.currentLevel = qualityPref;
+            const lvlIdx = parseInt(v, 10);
+            if (isNaN(lvlIdx) || lvlIdx < 0) {
+                qualityPref = -1;
+                try { localStorage.setItem('biblioanime_quality_h', '-1'); } catch (e) {}
+                if (hls) hls.currentLevel = -1;
+            } else {
+                const pickedHeight = (hls && hls.levels && hls.levels[lvlIdx] && hls.levels[lvlIdx].height) ? hls.levels[lvlIdx].height : -1;
+                qualityPref = pickedHeight;
+                try { localStorage.setItem('biblioanime_quality_h', String(pickedHeight)); } catch (e) {}
+                if (hls) hls.currentLevel = lvlIdx;
+            }
         });
         const subtitleDropdown = setupDropdown('subtitleBtn', 'subtitleMenu', 'subtitleBtnLabel', function (v) {
             applySubtitle(parseInt(v, 10));
@@ -1199,6 +1211,37 @@
             if (hardsubServer) rememberModeInUrl();
         }
 
+        function removeFailedModeOption(failedLang) {
+            const failedId = failedLang === 'id' ? 'id' : (failedLang === 'en' ? 'animeheaven' : hardsubServer);
+            if (failedId) {
+                MODE_IDS = MODE_IDS.filter(function (id) { return id !== failedId; });
+                if (modeDropdown && modeDropdown.menu) {
+                    const opt = modeDropdown.menu.querySelector('.pill-option[data-value="' + failedId + '"]');
+                    if (opt) opt.remove();
+                }
+            }
+            if (hardsubServer && MODE_IDS.indexOf(hardsubServer) === -1) {
+                hardsubServer = '';
+                if (modeDropdown) modeDropdown.setActive('');
+                rememberModeInUrl();
+                refreshEpisodeLinks();
+                if (typeof saveProgress === 'function') saveProgress(false);
+            }
+            const remaining = modeDropdown && modeDropdown.menu ? modeDropdown.menu.querySelectorAll('.pill-option').length : MODE_IDS.length;
+            if (remaining <= 1) {
+                const modeWrap = document.getElementById('modeWrap');
+                const modeDivider = document.getElementById('modeDivider');
+                if (modeWrap) {
+                    modeWrap.classList.add('hidden');
+                    modeWrap.classList.remove('flex');
+                }
+                if (modeDivider) {
+                    modeDivider.classList.add('hidden');
+                    modeDivider.classList.remove('sm:block');
+                }
+            }
+        }
+
         // Probe which Burned-in modes actually exist for this anime + episode.
         // Keeps the Mode pill hidden when only Standard exists, so viewers are
         // never shown dead Burned-in options that disappoint when clicked.
@@ -1214,6 +1257,13 @@
                 if (targetEp !== EPISODE_NUMBER) return;
                 const modes = Array.isArray(data.modes) ? data.modes : [];
                 if (modes.length <= 1) {
+                    MODE_IDS = [''];
+                    if (hardsubServer) {
+                        hardsubServer = '';
+                        modeDropdown.setActive('');
+                        rememberModeInUrl();
+                        refreshEpisodeLinks();
+                    }
                     modeWrap.classList.add('hidden');
                     modeWrap.classList.remove('flex');
                     if (modeDivider) {
@@ -1235,6 +1285,8 @@
                 });
                 if (MODE_IDS.indexOf(hardsubServer) === -1) {
                     hardsubServer = '';
+                    rememberModeInUrl();
+                    refreshEpisodeLinks();
                 }
                 modeDropdown.setActive(hardsubServer);
                 modeWrap.classList.remove('hidden');
@@ -1493,19 +1545,54 @@
         let currentSubtitles = [];
         let currentSubIdx = -1;
 
-        // English is THE default, unconditionally. There is no fallback to
-        // Indonesian or any other language: when a provider ships no English
-        // track the server adds an "English (Auto)" translated track, so an
-        // English option always exists. If even that is impossible the
-        // subtitles stay off instead of silently switching to Arabic, Thai,
-        // Spanish, ... A language the viewer picked by hand still works for
-        // the current episode, but the next page load starts at English.
+        function isForcedOrSignsLabel(label) {
+            return /\b(forced|signs?\s*(?:&|and|\/)?\s*songs?|songs?\s*(?:&|and|\/)?\s*signs?|signs?\s*only|lyrics?|karaoke)\b/i.test(String(label || ''));
+        }
+
+        function subtitlePriorityScore(sub, idx, wantedLang) {
+            const lang = subtitleLanguage(sub, idx);
+            if (lang !== wantedLang) return -1;
+            const label = String((sub && sub.label) || '');
+            if (isForcedOrSignsLabel(label)) return 10;
+            if (/\bauto\b/i.test(label)) return 60;
+            if (/\b(sdh|cc|closed\s*captions?|hearing\s*impaired)\b/i.test(label)) return 80;
+            return 100;
+        }
+
+        // Pick the best full-dialogue subtitle track by default, never landing
+        // on "English (Forced)" or "Signs & Songs" when a full dialogue track
+        // (or English Auto) is available. Also respects explicit CC Off choice.
         function preferredSubtitleIndex(subtitles) {
-            let en = -1;
-            subtitles.forEach((sub, i) => {
-                if (en === -1 && subtitleLanguage(sub, i) === 'en') en = i;
-            });
-            return en;
+            try {
+                if (localStorage.getItem('biblioanime_cc') === 'off') return -1;
+            } catch (e) {}
+
+            let prefLang = 'en';
+            try {
+                const savedLang = localStorage.getItem('biblioanime_sub_lang');
+                if (savedLang && savedLang !== 'unknown') prefLang = savedLang;
+            } catch (e) {}
+
+            const pickBestFor = function (lang) {
+                let bestIdx = -1;
+                let bestScore = -1;
+                subtitles.forEach(function (sub, i) {
+                    const s = subtitlePriorityScore(sub, i, lang);
+                    if (s > bestScore) {
+                        bestScore = s;
+                        bestIdx = i;
+                    }
+                });
+                // Never auto-select a Forced/Signs-only track (score <= 10)
+                // when it contains no real dialogue.
+                return bestScore > 10 ? bestIdx : -1;
+            };
+
+            let picked = pickBestFor(prefLang);
+            if (picked === -1 && prefLang !== 'en') {
+                picked = pickBestFor('en');
+            }
+            return picked;
         }
 
         const subOverlay = document.getElementById('subOverlay');
@@ -1981,8 +2068,12 @@
             const notice = document.getElementById('audioNotice');
             if (notice) notice.classList.toggle('hidden', data.audioFallback !== 'sub');
             // The requested burned-in language was not found for this episode:
-            // say so instead of silently showing the soft-sub stream.
-            if (data.hardsubFallback) showModeNotice(data.hardsubFallback, data.hardsubDebug);
+            // say so, remove the unavailable mode option from the dropdown, and
+            // reset back to Standard without reloading.
+            if (data.hardsubFallback) {
+                showModeNotice(data.hardsubFallback, data.hardsubDebug);
+                removeFailedModeOption(data.hardsubFallback);
+            }
             if (data.source.type === 'embed') {
                 buildSubtitleOptions([]);
                 if (data.hardSub) {
@@ -2053,9 +2144,16 @@
                 menu.appendChild(opt);
             });
             qualityDropdown.btn.disabled = false;
-            if (qualityPref >= 0 && qualityPref < hls.levels.length) {
-                hls.currentLevel = qualityPref;
-                qualityDropdown.setActive(qualityPref);
+            let matchedIdx = -1;
+            if (qualityPref >= 144) {
+                const exact = levels.find(function (lv) { return lv.height === qualityPref; });
+                if (exact) {
+                    matchedIdx = exact.idx;
+                }
+            }
+            if (matchedIdx >= 0) {
+                hls.currentLevel = matchedIdx;
+                qualityDropdown.setActive(matchedIdx);
             } else {
                 hls.currentLevel = -1;
                 qualityDropdown.setActive(-1);
@@ -2183,6 +2281,17 @@
                 qualityDropdown.btn.disabled = true;
                 qualityDropdown.btn.title = 'Quality is managed automatically by the browser';
                 video.src = src;
+                // Hide any embedded native HLS textTracks so Safari/iOS does not
+                // render duplicate captions on top of our custom subOverlay.
+                video.addEventListener('loadedmetadata', function () {
+                    try {
+                        for (let i = 0; i < video.textTracks.length; i++) {
+                            if (video.textTracks[i].mode === 'showing') {
+                                video.textTracks[i].mode = 'disabled';
+                            }
+                        }
+                    } catch (e) {}
+                }, { once: true });
             } else {
                 showError('This browser does not support HLS playback.');
                 return;
@@ -2398,6 +2507,9 @@
             // Clear subtitles, timeline markers, and skip/next overlays.
             const subEl = document.getElementById('subOverlay');
             if (subEl) subEl.innerHTML = '';
+            subtitleDropdown.btn.disabled = false;
+            subtitleDropdown.btn.title = '';
+            hideModeNotice();
             skipIntroBtn.classList.add('hidden');
             skipOutroBtn.classList.add('hidden');
             nextOverlay.classList.add('hidden');
@@ -2671,7 +2783,7 @@
             video.currentTime = (dur && isFinite(dur) && dur > 0) ? Math.min(outro.end, Math.max(0, dur - 0.5)) : outro.end;
         });
 
-        document.getElementById('retryBtn').addEventListener('click', loadStream);
+        document.getElementById('retryBtn').addEventListener('click', function () { loadStream(true); });
 
         const embedWarningEl = document.getElementById('embedWarning');
         const dismissEmbedWarningBtn = document.getElementById('dismissEmbedWarning');
@@ -2723,6 +2835,9 @@
                 const data = await res.json();
                 const eps = data.episodes || [];
                 allEpisodes = eps;
+                if (data.audioAvailable && typeof data.audioAvailable.dub === 'boolean') {
+                    dubAvailable = data.audioAvailable.dub;
+                }
                 paintAudioButtons();
                 if (!eps.length) {
                     listEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-[#84948a]">No episodes available yet.</p>';
@@ -2742,7 +2857,29 @@
                     a.dataset.epSearch = ('episode ' + ep.number + ' ep ' + ep.number + ' ' + (ep.title || '')).toLowerCase();
                     a.href = watchHref(ep.id, ep.number, audioValue);
                     a.className = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ' + (ep.number === EPISODE_NUMBER ? 'bg-[#0f766e] font-bold text-white' : 'font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]');
-                    a.innerHTML = '<span class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ' + (ep.number === EPISODE_NUMBER ? 'bg-white/20' : 'bg-[#172a37] text-white') + '"><span class="text-sm" data-lucide="play"></span></span><span class="min-w-0"><span class="block">Episode ' + ep.number + '</span>' + (ep.title ? '<span class="block truncate text-[11px] font-medium opacity-70">' + ep.title.replace(/</g, '&lt;') + '</span>' : '') + '</span>';
+
+                    const iconCircle = document.createElement('span');
+                    iconCircle.className = 'flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ' + (ep.number === EPISODE_NUMBER ? 'bg-white/20' : 'bg-[#172a37] text-white');
+                    const iconEl = document.createElement('span');
+                    iconEl.className = 'text-sm';
+                    iconEl.setAttribute('data-lucide', 'play');
+                    iconCircle.appendChild(iconEl);
+
+                    const textWrap = document.createElement('span');
+                    textWrap.className = 'min-w-0';
+                    const epNumSpan = document.createElement('span');
+                    epNumSpan.className = 'block';
+                    epNumSpan.textContent = 'Episode ' + ep.number;
+                    textWrap.appendChild(epNumSpan);
+                    if (ep.title) {
+                        const titleSpan = document.createElement('span');
+                        titleSpan.className = 'block truncate text-[11px] font-medium opacity-70';
+                        titleSpan.textContent = ep.title;
+                        textWrap.appendChild(titleSpan);
+                    }
+
+                    a.appendChild(iconCircle);
+                    a.appendChild(textWrap);
                     a.addEventListener('click', function (ev) {
                         if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
                         ev.preventDefault();

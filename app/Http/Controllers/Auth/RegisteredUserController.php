@@ -56,13 +56,14 @@ class RegisteredUserController extends Controller
         ]);
 
         $user = DB::transaction(function () use ($validated) {
-            $user = User::create([
+            $user = new User([
                 'name' => $validated['username'],
                 'username' => $validated['username'],
                 'email' => null,
                 'password' => Hash::make($validated['password']),
-                'role' => 'member',
             ]);
+            $user->role = 'member';
+            $user->save();
 
             $this->syncService->importSnapshot($user, $validated['library_snapshot'] ?? null);
 
@@ -72,6 +73,7 @@ class RegisteredUserController extends Controller
         event(new Registered($user));
 
         Auth::login($user, true);
+        $request->session()->regenerate();
 
         return redirect()->intended(route('manga.index'));
     }

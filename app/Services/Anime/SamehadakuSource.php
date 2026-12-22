@@ -180,10 +180,10 @@ class SamehadakuSource
         $anchor = $this->anchorToken((string) ($titles[0] ?? ''));
         foreach ($titles as $title) {
             foreach (array_slice($this->searchQueries($title), 0, 2) as $query) {
-                foreach ($this->slugsFromSearch($query) as $slug) {
+                foreach ($this->slugsFromSearch($query) as $rank => $slug) {
                     $name = str_replace('-', ' ', $slug);
                     $slugTokens = $this->tokens($this->normaliseTitle($name));
-                    $sharesAnchor = $this->sharesStrongAnchor($anchor, $slugTokens);
+                    $sharesAnchor = $rank === 0 && $this->sharesStrongAnchor($anchor, $slugTokens);
                     foreach ($titles as $candidate) {
                         $score = $this->titleScore($candidate, $name);
                         if ($sharesAnchor) {

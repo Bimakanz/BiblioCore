@@ -920,7 +920,7 @@
                     media-type="manga"
                     :media-id="$manga['id']"
                     :media-title="$manga['title']"
-                    :episode-key="'ch-' . ($chapter['chapter'] ?? $chapter['id'] ?? '')"
+                    :episode-key="'ch-' . ($currentChapter['chapter'] ?? $currentChapter['id'] ?? '')"
                     title="Chapter Comments"
                     :compact="true"
                     :defer-load="true"

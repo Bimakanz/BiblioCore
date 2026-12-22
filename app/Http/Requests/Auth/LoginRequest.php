@@ -29,6 +29,7 @@ class LoginRequest extends FormRequest
         return [
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
+            'library_snapshot' => ['nullable', 'string', 'max:524288'],
         ];
     }
 

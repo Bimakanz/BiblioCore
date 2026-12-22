@@ -1,15 +1,22 @@
 <?php
 
 use App\Services\Manga\MangaService;
+use App\Services\Manga\Providers\AllAnimeMangaProvider;
 use App\Services\Manga\Providers\AniListProvider;
 use App\Services\Manga\Providers\AsuraScansProvider;
 use App\Services\Manga\Providers\AtsumaruProvider;
+use App\Services\Manga\Providers\BatoProvider;
+use App\Services\Manga\Providers\KiryuuProvider;
 use App\Services\Manga\Providers\KomikIndoProvider;
 use App\Services\Manga\Providers\KomikuProvider;
 use App\Services\Manga\Providers\MangaDexProvider;
 use App\Services\Manga\Providers\MangaNatoProvider;
 use App\Services\Manga\Providers\MangaPillProvider;
 use App\Services\Manga\Providers\MultiSourceProvider;
+use App\Services\Manga\Providers\ShinigamiProvider;
+use App\Services\Metadata\JikanFallbackService;
+use App\Services\Metadata\KitsuCatalogService;
+use App\Services\Metadata\MangaUpdatesCatalogService;
 
 function fakeMangaDetail(): array
 {
@@ -134,15 +141,43 @@ test('multi provider aggregator merges, deduplicates and sorts chapters', functi
     ]);
     $multiSource->shouldReceive('getEnglishChapters')->once()->andReturn([]);
 
-    // The last two English sources must not reach the network in a unit test.
+    // Remaining providers must not reach the network in a unit test.
     $asura = Mockery::mock(AsuraScansProvider::class);
     $asura->shouldReceive('getChapters')->once()->andReturn([]);
     $atsumaru = Mockery::mock(AtsumaruProvider::class);
     $atsumaru->shouldReceive('getChapters')->once()->andReturn([]);
+    $allAnimeManga = Mockery::mock(AllAnimeMangaProvider::class);
+    $allAnimeManga->shouldReceive('getChapters')->once()->andReturn([]);
+    $bato = Mockery::mock(BatoProvider::class);
+    $bato->shouldReceive('getChapters')->once()->andReturn([]);
+    $shinigami = Mockery::mock(ShinigamiProvider::class);
+    $shinigami->shouldReceive('getChapters')->once()->andReturn([]);
+    $kiryuu = Mockery::mock(KiryuuProvider::class);
+    $kiryuu->shouldReceive('getChapters')->once()->andReturn([]);
+    $jikan = Mockery::mock(JikanFallbackService::class);
+    $kitsu = Mockery::mock(KitsuCatalogService::class);
+    $mangaUpdates = Mockery::mock(MangaUpdatesCatalogService::class);
 
     $mangaNato->shouldReceive('getChapters')->once()->andReturn([]);
 
-    $service = new MangaService($aniList, $mangaDex, $komiku, $komikIndo, $mangaPill, $mangaNato, $multiSource, $asura, $atsumaru);
+    $service = new MangaService(
+        $aniList,
+        $mangaDex,
+        $komiku,
+        $komikIndo,
+        $mangaPill,
+        $mangaNato,
+        $multiSource,
+        $asura,
+        $atsumaru,
+        $allAnimeManga,
+        $bato,
+        $shinigami,
+        $jikan,
+        $kiryuu,
+        $kitsu,
+        $mangaUpdates
+    );
 
     $chapters = $service->getChapters('test-manga');
 

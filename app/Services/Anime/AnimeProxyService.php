@@ -49,7 +49,10 @@ class AnimeProxyService
     public function signPayload(array $payload, int $ttl = self::PROXY_TOKEN_TTL, ?string $secret = null): string
     {
         if (! isset($payload['exp'])) {
-            $payload['exp'] = time() + max(60, $ttl);
+            // Quantize expiry to 6-hour buckets so identical upstream URLs yield
+            // stable tokens across requests and hit CDN edge caches.
+            $bucket = 21600;
+            $payload['exp'] = (int) (ceil(time() / $bucket) * $bucket) + max($bucket, $ttl);
         }
         $json = json_encode($payload, JSON_UNESCAPED_SLASHES);
         $b64 = rtrim(strtr(base64_encode((string) $json), '+/', '-_'), '=');
@@ -109,7 +112,10 @@ class AnimeProxyService
      */
     public function rewritePlaylist(string $content, string $baseUrl, ?string $referer): string
     {
-        $lines = explode("\n", $content);
+        $normalized = str_replace(["\r\n", "\r"], "\n", $content);
+        $lines = explode("\n", $normalized);
+        $nextLineIsVariantPlaylist = false;
+
         foreach ($lines as &$line) {
             $trim = trim($line);
             if ($trim === '') {
@@ -117,20 +123,32 @@ class AnimeProxyService
             }
             if ($trim[0] !== '#') {
                 $absolute = $this->resolveUrl($baseUrl, $trim);
-                if (str_contains($absolute, '.m3u8')) {
-                    $line = $this->playlistProxyUrl($absolute, $referer);
+                $isPlaylist = $nextLineIsVariantPlaylist || str_contains($absolute, '.m3u8');
+                $nextLineIsVariantPlaylist = false;
+                $line = $isPlaylist
+                    ? $this->playlistProxyUrl($absolute, $referer)
+                    : $this->segmentProxyUrl($absolute, $referer);
+            } else {
+                if (str_starts_with($trim, '#EXT-X-STREAM-INF:') || str_starts_with($trim, '#EXT-X-I-FRAME-STREAM-INF:')) {
+                    $nextLineIsVariantPlaylist = str_starts_with($trim, '#EXT-X-STREAM-INF:');
                 } else {
-                    $line = $this->segmentProxyUrl($absolute, $referer);
+                    $nextLineIsVariantPlaylist = false;
                 }
-            } elseif (str_contains($trim, 'URI="')) {
-                $line = preg_replace_callback('/URI="([^"]+)"/', function ($m) use ($baseUrl, $referer) {
-                    $absolute = $this->resolveUrl($baseUrl, $m[1]);
-                    if (str_contains($absolute, '.m3u8')) {
-                        return 'URI="' . $this->playlistProxyUrl($absolute, $referer) . '"';
-                    }
 
-                    return 'URI="' . $this->segmentProxyUrl($absolute, $referer) . '"';
-                }, $line);
+                if (str_contains($trim, 'URI="')) {
+                    $isKeyOrMap = str_starts_with($trim, '#EXT-X-KEY:') || str_starts_with($trim, '#EXT-X-MAP:');
+                    $isMediaPlaylist = str_starts_with($trim, '#EXT-X-MEDIA:')
+                        && (str_contains($trim, 'TYPE=AUDIO') || str_contains($trim, 'TYPE=SUBTITLES'));
+
+                    $line = preg_replace_callback('/URI="([^"]+)"/', function ($m) use ($baseUrl, $referer, $isKeyOrMap, $isMediaPlaylist) {
+                        $absolute = $this->resolveUrl($baseUrl, $m[1]);
+                        if (! $isKeyOrMap && ($isMediaPlaylist || str_contains($absolute, '.m3u8'))) {
+                            return 'URI="' . $this->playlistProxyUrl($absolute, $referer) . '"';
+                        }
+
+                        return 'URI="' . $this->segmentProxyUrl($absolute, $referer) . '"';
+                    }, $line);
+                }
             }
         }
         unset($line);
@@ -232,16 +250,37 @@ class AnimeProxyService
             return $relative;
         }
         $parts = parse_url($base);
-        $root = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '');
+        $scheme = $parts['scheme'] ?? 'https';
+        if (str_starts_with($relative, '//')) {
+            return $scheme . ':' . $relative;
+        }
+        $root = $scheme . '://' . ($parts['host'] ?? '');
         if (isset($parts['port'])) {
             $root .= ':' . $parts['port'];
         }
         if (str_starts_with($relative, '/')) {
             return $root . $relative;
         }
-        $dir = isset($parts['path']) ? substr($parts['path'], 0, strrpos($parts['path'], '/') + 1) : '/';
+        $basePath = (string) ($parts['path'] ?? '');
+        $lastSlash = strrpos($basePath, '/');
+        $dir = $lastSlash === false ? '/' : substr($basePath, 0, $lastSlash + 1);
 
-        return $root . $dir . $relative;
+        // Normalize dot segments (./ and ../) in the path portion while keeping query/fragment intact.
+        [$relPath, $suffix] = array_pad(preg_split('/(?=[?#])/', $relative, 2), 2, '');
+        $segments = explode('/', $dir . $relPath);
+        $resolved = [];
+        foreach ($segments as $seg) {
+            if ($seg === '' || $seg === '.') {
+                continue;
+            }
+            if ($seg === '..') {
+                array_pop($resolved);
+            } else {
+                $resolved[] = $seg;
+            }
+        }
+
+        return $root . '/' . implode('/', $resolved) . $suffix;
     }
 
     /**

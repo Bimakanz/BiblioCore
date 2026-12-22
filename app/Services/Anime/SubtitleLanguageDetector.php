@@ -2,6 +2,7 @@
 
 namespace App\Services\Anime;
 
+use App\Services\Security\SafeUrlGuard;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -107,7 +108,7 @@ class SubtitleLanguageDetector
     }
 
     /** Latin script: distinguish English from Indonesian by stopwords. */
-    protected function classifyLatin(string $sample): string
+    protected function classifyLatin(string $sample): ?string
     {
         $lower = ' ' . mb_strtolower($sample, 'UTF-8') . ' ';
         $english = [' the ', ' and ', ' to ', ' of ', ' is ', ' you ', ' that ', ' it ', ' in ',
@@ -129,22 +130,17 @@ class SubtitleLanguageDetector
             return 'id';
         }
 
-        return 'en';
+        if ($enScore >= 1) {
+            return 'en';
+        }
+
+        return null;
     }
 
     /** Fetch only the head of a VTT file (enough for classification). */
     protected function fetchSample(string $url): ?string
     {
-        $parts = parse_url($url);
-        $scheme = strtolower($parts['scheme'] ?? '');
-        $host = strtolower($parts['host'] ?? '');
-        if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
-            return null;
-        }
-
-        $ip = gethostbyname($host);
-        $ipToCheck = filter_var($host, FILTER_VALIDATE_IP) ? $host : $ip;
-        if (!filter_var($ipToCheck, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        if (! SafeUrlGuard::isSafe($url)) {
             return null;
         }
 
@@ -153,10 +149,10 @@ class SubtitleLanguageDetector
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT => 8,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 2,
+            CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         ]);
+        SafeUrlGuard::applySafeCurlOptions($ch);
         $res = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);

@@ -518,7 +518,7 @@ class MangaController extends Controller
     {
         $lang = request()->query('lang');
         if (! in_array($lang, ['id', 'en'], true)) {
-            $lang = preg_match('/^(kmk_|kmd_|wm_|bk_|shn_)/', $chapterId) ? 'id' : 'en';
+            $lang = preg_match('/^(kmk_|kmd_|wm_|bk_|shn_|shn2_|kry_)/', $chapterId) ? 'id' : 'en';
         }
 
         return [
@@ -819,8 +819,15 @@ class MangaController extends Controller
             if ($data && ! empty($data['content'])) {
                 return response($data['content'])
                     ->header('Content-Type', $data['contentType'] ?? 'image/jpeg')
+                    ->header('X-Content-Type-Options', 'nosniff')
+                    ->header('Content-Security-Policy', "default-src 'none'; sandbox")
                     ->header('Cache-Control', 'public, max-age=604800, s-maxage=604800, stale-while-revalidate=86400, immutable');
             }
+
+            // Fallback was requested because wsrv.nl already failed; never 301
+            // back to wsrv.nl (browsers permanently cache 301 loops).
+            return response('Image unavailable', 502)
+                ->header('Cache-Control', 'no-store');
         }
 
         return redirect('https://wsrv.nl/?url=' . urlencode($url) . '&n=-1', 301);

@@ -559,7 +559,7 @@ class AnimeExtraSources
             'altTitles' => array_values(array_slice($titles, 1)),
         ];
 
-        foreach ([$this->animeHeaven, $this->nimegami, $this->animasu, $this->kuramanime, $this->samehadaku] as $source) {
+        foreach ([$this->animeHeaven, $this->nimegami, $this->animasu, $this->kuramanime, $this->samehadaku, $this->otakudesu, $this->oploverz] as $source) {
             $stream = $source->streamForEpisode($anime, $number);
             if (is_array($stream)) {
                 return $stream;
@@ -600,30 +600,121 @@ class AnimeExtraSources
         return $out;
     }
 
-    /** Best-effort HiAnime slug lookup, cached for a day. */
+    /** Best-effort HiAnime slug lookup, verified against anime titles. */
     protected function hianimeSlug(array $anime): ?string
     {
         if (! $this->hianime) {
             return null;
         }
 
-        $key = 'hianime_slug_' . md5((string) ($anime['id'] ?? ''));
+        $key = 'hianime_slug_v2_' . md5((string) ($anime['id'] ?? ''));
+        $cached = Cache::get($key);
+        if (is_string($cached)) {
+            return $cached === '' ? null : $cached;
+        }
 
-        return Cache::remember($key, 86400, function () use ($anime) {
-            foreach ($this->titleCandidates($anime) as $title) {
-                $data = $this->get($this->hianime . '/api/v2/hianime/search?q=' . urlencode($title));
-                $list = $data['data']['animes'] ?? $data['animes'] ?? [];
-                if (! is_array($list) || empty($list)) {
+        $targets = $this->allTitles($anime);
+        $bestSlug = null;
+        $bestScore = 0.0;
+
+        foreach ($this->titleCandidates($anime) as $title) {
+            $data = $this->get($this->hianime . '/api/v2/hianime/search?q=' . urlencode($title));
+            $list = $data['data']['animes'] ?? $data['animes'] ?? [];
+            if (! is_array($list) || empty($list)) {
+                continue;
+            }
+            foreach (array_slice($list, 0, 8) as $item) {
+                $slug = $item['id'] ?? null;
+                if (! is_string($slug) || $slug === '') {
                     continue;
                 }
-                $slug = $list[0]['id'] ?? null;
-                if (is_string($slug) && $slug !== '') {
-                    return $slug;
+                $hitNames = array_values(array_filter([
+                    $item['name'] ?? null,
+                    $item['jname'] ?? null,
+                    str_replace('-', ' ', $slug),
+                ]));
+                foreach ($targets as $target) {
+                    foreach ($hitNames as $hitName) {
+                        $score = $this->scoreTitleMatch($target, (string) $hitName);
+                        if ($score > $bestScore) {
+                            $bestScore = $score;
+                            $bestSlug = $slug;
+                        }
+                    }
                 }
+            }
+            if ($bestScore >= 0.9) {
+                break;
+            }
+        }
+
+        if ($bestSlug === null || $bestScore < 0.62) {
+            Cache::put($key, '', 300);
+
+            return null;
+        }
+
+        Cache::put($key, $bestSlug, 86400);
+
+        return $bestSlug;
+    }
+
+    /** Lightweight title similarity check for HiAnime/Consumet search hits. */
+    protected function scoreTitleMatch(string $target, string $candidate): float
+    {
+        $norm = static function (string $s): string {
+            $s = strtolower(trim($s));
+            $s = (string) preg_replace('/\b(\d+)(?:st|nd|rd|th)\b/', '$1', $s);
+            $s = (string) preg_replace('/[^a-z0-9]+/', ' ', $s);
+
+            return trim((string) preg_replace('/\s+/', ' ', $s));
+        };
+
+        $na = $norm($target);
+        $nb = $norm($candidate);
+        if ($na === '' || $nb === '') {
+            return 0.0;
+        }
+        if ($na === $nb) {
+            return 1.0;
+        }
+
+        $tokA = array_values(array_unique(array_filter(explode(' ', $na))));
+        $tokB = array_values(array_unique(array_filter(explode(' ', $nb))));
+        $inter = count(array_intersect($tokA, $tokB));
+        $union = count(array_unique(array_merge($tokA, $tokB)));
+        $jaccard = $union > 0 ? $inter / $union : 0.0;
+
+        similar_text($na, $nb, $pct);
+        $score = max($pct / 100.0, $jaccard * 0.95);
+
+        // Penalize season mismatches (Season 1 vs Season 2, etc.)
+        $seasonOf = static function (string $s): ?int {
+            foreach (['/\bseason\s*(\d{1,2})\b/', '/\b(\d{1,2})\s*season\b/', '/\bs([2-9])\b/', '/\bpart\s*(\d{1,2})\b/'] as $p) {
+                if (preg_match($p, $s, $m)) {
+                    return (int) $m[1];
+                }
+            }
+            if (preg_match('/\b(ii|iii|iv|v|vi)\b/', $s, $m)) {
+                return ['ii' => 2, 'iii' => 3, 'iv' => 4, 'v' => 5, 'vi' => 6][$m[1]];
+            }
+            if (preg_match('/^[a-z].*\s([2-9])$/', $s, $m)) {
+                return (int) $m[1];
             }
 
             return null;
-        });
+        };
+
+        $wa = $seasonOf($na);
+        $wb = $seasonOf($nb);
+        if ($wa !== null && $wb !== null && $wa !== $wb) {
+            return $score * 0.35;
+        }
+        if (($wa === null && $wb !== null && $wb >= 2) || ($wb === null && $wa !== null && $wa >= 2)) {
+            return $score * 0.45;
+        }
+
+        return $score;
     }
 
     /** Titles tried in order when searching a third-party catalogue. */
@@ -714,8 +805,13 @@ class AnimeExtraSources
             return [];
         }
 
-        $key = 'consumet_info_' . md5((string) ($anime['id'] ?? '') . '|' . $audio);
-        $info = Cache::remember($key, 86400, function () use ($anime, $audio) {
+        $key = 'consumet_info_v2_' . md5((string) ($anime['id'] ?? '') . '|' . $audio);
+        $info = Cache::get($key);
+        if (! is_array($info)) {
+            $targets = $this->allTitles($anime);
+            $bestId = null;
+            $bestScore = 0.0;
+
             foreach ($this->titleCandidates($anime) as $title) {
                 $data = $this->get($this->consumet . '/anime/gogoanime/' . urlencode($title));
                 foreach (($data['results'] ?? []) as $result) {
@@ -724,14 +820,28 @@ class AnimeExtraSources
                         continue;
                     }
                     $id = $result['id'] ?? null;
-                    if (is_string($id) && $id !== '') {
-                        return $this->get($this->consumet . '/anime/gogoanime/info/' . rawurlencode($id)) ?? [];
+                    if (! is_string($id) || $id === '') {
+                        continue;
                     }
+                    $resTitle = (string) ($result['title'] ?? str_replace('-', ' ', $id));
+                    foreach ($targets as $target) {
+                        $score = $this->scoreTitleMatch($target, $resTitle);
+                        if ($score > $bestScore) {
+                            $bestScore = $score;
+                            $bestId = $id;
+                        }
+                    }
+                }
+                if ($bestScore >= 0.9) {
+                    break;
                 }
             }
 
-            return [];
-        });
+            $info = ($bestId !== null && $bestScore >= 0.62)
+                ? ($this->get($this->consumet . '/anime/gogoanime/info/' . rawurlencode($bestId)) ?? [])
+                : [];
+            Cache::put($key, $info, empty($info) ? 300 : 86400);
+        }
 
         $out = [];
         foreach (($info['episodes'] ?? []) as $ep) {

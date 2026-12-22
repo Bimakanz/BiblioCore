@@ -57,6 +57,7 @@ function errorResponse(message, status, env, extraHeaders = {}) {
     status,
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
       ...corsHeaders(env),
       ...extraHeaders,
     },
@@ -196,14 +197,16 @@ export function isSafeUrl(rawUrl) {
     }
   }
 
-  // Block IPv6 loopback / private / link-local
+  // Block IPv6 loopback / private / link-local / IPv4-mapped / multicast
   if (host.includes(':')) {
     if (
       host === '::1' ||
       host === '::' ||
+      host.startsWith('::ffff:') ||
       host.startsWith('fc') ||
       host.startsWith('fd') ||
-      host.startsWith('fe80')
+      /^fe[89ab]/.test(host) ||
+      host.startsWith('ff')
     ) {
       return false;
     }
@@ -233,13 +236,18 @@ function buildUpstreamHeaders(referer, extra = {}) {
 }
 
 function mangaRefererFor(rawUrl) {
-  const lower = rawUrl.toLowerCase();
-  if (lower.includes('komiku')) return 'https://komiku.org/';
-  if (lower.includes('mangapill') || lower.includes('readdetectiveconan')) return 'https://mangapill.com/';
-  if (lower.includes('manganato')) return 'https://readmanganato.com/';
-  if (lower.includes('komikindo')) return 'https://komikindo.tv/';
-  if (lower.includes('bacakomik')) return 'https://bacakomik.my/';
-  if (lower.includes('westmanga')) return 'https://westmanga.site/';
+  let host = '';
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    host = rawUrl.toLowerCase();
+  }
+  if (host.includes('komiku')) return 'https://komiku.org/';
+  if (host.includes('mangapill') || host.includes('readdetectiveconan')) return 'https://mangapill.com/';
+  if (host.includes('manganato')) return 'https://readmanganato.com/';
+  if (host.includes('komikindo')) return 'https://komikindo.tv/';
+  if (host.includes('bacakomik')) return 'https://bacakomik.my/';
+  if (host.includes('westmanga')) return 'https://westmanga.site/';
   return 'https://mangadex.org/';
 }
 
@@ -252,13 +260,16 @@ function resolveRelativeUrl(base, relative) {
 }
 
 async function rewritePlaylist(content, baseUrl, referer, workerOrigin, secret, fallbackOrigin = '') {
-  const lines = content.split('\n');
+  const lines = content.replace(/\r\n|\r/g, '\n').split('\n');
   const rewritten = [];
   const fallbackBase = fallbackOrigin ? fallbackOrigin.replace(/\/+$/, '') : '';
+  let nextLineIsVariantPlaylist = false;
 
-  const buildProxyUrl = async (absolute) => {
+  const buildProxyUrl = async (absolute, forceKind = null) => {
     const token = await signPayload({ u: absolute, r: referer ?? null }, secret);
-    const isPlaylist = absolute.includes('.m3u8');
+    const isPlaylist = forceKind === 'playlist'
+      ? true
+      : (forceKind === 'segment' ? false : absolute.includes('.m3u8'));
     if (!isPlaylist && fallbackBase && shouldUseDirectFallback(absolute)) {
       return `${fallbackBase}/anime/proxy/segment?t=${encodeURIComponent(token)}`;
     }
@@ -275,18 +286,28 @@ async function rewritePlaylist(content, baseUrl, referer, workerOrigin, secret, 
 
     if (!trim.startsWith('#')) {
       const absolute = resolveRelativeUrl(baseUrl, trim);
-      rewritten.push(await buildProxyUrl(absolute));
-    } else if (trim.includes('URI="')) {
-      const matches = [...line.matchAll(/URI="([^"]+)"/g)];
-      let updated = line;
-      for (const m of matches) {
-        const absolute = resolveRelativeUrl(baseUrl, m[1]);
-        const proxied = await buildProxyUrl(absolute);
-        updated = updated.replace(m[0], `URI="${proxied}"`);
-      }
-      rewritten.push(updated);
+      const kind = nextLineIsVariantPlaylist ? 'playlist' : null;
+      nextLineIsVariantPlaylist = false;
+      rewritten.push(await buildProxyUrl(absolute, kind));
     } else {
-      rewritten.push(line);
+      nextLineIsVariantPlaylist = trim.startsWith('#EXT-X-STREAM-INF:');
+      if (trim.includes('URI="')) {
+        const isKeyOrMap = trim.startsWith('#EXT-X-KEY:') || trim.startsWith('#EXT-X-MAP:');
+        const isMediaPlaylist = trim.startsWith('#EXT-X-MEDIA:')
+          && (trim.includes('TYPE=AUDIO') || trim.includes('TYPE=SUBTITLES'));
+        const forceKind = isKeyOrMap ? 'segment' : (isMediaPlaylist ? 'playlist' : null);
+
+        const matches = [...line.matchAll(/URI="([^"]+)"/g)];
+        let updated = line;
+        for (const m of matches) {
+          const absolute = resolveRelativeUrl(baseUrl, m[1]);
+          const proxied = await buildProxyUrl(absolute, forceKind);
+          updated = updated.replace(m[0], `URI="${proxied}"`);
+        }
+        rewritten.push(updated);
+      } else {
+        rewritten.push(line);
+      }
     }
   }
 
@@ -310,7 +331,7 @@ async function handlePlaylist(tokenData, requestUrl, env, fetchImpl) {
 
   const rewritten = await rewritePlaylist(
     content,
-    tokenData.u,
+    upstream.url || tokenData.u,
     tokenData.r ?? null,
     requestUrl.origin,
     env.PROXY_SECRET,

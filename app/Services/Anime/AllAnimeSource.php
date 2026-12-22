@@ -53,44 +53,53 @@ class AllAnimeSource
             return [];
         }
 
-        $cacheKey = 'allanime_eps_v1_' . md5(strtolower($titles[0]) . '|' . $audio);
+        $anilistId = (int) ($anime['anilistId'] ?? 0);
+        $cacheKey = 'allanime_eps_v2_' . md5(($anilistId > 0 ? $anilistId . '|' : '') . strtolower($titles[0]) . '|' . $audio);
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
 
-        return Cache::remember($cacheKey, 21600, function () use ($titles, $audio) {
-            $show = $this->findShow($titles, $audio);
-            if (! $show || empty($show['_id'])) {
-                return [];
+        $show = $this->findShow($titles, $audio);
+        if (! $show || empty($show['_id'])) {
+            Cache::put($cacheKey, [], 300);
+
+            return [];
+        }
+
+        $showId = (string) $show['_id'];
+        $detail = $show['availableEpisodesDetail'][$audio] ?? [];
+        if (! is_array($detail) || empty($detail)) {
+            Cache::put($cacheKey, [], 300);
+
+            return [];
+        }
+
+        $out = [];
+        foreach ($detail as $epStr) {
+            $epStr = trim((string) $epStr);
+            if ($epStr === '' || ! is_numeric($epStr)) {
+                continue;
             }
-
-            $showId = (string) $show['_id'];
-            $detail = $show['availableEpisodesDetail'][$audio] ?? [];
-            if (! is_array($detail) || empty($detail)) {
-                return [];
+            $num = (float) $epStr;
+            if ($num <= 0 || floor($num) !== $num) {
+                continue;
             }
+            $intNum = (int) $num;
+            $out[$intNum] = [
+                'id' => 'aa|' . $showId . '|' . $intNum . '|' . $audio,
+                'number' => $intNum,
+                'title' => '',
+                'image' => null,
+                'duration' => null,
+            ];
+        }
 
-            $out = [];
-            foreach ($detail as $epStr) {
-                $epStr = trim((string) $epStr);
-                if ($epStr === '' || ! is_numeric($epStr)) {
-                    continue;
-                }
-                $num = (float) $epStr;
-                if ($num <= 0 || floor($num) !== $num) {
-                    continue;
-                }
-                $intNum = (int) $num;
-                $out[$intNum] = [
-                    'id' => 'aa|' . $showId . '|' . $intNum . '|' . $audio,
-                    'number' => $intNum,
-                    'title' => '',
-                    'image' => null,
-                    'duration' => null,
-                ];
-            }
+        ksort($out);
+        $result = array_values($out);
+        Cache::put($cacheKey, $result, empty($result) ? 300 : 21600);
 
-            ksort($out);
-
-            return array_values($out);
-        });
+        return $result;
     }
 
     /**
@@ -328,24 +337,20 @@ class AllAnimeSource
      */
     protected function bestMatchScore(array $targets, array $candidates): float
     {
-        $norm = fn (string $s) => strtolower(trim((string) preg_replace('/[^a-z0-9]/i', '', $s)));
         $best = 0.0;
 
         foreach ($targets as $t) {
-            $nt = $norm($t);
-            if ($nt === '') {
+            $t = trim((string) $t);
+            if ($t === '') {
                 continue;
             }
             foreach ($candidates as $c) {
-                $nc = $norm((string) $c);
-                if ($nc === '') {
+                $c = trim((string) $c);
+                if ($c === '') {
                     continue;
                 }
-                if ($nt === $nc) {
-                    return 1.0;
-                }
-                similar_text($nt, $nc, $pct);
-                $score = $pct / 100.0;
+                $score = $this->titleScore($t, $c);
+                $score = $this->adjustForSeason($t, $c, $score);
                 if ($score > $best) {
                     $best = $score;
                 }

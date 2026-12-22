@@ -455,4 +455,171 @@ class AnimeTest extends TestCase
         $this->assertLessThan(0.6, $badJp);
         $this->assertGreaterThanOrEqual(0.8, $goodMatch);
     }
+
+    public function test_season_and_format_matching_rejects_wrong_season_or_movie_tv_mismatch(): void
+    {
+        $matcher = new class {
+            use \App\Services\Anime\Concerns\MatchesTitles;
+
+            public function score(string $a, string $b): float
+            {
+                return $this->adjustForSeason($a, $b, $this->titleScore($a, $b));
+            }
+        };
+
+        // Requesting Season 2 must not match Season 1 (no season marker).
+        $this->assertLessThan(0.5, $matcher->score('Frieren Season 2', 'Frieren'));
+        // S2 shorthand & trailing bare digit must be recognized as Season 2.
+        $this->assertGreaterThanOrEqual(0.8, $matcher->score('Psycho-Pass Season 2', 'Psycho-Pass 2'));
+        $this->assertGreaterThanOrEqual(0.8, $matcher->score('Frieren Season 2', 'Frieren S2'));
+        // Requesting a Movie must not match the plain TV series.
+        $this->assertLessThan(0.5, $matcher->score('Chainsaw Man Movie', 'Chainsaw Man'));
+    }
+
+    public function test_episodes_json_returns_empty_for_unreleased_anime_without_synthetic_episodes(): void
+    {
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('isUnplayable')->andReturn(false);
+            $mock->shouldReceive('getDetail')->with('al_999991')->andReturn([
+                'id' => 'al_999991',
+                'anilistId' => 999991,
+                'title' => 'Upcoming Show',
+                'status' => 'Coming Soon',
+                'statusRaw' => 'NOT_YET_RELEASED',
+                'episodes' => 12,
+                'format' => 'TV',
+            ]);
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldNotReceive('getEpisodes');
+        });
+
+        $this->getJson('/anime/al_999991/episodes.json')
+            ->assertOk()
+            ->assertJsonPath('total', 0)
+            ->assertJsonPath('unreleased', true)
+            ->assertJsonCount(0, 'episodes');
+    }
+
+    public function test_mal_id_never_collides_with_anilist_id_in_episodes_json(): void
+    {
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('isUnplayable')->andReturn(false);
+            $mock->shouldReceive('getDetail')->with('mal_52991')->andReturn([
+                'id' => 'mal_52991',
+                'anilistId' => 0,
+                'title' => 'Frieren Fallback',
+                'status' => 'Finished',
+                'statusRaw' => 'FINISHED',
+                'episodes' => 28,
+                'format' => 'TV',
+            ]);
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldReceive('getEpisodes')
+                ->once()
+                ->with(0, 28, 'sub', \Mockery::type('array'))
+                ->andReturn([
+                    'provider' => null,
+                    'providers' => [],
+                    'episodes' => [],
+                    'audio' => 'sub',
+                    'audioAvailable' => ['sub' => false, 'dub' => false],
+                ]);
+        });
+
+        $this->getJson('/anime/mal_52991/episodes.json')
+            ->assertOk()
+            ->assertJsonPath('total', 0);
+    }
+
+    public function test_stream_json_prioritizes_full_english_above_english_forced_and_adds_auto_when_only_forced_exists(): void
+    {
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('markAvailable');
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldReceive('getStream')->once()->andReturn([
+                'sources' => [['url' => 'https://cdn.example.com/master.m3u8', 'quality' => 'auto', 'isM3U8' => true]],
+                'subtitles' => [
+                    ['lang' => 'en', 'label' => 'English (Forced)', 'url' => 'https://cdn.example.com/en-forced.vtt'],
+                    ['lang' => 'es', 'label' => 'Spanish', 'url' => 'https://cdn.example.com/es.vtt'],
+                    ['lang' => 'en', 'label' => 'English', 'url' => 'https://cdn.example.com/en-full.vtt'],
+                ],
+                'kind' => 'hls',
+                'referer' => null,
+                'intro' => null,
+                'outro' => null,
+                'provider' => 'anikoto',
+            ]);
+            $mock->shouldReceive('servers')->andReturn(['anikoto']);
+            $mock->shouldReceive('modes')->andReturn([['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false]]);
+        });
+
+        \Illuminate\Support\Facades\Cache::put('anime_verified_' . md5('watch/anikoto/101/sub/anikoto-1|anikoto'), 1, 3600);
+
+        $res = $this->getJson('/anime/al_101/stream.json?ep=' . urlencode('watch/anikoto/101/sub/anikoto-1') . '&n=1')
+            ->assertOk();
+
+        $labels = array_column($res->json('subtitles'), 'label');
+        $this->assertSame('English', $labels[0]);
+        $this->assertSame('English (Forced)', end($labels));
+        $this->assertNotContains('English (Auto)', $labels);
+    }
+
+    public function test_stream_json_adds_auto_english_when_provider_only_has_english_forced(): void
+    {
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('markAvailable');
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldReceive('getStream')->once()->andReturn([
+                'sources' => [['url' => 'https://cdn.example.com/master2.m3u8', 'quality' => 'auto', 'isM3U8' => true]],
+                'subtitles' => [
+                    ['lang' => 'en', 'label' => 'English (Forced)', 'url' => 'https://cdn.example.com/en-forced.vtt'],
+                    ['lang' => 'id', 'label' => 'Indonesian', 'url' => 'https://cdn.example.com/id.vtt'],
+                ],
+                'kind' => 'hls',
+                'referer' => null,
+                'intro' => null,
+                'outro' => null,
+                'provider' => 'anikoto',
+            ]);
+            $mock->shouldReceive('servers')->andReturn(['anikoto']);
+            $mock->shouldReceive('modes')->andReturn([['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false]]);
+        });
+
+        \Illuminate\Support\Facades\Cache::put('anime_verified_' . md5('watch/anikoto/102/sub/anikoto-1|anikoto'), 1, 3600);
+
+        $res = $this->getJson('/anime/al_102/stream.json?ep=' . urlencode('watch/anikoto/102/sub/anikoto-1') . '&n=1')
+            ->assertOk();
+
+        $labels = array_column($res->json('subtitles'), 'label');
+        $this->assertSame('English (Auto)', $labels[0]);
+        $this->assertSame('English (Forced)', end($labels));
+    }
+
+    public function test_proxy_rewrite_playlist_respects_stream_inf_and_key_tags_and_resolves_dot_paths(): void
+    {
+        $proxy = app(\App\Services\Anime\AnimeProxyService::class);
+        $playlist = implode("\r\n", [
+            '#EXTM3U',
+            '#EXT-X-STREAM-INF:BANDWIDTH=1200000',
+            '../variants/720p.txt',
+            '#EXT-X-KEY:METHOD=AES-128,URI="key.m3u8?k=1"',
+            '#EXTINF:6.0,',
+            'seg001.ts',
+        ]);
+
+        $rewritten = $proxy->rewritePlaylist($playlist, 'https://cdn.example.com/hls/master/index.m3u8', 'https://ref.example.com');
+
+        $this->assertStringContainsString('/anime/proxy/playlist?t=', $rewritten);
+        $this->assertStringContainsString('URI="' . url('/anime/proxy/segment'), $rewritten);
+        $this->assertSame('https://cdn.example.com/hls/variants/720p.txt', $proxy->resolveUrl('https://cdn.example.com/hls/master/index.m3u8', '../variants/720p.txt'));
+        $this->assertSame('https://other.example.com/a.ts', $proxy->resolveUrl('https://cdn.example.com/index.m3u8', '//other.example.com/a.ts'));
+    }
 }

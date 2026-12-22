@@ -335,7 +335,7 @@ class CommentController extends Controller
                     ->delete();
                 $liked = false;
             } else {
-                DB::table('comment_likes')->insert([
+                DB::table('comment_likes')->insertOrIgnore([
                     'comment_id' => $comment->id,
                     'user_id' => $user->id,
                     'created_at' => now(),
@@ -404,8 +404,15 @@ class CommentController extends Controller
             return ['dataUrl' => null, 'mime' => null, 'error' => "Attachment is too large (max {$label})."];
         }
 
+        if ($subtype === 'gif' && ! str_starts_with($binary, 'GIF87a') && ! str_starts_with($binary, 'GIF89a')) {
+            return ['dataUrl' => null, 'mime' => null, 'error' => 'Corrupted or invalid GIF file.'];
+        }
+
         $info = @getimagesizefromstring($binary);
-        if (! is_array($info) || ($info[0] ?? 0) < 16 || ($info[1] ?? 0) < 16 || ($info[0] ?? 0) > 2000 || ($info[1] ?? 0) > 2000) {
+        if (! is_array($info)
+            || ($info['mime'] ?? '') !== $mime
+            || ($info[0] ?? 0) < 16 || ($info[1] ?? 0) < 16
+            || ($info[0] ?? 0) > 2000 || ($info[1] ?? 0) > 2000) {
             return ['dataUrl' => null, 'mime' => null, 'error' => 'Corrupted or unsupported image dimensions.'];
         }
 

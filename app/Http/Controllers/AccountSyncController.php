@@ -135,7 +135,11 @@ class AccountSyncController extends Controller
 
         $info = @getimagesizefromstring($binary);
         $maxDim = $isGif ? 1024 : 512;
-        if (! is_array($info) || ($info[0] ?? 0) < 16 || ($info[1] ?? 0) < 16 || ($info[0] ?? 0) > $maxDim || ($info[1] ?? 0) > $maxDim) {
+        $expectedMime = 'image/' . $format;
+        if (! is_array($info)
+            || ($info['mime'] ?? '') !== $expectedMime
+            || ($info[0] ?? 0) < 16 || ($info[1] ?? 0) < 16
+            || ($info[0] ?? 0) > $maxDim || ($info[1] ?? 0) > $maxDim) {
             return response()->json([
                 'error' => 'Corrupted or unsupported image dimensions.',
             ], 422);
@@ -194,7 +198,7 @@ class AccountSyncController extends Controller
                 'id' => $user->id,
                 'username' => $user->username,
                 'initials' => $initials,
-                'avatarUrl' => $user->avatar_data,
+                'avatarUrl' => $user->avatarUrl(),
             ],
         ])->header('Cache-Control', 'private, no-store');
     }

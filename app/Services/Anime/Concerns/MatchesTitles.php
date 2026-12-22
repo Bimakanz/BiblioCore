@@ -154,7 +154,7 @@ trait MatchesTitles
         return [
             'season', 'seasons', 'part', 'parts', 'cour', 'movie', 'special',
             'specials', 'ova', 'ona', 'final', 'finale', 'end', 'arc', 'chapter',
-            's', 'ii', 'iii', 'iv',
+            's', 'ii', 'iii', 'iv', 'v', 'vi',
         ];
     }
 
@@ -168,10 +168,10 @@ trait MatchesTitles
     protected function weakAnchorTokens(): array
     {
         return [
-            'school', 'high', 'daily', 'lives', 'life', 'days', 'boys', 'girls',
-            'world', 'love', 'story', 'hero', 'magic', 'black', 'white', 'blue',
-            'zero', 'time', 'house', 'club', 'king', 'queen', 'angel', 'death',
-            'blood', 'sword', 'night', 'summer', 'winter', 'spring', 'another',
+            'school', 'high', 'highschool', 'daily', 'lives', 'life', 'days', 'boys', 'girls',
+            'world', 'love', 'story', 'stories', 'hero', 'heroes', 'magic', 'magical', 'black',
+            'white', 'blue', 'zero', 'time', 'house', 'club', 'king', 'queen', 'angel', 'death',
+            'blood', 'sword', 'night', 'summer', 'winter', 'spring', 'autumn', 'another',
             'nichijou', 'monogatari', 'koukousei', 'gakuen', 'seishun', 'sensei',
             'isekai', 'tensei', 'mahou', 'yuusha', 'kawaii', 'kanojo', 'kareshi',
             'everyday', 'ordinary', 'anime', 'host', 'monster', 'battle', 'game',
@@ -180,6 +180,12 @@ trait MatchesTitles
             'shadow', 'ghost', 'music', 'song', 'home', 'town', 'city', 'island',
             'forest', 'ocean', 'space', 'future', 'past', 'today', 'tomorrow',
             'yesterday', 'odekake', 'little', 'great', 'super', 'ultra',
+            'reincarnated', 'reincarnation', 'villainess', 'dungeon', 'academy',
+            'alchemist', 'classroom', 'vampire', 'assassin', 'kingdom', 'fantasy',
+            'chronicles', 'chronicle', 'adventure', 'adventures', 'daughter',
+            'overlord', 'slime', 'revenge', 'journey', 'saint', 'hunter', 'master',
+            'legend', 'legends', 'tales', 'tale', 'records', 'record', 'diary',
+            'diaries', 'guild', 'level', 'skill', 'skills', 'cheat', 'slow',
         ];
     }
 
@@ -291,6 +297,7 @@ trait MatchesTitles
         foreach ([
             '/\bseason\s*(\d{1,2})\b/',
             '/\b(\d{1,2})\s*season\b/',
+            '/\bs([2-9])\b/',
             '/\bpart\s*(\d{1,2})\b/',
             '/\b(\d{1,2})\s*part\b/',
             '/\bcour\s*(\d{1,2})\b/',
@@ -300,9 +307,15 @@ trait MatchesTitles
             }
         }
 
-        $roman = ['ii' => 2, 'iii' => 3, 'iv' => 4];
-        if (preg_match('/\b(ii|iii|iv)\b/', $normalised, $m)) {
+        $roman = ['ii' => 2, 'iii' => 3, 'iv' => 4, 'v' => 5, 'vi' => 6];
+        if (preg_match('/\b(ii|iii|iv|v|vi)\b/', $normalised, $m)) {
             return $roman[$m[1]];
+        }
+
+        // Trailing bare season number such as "Psycho Pass 2" or "K On 2"
+        // (ignores years like 2024 and single-word titles like "86").
+        if (preg_match('/^[a-z].*\s([2-9])$/', $normalised, $m)) {
+            return (int) $m[1];
         }
 
         return null;
@@ -343,8 +356,14 @@ trait MatchesTitles
             return $score * 0.5;
         }
 
-        // Do not let "Specials", "OVA", or "Live Action" outrank the TV series
-        // unless the requested title explicitly asks for that release kind.
+        // Conversely, when the viewer explicitly wants Season 2+, do not serve
+        // Season 1 (which carries no season marker) as a confident match.
+        if ($wanted !== null && $wanted >= 2 && $found === null) {
+            return $score * 0.45;
+        }
+
+        // Do not let "Specials", "OVA", or "Live Action" outrank the TV series,
+        // and do not serve the TV series when the viewer asked for a Movie/OVA.
         $normTitle = $this->normaliseTitle($title);
         $normCandidate = $this->normaliseTitle($candidate);
         foreach (['specials', 'special', 'ova', 'ona', 'movie', 'live action'] as $extra) {
@@ -352,6 +371,9 @@ trait MatchesTitles
             $foundExtra = preg_match('/\b'.preg_quote($extra, '/').'\b/', $normCandidate) === 1;
             if ($foundExtra && ! $wantedExtra) {
                 return $score * 0.55;
+            }
+            if ($wantedExtra && ! $foundExtra) {
+                return $score * 0.45;
             }
         }
 
