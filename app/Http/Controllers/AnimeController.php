@@ -674,7 +674,7 @@ class AnimeController extends Controller
                 break;
             }
         }
-        if (! $hasNativeIndonesian && ! app()->runningUnitTests() && $numericId > 0 && $episodeNumber >= 1) {
+        if (! $hasNativeIndonesian && empty($stream['hard_sub_lang']) && ! app()->runningUnitTests() && $numericId > 0 && $episodeNumber >= 1) {
             try {
                 $crossIds = $this->extraSources->ids($numericId);
                 $imdbId = (string) ($crossIds['imdbId'] ?? '');
@@ -802,7 +802,7 @@ class AnimeController extends Controller
             'modes' => $this->streamProvider->modes(),
             'activeServer' => $stream['provider'] ?? $server,
             'provider' => $stream['provider'] ?? null,
-            'hardSub' => false,
+            'hardSub' => ! empty($stream['hard_sub_lang']),
             'hardSubLang' => $stream['hard_sub_lang'] ?? null,
             'hardsubFallback' => $stream['hardsub_fallback'] ?? null,
             'hardsubDebug' => config('app.debug') ? ($stream['hardsub_debug'] ?? null) : null,

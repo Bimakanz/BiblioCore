@@ -3,8 +3,9 @@
 namespace App\Services\Anime\Concerns;
 
 /**
- * Shared direct-MP4 extractors for Indonesian anime mirrors that wrap
- * direct video files inside Blogger or YourUpload player pages.
+ * Shared direct-MP4 / HLS extractors for anime mirrors that wrap direct
+ * video files inside Blogger, YourUpload, Pixeldrain, OK.ru, Xtwap, or
+ * Dean-Edwards packed JS players (StreamWish / VidHide / FileLions / Mp4upload).
  */
 trait ResolvesVideoEmbeds
 {
@@ -26,26 +27,38 @@ trait ResolvesVideoEmbeds
 
         $formats = [];
         if (preg_match_all(
-            '#\{"itag":\d+,"url":"(https://[^"]*googlevideo\.com/videoplayback\?[^"]+)"[^}]*"qualityLabel":"([^"]+)"#i',
+            '#\{"itag":(\d+),"url":"(https://[^"]*googlevideo\.com/videoplayback\?[^"]+)"[^}]*"qualityLabel":"([^"]+)"#i',
             $decoded,
             $matches,
             PREG_SET_ORDER
         )) {
             foreach ($matches as $row) {
-                $url = trim((string) $row[1]);
-                $quality = strtolower(trim((string) $row[2]));
+                $url = trim((string) $row[2]);
+                $quality = strtolower(trim((string) $row[3]));
                 if ($url !== '') {
-                    $formats[$url] = $quality !== '' ? $quality : 'auto';
+                    $formats[$url] = $quality !== '' ? $quality : $this->bloggerItagQuality((int) $row[1]);
                 }
             }
         }
 
-        if (empty($formats) && preg_match(
-            '#https://[^"\'\\\\]+googlevideo\.com/videoplayback\?[^"\'\\\\]+#i',
+        // Fallback when Blogger omits qualityLabel or reorders JSON fields:
+        // extract every googlevideo stream and map quality via its itag parameter.
+        if (preg_match_all(
+            '#https://[^"\'\\\\\s]+googlevideo\.com/videoplayback\?[^"\'\\\\\s]+#i',
             $decoded,
-            $match
+            $urlMatches
         )) {
-            $formats[trim($match[0])] = '360p';
+            foreach ($urlMatches[0] as $rawUrl) {
+                $url = trim((string) $rawUrl);
+                if ($url === '' || isset($formats[$url])) {
+                    continue;
+                }
+                $itag = 0;
+                if (preg_match('/[?&]itag=(\d+)/i', $url, $im)) {
+                    $itag = (int) $im[1];
+                }
+                $formats[$url] = $this->bloggerItagQuality($itag);
+            }
         }
 
         if (empty($formats)) {
@@ -53,7 +66,13 @@ trait ResolvesVideoEmbeds
         }
 
         $out = [];
+        $seenQualities = [];
         foreach ($formats as $url => $quality) {
+            // Avoid duplicate identical quality labels when Blogger repeats streams
+            if (isset($seenQualities[$quality])) {
+                continue;
+            }
+            $seenQualities[$quality] = true;
             $out[] = [
                 'url' => $url,
                 'quality' => $quality,
@@ -67,13 +86,24 @@ trait ResolvesVideoEmbeds
         return $out;
     }
 
+    protected function bloggerItagQuality(int $itag): string
+    {
+        return match ($itag) {
+            37, 137, 248 => '1080p',
+            22, 136, 247 => '720p',
+            59, 78, 135, 244 => '480p',
+            18, 134, 243 => '360p',
+            default => '360p',
+        };
+    }
+
     /**
      * Extract direct MP4 source from a YourUpload embed URL.
      *
      * @param  callable(string, array<int, string>): ?string  $fetcher
      * @return array{url: string, quality: string, isM3U8: bool, referer: string}|null
      */
-    protected function extractYourUploadMp4(string $embedUrl, string $referer, callable $fetcher): ?array
+    protected function extractYourUploadMp4(string $embedUrl, string $referer, callable $fetcher, string $quality = '720p'): ?array
     {
         $html = $fetcher($embedUrl, ['Referer: '.$referer]);
         if ($html === null || $html === '') {
@@ -91,28 +121,250 @@ trait ResolvesVideoEmbeds
 
         return [
             'url' => $mp4,
-            'quality' => '720p',
+            'quality' => $quality !== '' ? $quality : '720p',
             'isM3U8' => false,
             'referer' => 'https://www.yourupload.com/',
         ];
     }
 
-    protected function embedQualityRank(string $quality): int
+    /**
+     * Rewrite a Pixeldrain share/embed URL into its direct file endpoint.
+     *
+     * @return array{url: string, quality: string, isM3U8: bool, referer: null}|null
+     */
+    protected function extractPixeldrainMp4(string $url, string $quality = '720p'): ?array
     {
-        $q = strtolower($quality);
-        if (str_contains($q, '1080')) {
-            return 4;
-        }
-        if (str_contains($q, '720')) {
-            return 3;
-        }
-        if (str_contains($q, '480')) {
-            return 2;
-        }
-        if (str_contains($q, '360')) {
-            return 1;
+        if (! preg_match('#https?://(?:www\.)?pixeldrain\.com/(?:u|e|api/file)/([A-Za-z0-9_-]{6,20})#i', $url, $m)) {
+            return null;
         }
 
-        return 0;
+        return [
+            'url' => 'https://pixeldrain.com/api/file/'.$m[1],
+            'quality' => $quality !== '' ? $quality : '720p',
+            'isM3U8' => false,
+            'referer' => null,
+        ];
+    }
+
+    /**
+     * Extract direct HLS (.m3u8) stream from play.xtwap.top/hls.php?link=...
+     * (used by AnimeIndo / Sankavollerei stream API).
+     *
+     * @param  callable(string, array<int, string>): ?string  $fetcher
+     * @return array{url: string, quality: string, isM3U8: bool, referer: string}|null
+     */
+    protected function extractXtwapHls(string $embedUrl, string $referer, callable $fetcher): ?array
+    {
+        $html = $fetcher($embedUrl, ['Referer: '.$referer]);
+        if ($html === null || $html === '') {
+            return null;
+        }
+
+        if (! preg_match('#(https?://[^"\'\s<>]+\.m3u8(?:\?[^"\'\s<>]*)?)#i', $html, $m)) {
+            return null;
+        }
+
+        $hls = trim(html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($hls === '') {
+            return null;
+        }
+
+        $parsed = parse_url($embedUrl);
+        $embedOrigin = isset($parsed['scheme'], $parsed['host'])
+            ? $parsed['scheme'].'://'.$parsed['host'].'/'
+            : 'https://play.xtwap.top/';
+
+        return [
+            'url' => $hls,
+            'quality' => 'auto',
+            'isM3U8' => true,
+            'referer' => $embedOrigin,
+        ];
+    }
+
+    /**
+     * Extract multi-quality MP4 or HLS streams from an OK.ru videoembed URL.
+     *
+     * @param  callable(string, array<int, string>): ?string  $fetcher
+     * @return array<int, array{url: string, quality: string, isM3U8: bool, referer: ?string}>
+     */
+    protected function extractOkRuStreams(string $embedUrl, callable $fetcher): array
+    {
+        if (! preg_match('#ok\.ru/(?:videoembed|video)/(\d+)#i', $embedUrl, $m)) {
+            return [];
+        }
+
+        $html = $fetcher('https://ok.ru/videoembed/'.$m[1], ['Referer: https://ok.ru/']);
+        if ($html === null || $html === '') {
+            return [];
+        }
+
+        if (! preg_match('#data-options="([^"]+)"#i', $html, $optMatch)) {
+            return [];
+        }
+
+        $options = json_decode(html_entity_decode($optMatch[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), true);
+        if (! is_array($options)) {
+            return [];
+        }
+
+        $metaRaw = $options['flashvars']['metadata'] ?? null;
+        $meta = is_string($metaRaw) ? json_decode($metaRaw, true) : (is_array($metaRaw) ? $metaRaw : null);
+        if (! is_array($meta)) {
+            return [];
+        }
+
+        $qualityMap = [
+            'full' => '1080p',
+            'hd' => '720p',
+            'sd' => '480p',
+            'low' => '360p',
+            'lowest' => '240p',
+            'mobile' => '144p',
+        ];
+
+        $out = [];
+        foreach ((array) ($meta['videos'] ?? []) as $video) {
+            if (! is_array($video)) {
+                continue;
+            }
+            $url = trim((string) ($video['url'] ?? ''));
+            $name = strtolower(trim((string) ($video['name'] ?? '')));
+            if ($url === '' || ! str_starts_with($url, 'http')) {
+                continue;
+            }
+            $out[] = [
+                'url' => $url,
+                'quality' => $qualityMap[$name] ?? 'auto',
+                'isM3U8' => false,
+                'referer' => 'https://ok.ru/',
+            ];
+        }
+
+        if (empty($out) && ! empty($meta['hlsManifestUrl']) && is_string($meta['hlsManifestUrl'])) {
+            $out[] = [
+                'url' => trim($meta['hlsManifestUrl']),
+                'quality' => 'auto',
+                'isM3U8' => true,
+                'referer' => 'https://ok.ru/',
+            ];
+        }
+
+        usort($out, fn ($a, $b) => $this->embedQualityRank($b['quality']) <=> $this->embedQualityRank($a['quality']));
+
+        return $out;
+    }
+
+    /**
+     * Extract HLS (.m3u8) or MP4 from StreamWish / VidHide / FileLions / Mp4upload
+     * embed pages using raw regex and a pure-PHP Dean Edwards p,a,c,k,e,r unpacker.
+     *
+     * @param  callable(string, array<int, string>): ?string  $fetcher
+     * @return array{url: string, quality: string, isM3U8: bool, referer: string}|null
+     */
+    protected function extractPackedStream(string $embedUrl, string $referer, callable $fetcher, string $quality = '720p'): ?array
+    {
+        $html = $fetcher($embedUrl, ['Referer: '.$referer]);
+        if ($html === null || $html === '') {
+            return null;
+        }
+
+        $searchText = $html;
+        $unpacked = $this->unpackPacker($html);
+        if ($unpacked !== null) {
+            $searchText .= "\n".$unpacked;
+        }
+
+        $parsed = parse_url($embedUrl);
+        $embedOrigin = isset($parsed['scheme'], $parsed['host'])
+            ? $parsed['scheme'].'://'.$parsed['host'].'/'
+            : $referer;
+
+        if (preg_match('#["\'](https?://[^"\'\s<>]+\.m3u8(?:\?[^"\'\s<>]*)?)["\']#i', $searchText, $m)) {
+            return [
+                'url' => trim(html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+                'quality' => 'auto',
+                'isM3U8' => true,
+                'referer' => $embedOrigin,
+            ];
+        }
+
+        if (preg_match('#(?:src|file)\s*:\s*["\'](https?://[^"\'\s<>]+\.mp4(?:\?[^"\'\s<>]*)?)["\']#i', $searchText, $m)) {
+            return [
+                'url' => trim(html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+                'quality' => $quality !== '' ? $quality : '720p',
+                'isM3U8' => false,
+                'referer' => $embedOrigin,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Pure-PHP unpacker for Dean Edwards `eval(function(p,a,c,k,e,d){...})` blocks.
+     */
+    protected function unpackPacker(string $html): ?string
+    {
+        if (! preg_match(
+            '#eval\(function\(p,a,c,k,e,[dr]\)\{.*?\}\(\'((?:\\\\\'|[^\'])+)\'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*\'((?:\\\\\'|[^\'])+)\'\.split\(\'\|\'\)#s',
+            $html,
+            $m
+        )) {
+            return null;
+        }
+
+        $payload = stripslashes($m[1]);
+        $radix = max(2, min(62, (int) $m[2]));
+        $count = (int) $m[3];
+        $symtab = explode('|', $m[4]);
+
+        if ($count <= 0 || count($symtab) === 0) {
+            return null;
+        }
+
+        $alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $encode = static function (int $num) use ($radix, $alphabet): string {
+            if ($num === 0) {
+                return '0';
+            }
+            $res = '';
+            while ($num > 0) {
+                $res = $alphabet[$num % $radix].$res;
+                $num = intdiv($num, $radix);
+            }
+
+            return $res;
+        };
+
+        $dict = [];
+        for ($i = 0; $i < $count; $i++) {
+            $token = $encode($i);
+            $replacement = $symtab[$i] ?? '';
+            if ($replacement !== '') {
+                $dict[$token] = $replacement;
+            }
+        }
+
+        return preg_replace_callback('/\b[0-9a-zA-Z]+\b/', static fn ($match) => $dict[$match[0]] ?? $match[0], $payload);
+    }
+
+    protected function embedQualityRank(string $quality): int
+    {
+        $q = strtolower(trim($quality));
+        if (str_contains($q, '4k') || str_contains($q, '2160')) {
+            return 2160;
+        }
+        if (preg_match('/(\d{3,4})/', $q, $m)) {
+            return (int) $m[1];
+        }
+
+        return match ($q) {
+            'fullhd', 'fhd' => 1080,
+            'hd' => 720,
+            'sd' => 480,
+            'auto' => 100,
+            default => 0,
+        };
     }
 }
