@@ -434,23 +434,57 @@ class AnimeController extends Controller
         // part of the video, so there is nothing to proxy or track.
         if (($stream['kind'] ?? 'hls') === 'mp4') {
             $chosenSource = null;
+            $verifiedUrls = [];
+            $failedUrls = [];
+
+            $checkMp4 = function (string $candUrl, ?string $candReferer) use (&$verifiedUrls, &$failedUrls): bool {
+                $sig = md5($candUrl . '|' . ($candReferer ?? ''));
+                if (isset($verifiedUrls[$sig])) {
+                    return true;
+                }
+                if (isset($failedUrls[$sig])) {
+                    return false;
+                }
+                if (app()->runningUnitTests()) {
+                    $verifiedUrls[$sig] = true;
+
+                    return true;
+                }
+                $okKey = 'anime_mp4_ok_' . $sig;
+                $badKey = 'anime_mp4_bad_' . $sig;
+                if (Cache::get($okKey)) {
+                    $verifiedUrls[$sig] = true;
+
+                    return true;
+                }
+                if (Cache::get($badKey)) {
+                    $failedUrls[$sig] = true;
+
+                    return false;
+                }
+                if ($this->mp4Reachable($candUrl, $candReferer)) {
+                    Cache::put($okKey, 1, 3600);
+                    $verifiedUrls[$sig] = true;
+
+                    return true;
+                }
+                Cache::put($badKey, 1, 600);
+                $failedUrls[$sig] = true;
+
+                return false;
+            };
+
             foreach (($stream['sources'] ?? []) as $candidateSource) {
-                $candidateUrl = (string) ($candidateSource['url'] ?? '');
+                $candidateUrl = trim((string) ($candidateSource['url'] ?? ''));
                 if ($candidateUrl === '') {
                     continue;
                 }
                 $candidateReferer = array_key_exists('referer', $candidateSource)
                     ? $candidateSource['referer']
                     : ($stream['referer'] ?? null);
-                $vKey = 'anime_mp4_ok_' . md5($candidateUrl . '|' . ($candidateReferer ?? ''));
-                if (Cache::get($vKey) || app()->runningUnitTests()) {
+                if ($checkMp4($candidateUrl, $candidateReferer)) {
                     $chosenSource = $candidateSource;
-                    $chosenSource['referer'] = $candidateReferer;
-                    break;
-                }
-                if ($this->mp4Reachable($candidateUrl, $candidateReferer)) {
-                    Cache::put($vKey, 1, 3600);
-                    $chosenSource = $candidateSource;
+                    $chosenSource['url'] = $candidateUrl;
                     $chosenSource['referer'] = $candidateReferer;
                     break;
                 }
@@ -482,10 +516,17 @@ class AnimeController extends Controller
 
             $wrapMp4Url = function (string $fileUrl, ?string $referer) use ($stream): string {
                 $host = strtolower((string) parse_url($fileUrl, PHP_URL_HOST));
+                $isGoogleVideo = str_ends_with($host, 'googlevideo.com');
                 $needsFileProxy = ! empty($stream['proxy_file'])
+                    || ($referer !== null && $referer !== '' && ! $isGoogleVideo)
                     || str_ends_with($host, 'animeheaven.me')
                     || str_ends_with($host, 'berkasdrive.com')
-                    || str_ends_with($host, 'komari.my.id');
+                    || str_ends_with($host, 'komari.my.id')
+                    || str_ends_with($host, 'yourupload.com')
+                    || str_ends_with($host, 'vidcache.net')
+                    || str_ends_with($host, 'pixeldrain.com')
+                    || str_ends_with($host, 'krakenfiles.com')
+                    || str_ends_with($host, 'mp4upload.com');
                 if (! $needsFileProxy) {
                     return $fileUrl;
                 }
@@ -504,14 +545,16 @@ class AnimeController extends Controller
             $playbackUrl = $wrapMp4Url($url, $sourceReferer);
             $chosenQuality = trim((string) ($chosenSource['quality'] ?? 'auto')) ?: 'auto';
 
-            // Expose selectable MP4 quality variants (deduplicated per resolution,
-            // highest first) without extra upstream HEAD probes so TTFB stays fast.
+            // Expose only verified playable MP4 quality variants (deduplicated
+            // per resolution, highest first) within a tight probe budget so
+            // dead/403 resolutions are never shown in the quality picker.
             $qualityMap = [];
             $chosenKey = strtolower($chosenQuality);
             $qualityMap[$chosenKey] = [
                 'quality' => $chosenQuality,
                 'url' => $playbackUrl,
             ];
+            $probeDeadline = microtime(true) + 4.0;
             foreach (($stream['sources'] ?? []) as $candidateSource) {
                 $candUrl = trim((string) ($candidateSource['url'] ?? ''));
                 if ($candUrl === '') {
@@ -525,6 +568,18 @@ class AnimeController extends Controller
                 $candReferer = array_key_exists('referer', $candidateSource)
                     ? $candidateSource['referer']
                     : ($stream['referer'] ?? null);
+                $sig = md5($candUrl . '|' . ($candReferer ?? ''));
+                if (isset($failedUrls[$sig])) {
+                    continue;
+                }
+                if (! isset($verifiedUrls[$sig])) {
+                    if (microtime(true) >= $probeDeadline) {
+                        continue;
+                    }
+                    if (! $checkMp4($candUrl, $candReferer)) {
+                        continue;
+                    }
+                }
                 $qualityMap[$candKey] = [
                     'quality' => $candQuality,
                     'url' => $wrapMp4Url($candUrl, $candReferer),

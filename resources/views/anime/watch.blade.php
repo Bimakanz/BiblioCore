@@ -1059,19 +1059,113 @@
         if (audioDubBtn) audioDubBtn.addEventListener('click', function () { pickAudio('dub'); });
         paintAudioButtons();
         let mp4Qualities = [];
+        let activeMp4Idx = 0;
+        let pendingMp4Switch = null;
+
+        function rebuildMp4QualityMenu(activeIndex) {
+            const qLabelEl = document.getElementById('qualityBtnLabel');
+            if (mp4Qualities.length > 1) {
+                const menu = qualityDropdown.menu;
+                menu.innerHTML = '';
+                mp4Qualities.forEach(function (q, idx) {
+                    const opt = document.createElement('button');
+                    opt.type = 'button';
+                    opt.className = 'pill-option';
+                    opt.dataset.value = String(idx);
+                    opt.textContent = q.quality && q.quality.toLowerCase() !== 'auto' ? q.quality : ('Source ' + (idx + 1));
+                    menu.appendChild(opt);
+                });
+                qualityDropdown.btn.disabled = false;
+                qualityDropdown.btn.title = '';
+                const safeIdx = Math.max(0, Math.min(activeIndex, mp4Qualities.length - 1));
+                activeMp4Idx = safeIdx;
+                qualityDropdown.setActive(safeIdx);
+            } else {
+                qualityDropdown.menu.innerHTML = '';
+                qualityDropdown.btn.disabled = true;
+                qualityDropdown.btn.title = 'This source is a single file';
+                activeMp4Idx = 0;
+                const only = mp4Qualities[0];
+                if (qLabelEl) {
+                    qLabelEl.textContent = (only && only.quality && String(only.quality).toLowerCase() !== 'auto')
+                        ? String(only.quality)
+                        : 'Source';
+                }
+            }
+        }
+
+        function rollbackMp4QualitySwitch(reasonText) {
+            if (!pendingMp4Switch) return false;
+            const sw = pendingMp4Switch;
+            pendingMp4Switch = null;
+            mp4Failed = false;
+
+            const failedQualityLabel = (mp4Qualities[sw.targetIdx] && mp4Qualities[sw.targetIdx].quality) || 'Selected quality';
+            // Remove the broken quality option so the user cannot hit it again.
+            mp4Qualities = mp4Qualities.filter(function (_, i) { return i !== sw.targetIdx; });
+            const newPrevIdx = mp4Qualities.findIndex(function (q) { return q && q.url === sw.prevUrl; });
+            const restoredIdx = newPrevIdx >= 0 ? newPrevIdx : 0;
+            const restored = mp4Qualities[restoredIdx];
+            rebuildMp4QualityMenu(restoredIdx);
+
+            if (!restored || !restored.url) {
+                return false;
+            }
+
+            const noticeEl = document.getElementById('modeNotice');
+            if (noticeEl) {
+                noticeEl.textContent = reasonText || (failedQualityLabel + ' is unavailable on this server — switched back to ' + (restored.quality || 'previous quality') + '.');
+                noticeEl.classList.remove('hidden');
+                setTimeout(function () {
+                    if (noticeEl.textContent && noticeEl.textContent.indexOf('switched back to') !== -1) {
+                        noticeEl.classList.add('hidden');
+                    }
+                }, 5000);
+            }
+
+            video.src = restored.url;
+            video.addEventListener('loadedmetadata', function () {
+                if (sw.resumeTime > 0 && video.duration && isFinite(video.duration)) {
+                    try { video.currentTime = Math.min(sw.resumeTime, Math.max(0, video.duration - 0.5)); } catch (e) {}
+                }
+                loadingEl.style.display = 'none';
+                if (sw.shouldPlay) video.play().catch(function () {});
+            }, { once: true });
+            video.load();
+            return true;
+        }
+
         const qualityDropdown = setupDropdown('qualityBtn', 'qualityMenu', 'qualityBtnLabel', function (v) {
             if (playMode === 'mp4') {
                 const idx = parseInt(v, 10);
                 const chosen = (!isNaN(idx) && mp4Qualities[idx]) ? mp4Qualities[idx] : null;
                 if (!chosen || !chosen.url || video.src === chosen.url) return;
+                const prevUrl = video.currentSrc || video.src || (mp4Qualities[activeMp4Idx] && mp4Qualities[activeMp4Idx].url) || '';
                 const resumeTime = (video.currentTime && isFinite(video.currentTime)) ? video.currentTime : 0;
                 const shouldPlay = !video.paused && !video.ended;
+                pendingMp4Switch = {
+                    prevIdx: activeMp4Idx,
+                    prevUrl: prevUrl,
+                    targetIdx: idx,
+                    resumeTime: resumeTime,
+                    shouldPlay: shouldPlay,
+                };
                 mp4Failed = false;
+                loadingEl.style.display = 'flex';
                 video.src = chosen.url;
                 video.addEventListener('loadedmetadata', function () {
+                    if (video.duration && isFinite(video.duration) && video.duration <= 15) {
+                        // Handled by global loadedmetadata decoy rollback below.
+                        return;
+                    }
+                    if (pendingMp4Switch && pendingMp4Switch.targetIdx === idx) {
+                        activeMp4Idx = idx;
+                        pendingMp4Switch = null;
+                    }
                     if (resumeTime > 0 && video.duration && isFinite(video.duration)) {
                         try { video.currentTime = Math.min(resumeTime, Math.max(0, video.duration - 0.5)); } catch (e) {}
                     }
+                    loadingEl.style.display = 'none';
                     if (shouldPlay) video.play().catch(function () {});
                 }, { once: true });
                 video.load();
@@ -2246,14 +2340,28 @@
                 });
                 hls.on(Hls.Events.ERROR, function (ev, data) {
                     if (!data) return;
-                    // Recover non-fatal buffer stalls (e.g. PTS gap at 0:00 or after rewind)
+                    // Recover non-fatal buffer stalls or broken manual quality levels
                     if (!data.fatal) {
                         if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR || data.details === Hls.ErrorDetails.BUFFER_SEEK_OVER_HOLE) {
                             nudgePastBufferHole();
+                        } else if (
+                            hls && hls.currentLevel !== -1
+                            && (data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR
+                                || data.details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT
+                                || data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR)
+                        ) {
+                            qualityPref = -1;
+                            hls.currentLevel = -1;
+                            qualityDropdown.setActive(-1);
                         }
                         return;
                     }
                     if (window.console) console.warn('[BiblioAnime HLS]', data.type, data.details, data.response && data.response.code);
+                    if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hls && hls.currentLevel !== -1) {
+                        qualityPref = -1;
+                        hls.currentLevel = -1;
+                        qualityDropdown.setActive(-1);
+                    }
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR && fatalRecoveries < 3) {
                         fatalRecoveries++;
                         setTimeout(function () {
@@ -2316,37 +2424,16 @@
             // fetch it as an ordinary media resource.
             video.removeAttribute('crossorigin');
             mp4Failed = false;
+            pendingMp4Switch = null;
             video.style.visibility = '';
             mp4Qualities = Array.isArray(qualities) ? qualities.filter(q => q && q.url) : [];
-            const qLabelEl = document.getElementById('qualityBtnLabel');
-            if (mp4Qualities.length > 1) {
-                const menu = qualityDropdown.menu;
-                menu.innerHTML = '';
-                let activeIdx = 0;
-                mp4Qualities.forEach(function (q, idx) {
-                    const opt = document.createElement('button');
-                    opt.type = 'button';
-                    opt.className = 'pill-option';
-                    opt.dataset.value = String(idx);
-                    opt.textContent = q.quality && q.quality.toLowerCase() !== 'auto' ? q.quality : ('Source ' + (idx + 1));
-                    menu.appendChild(opt);
-                    if (q.url === src || (activeQuality && String(q.quality).toLowerCase() === String(activeQuality).toLowerCase())) {
-                        activeIdx = idx;
-                    }
-                });
-                qualityDropdown.btn.disabled = false;
-                qualityDropdown.btn.title = '';
-                qualityDropdown.setActive(activeIdx);
-            } else {
-                qualityDropdown.menu.innerHTML = '';
-                qualityDropdown.btn.disabled = true;
-                qualityDropdown.btn.title = 'This source is a single file';
-                if (qLabelEl) {
-                    qLabelEl.textContent = (activeQuality && String(activeQuality).toLowerCase() !== 'auto')
-                        ? String(activeQuality)
-                        : 'Source';
+            let initialIdx = 0;
+            mp4Qualities.forEach(function (q, idx) {
+                if (q.url === src || (activeQuality && String(q.quality).toLowerCase() === String(activeQuality).toLowerCase())) {
+                    initialIdx = idx;
                 }
-            }
+            });
+            rebuildMp4QualityMenu(initialIdx);
             subtitleDropdown.btn.disabled = true;
             subtitleDropdown.btn.title = 'Subtitles are built into this video';
             const subLabel = document.getElementById('subtitleBtnLabel');
@@ -2356,12 +2443,15 @@
         }
 
         // A burned-in file that the browser refuses (CDN moved, hotlink
-        // block, unsupported codec) must not leave a silent black frame. Such a
-        // file is already the last-resort source, so there is nothing left to
-        // retry: say so instead of hanging on a black screen.
+        // block, unsupported codec) must not leave a silent black frame. If the
+        // error occurred during a manual quality switch, roll back cleanly to
+        // the working quality instead of aborting playback.
         video.addEventListener('error', function () {
             if (playMode !== 'mp4' || mp4Failed) return;
             if (!video.error || video.error.code === 1) return;
+            if (pendingMp4Switch && rollbackMp4QualitySwitch()) {
+                return;
+            }
             mp4Failed = true;
             showError('This episode\'s video could not be loaded. Please try again later.');
         });
@@ -2369,6 +2459,9 @@
         video.addEventListener('loadedmetadata', function () {
             // Reject anti-hotlink decoy clips (e.g. AnimeHeaven's 3-second logo video)
             if (playMode === 'mp4' && video.duration && isFinite(video.duration) && video.duration <= 15) {
+                if (pendingMp4Switch && rollbackMp4QualitySwitch()) {
+                    return;
+                }
                 mp4Failed = true;
                 try { video.pause(); } catch (e) {}
                 video.removeAttribute('src');

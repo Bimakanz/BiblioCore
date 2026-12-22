@@ -455,9 +455,20 @@ class AnimeProxyService
             }
             curl_exec($ch);
             $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $contentType = strtolower((string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
             curl_close($ch);
 
             if (in_array($code, [200, 206], true)) {
+                // Reject HTML/JSON error or challenge pages masquerading as 200 OK
+                if ($contentType !== '' && (
+                    str_contains($contentType, 'text/html')
+                    || str_contains($contentType, 'application/xhtml')
+                    || str_contains($contentType, 'application/json')
+                    || str_contains($contentType, 'text/plain')
+                )) {
+                    return false;
+                }
+
                 return true;
             }
         }

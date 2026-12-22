@@ -622,4 +622,35 @@ class AnimeTest extends TestCase
         $this->assertSame('https://cdn.example.com/hls/variants/720p.txt', $proxy->resolveUrl('https://cdn.example.com/hls/master/index.m3u8', '../variants/720p.txt'));
         $this->assertSame('https://other.example.com/a.ts', $proxy->resolveUrl('https://cdn.example.com/index.m3u8', '//other.example.com/a.ts'));
     }
+
+    public function test_mp4_quality_variants_with_referer_are_wrapped_through_file_proxy(): void
+    {
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('markAvailable');
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldReceive('getStream')->once()->andReturn([
+                'kind' => 'mp4',
+                'sources' => [
+                    ['url' => 'https://cdn.yourupload.com/video-720.mp4', 'quality' => '720p', 'referer' => 'https://www.yourupload.com/embed/abc'],
+                    ['url' => 'https://cdn.yourupload.com/video-480.mp4', 'quality' => '480p', 'referer' => 'https://www.yourupload.com/embed/def'],
+                ],
+                'subtitles' => [],
+                'provider' => 'Animasu',
+                'hard_sub_lang' => 'id',
+            ]);
+            $mock->shouldReceive('servers')->andReturn(['anikoto']);
+            $mock->shouldReceive('modes')->andReturn([['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false]]);
+        });
+
+        $res = $this->getJson('/anime/al_202/stream.json?ep=' . urlencode('am|test|1') . '&n=1&server=id')
+            ->assertOk();
+
+        $qualities = $res->json('qualities');
+        $this->assertCount(2, $qualities);
+        $this->assertSame('720p', $qualities[0]['quality']);
+        $this->assertStringContainsString('/anime/proxy/file', $qualities[0]['url']);
+        $this->assertStringContainsString('/anime/proxy/file', $qualities[1]['url']);
+    }
 }
