@@ -1254,6 +1254,7 @@
 
         function setHardsubServer(value) {
             hardsubServer = MODE_IDS.indexOf(value) !== -1 ? value : '';
+            if (typeof invalidatePrefetch === 'function') invalidatePrefetch();
             if (modeDropdown) modeDropdown.setActive(hardsubServer);
             try { localStorage.setItem('biblioanime_mode', hardsubServer); } catch (e) {}
             rememberModeInUrl();
@@ -2096,22 +2097,110 @@
         let streamLoadSeq = 0;
         let streamAbortController = null;
         let prefetchedStream = null;
+        let manifestWatchdogTimer = null;
+
+        function clearManifestWatchdog() {
+            if (manifestWatchdogTimer) {
+                clearTimeout(manifestWatchdogTimer);
+                manifestWatchdogTimer = null;
+            }
+        }
+
+        function invalidatePrefetch() {
+            if (prefetchedStream && prefetchedStream.controller) {
+                try { prefetchedStream.controller.abort(); } catch (e) {}
+            }
+            if (prefetchedStream && prefetchedStream.timer) {
+                clearTimeout(prefetchedStream.timer);
+            }
+            prefetchedStream = null;
+        }
+
+        function fetchJsonWithTimeout(url, externalSignal, timeoutMs) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            let timedOut = false;
+            let onExternalAbort = null;
+            const timer = controller ? setTimeout(function () {
+                timedOut = true;
+                try { controller.abort(); } catch (e) {}
+            }, timeoutMs || 25000) : null;
+
+            if (controller && externalSignal) {
+                if (externalSignal.aborted) {
+                    if (timer) clearTimeout(timer);
+                    try { controller.abort(); } catch (e) {}
+                } else {
+                    onExternalAbort = function () {
+                        try { controller.abort(); } catch (e) {}
+                    };
+                    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+                }
+            }
+
+            return fetch(url, {
+                signal: controller ? controller.signal : undefined,
+            }).then(function (res) {
+                if (timer) clearTimeout(timer);
+                if (externalSignal && onExternalAbort) {
+                    externalSignal.removeEventListener('abort', onExternalAbort);
+                }
+                return res.json().catch(function () { return null; });
+            }).catch(function (err) {
+                if (timer) clearTimeout(timer);
+                if (externalSignal && onExternalAbort) {
+                    externalSignal.removeEventListener('abort', onExternalAbort);
+                }
+                if (timedOut) {
+                    const timeoutErr = new Error('Stream request timed out');
+                    timeoutErr.name = 'TimeoutError';
+                    throw timeoutErr;
+                }
+                throw err;
+            });
+        }
 
         function prefetchNextEpisodeStream() {
             if (!nextEpisodeMeta || !nextEpisodeMeta.id || !nextEpisodeMeta.number) return;
             const url = streamUrlFor(nextEpisodeMeta.id, nextEpisodeMeta.number);
             if (prefetchedStream && prefetchedStream.url === url) return;
-            prefetchedStream = {
+            invalidatePrefetch();
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            const entry = {
                 url: url,
-                promise: fetch(url)
-                    .then(function (r) { return r.ok ? r.json() : null; })
-                    .catch(function () { return null; }),
+                controller: controller,
+                timer: null,
+                done: false,
+                data: null,
+                promise: null,
             };
+            if (controller) {
+                entry.timer = setTimeout(function () {
+                    try { controller.abort(); } catch (e) {}
+                }, 25000);
+            }
+            entry.promise = fetch(url, {
+                signal: controller ? controller.signal : undefined,
+            })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (json) {
+                    if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+                    entry.done = true;
+                    entry.data = (json && json.source) ? json : null;
+                    return entry.data;
+                })
+                .catch(function () {
+                    if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+                    entry.done = true;
+                    entry.data = null;
+                    return null;
+                });
+            prefetchedStream = entry;
         }
 
         async function loadStream(preservePosition) {
             if (preservePosition === undefined) preservePosition = true;
             const seq = ++streamLoadSeq;
+            clearManifestWatchdog();
             if (streamAbortController) {
                 try { streamAbortController.abort(); } catch (e) {}
             }
@@ -2125,28 +2214,58 @@
             const targetUrl = streamUrl();
             let data = null;
             if (prefetchedStream && prefetchedStream.url === targetUrl) {
-                const pending = prefetchedStream.promise;
+                const entry = prefetchedStream;
                 prefetchedStream = null;
-                try {
-                    const cached = await pending;
-                    if (seq !== streamLoadSeq) return;
-                    if (cached && cached.source) {
-                        data = cached;
+                if (entry.done) {
+                    if (entry.data && entry.data.source) {
+                        data = entry.data;
                     }
-                } catch (e) {}
+                } else {
+                    try {
+                        // Never let a slow/stalled prefetch hang the episode switch indefinitely.
+                        const raceTimeout = new Promise(function (resolve) {
+                            setTimeout(function () { resolve('__PREFETCH_TIMEOUT__'); }, 15000);
+                        });
+                        const cached = await Promise.race([entry.promise, raceTimeout]);
+                        if (seq !== streamLoadSeq) return;
+                        if (cached === '__PREFETCH_TIMEOUT__') {
+                            if (entry.controller) {
+                                try { entry.controller.abort(); } catch (e) {}
+                            }
+                        } else if (cached && cached.source) {
+                            data = cached;
+                        }
+                    } catch (e) {}
+                }
             }
             if (!data) {
                 try {
-                    const res = await fetch(targetUrl, {
-                        signal: streamAbortController ? streamAbortController.signal : undefined,
-                    });
-                    if (seq !== streamLoadSeq) return;
-                    data = await res.json();
+                    data = await fetchJsonWithTimeout(
+                        targetUrl,
+                        streamAbortController ? streamAbortController.signal : null,
+                        25000
+                    );
                     if (seq !== streamLoadSeq) return;
                 } catch (e) {
                     if ((e && e.name === 'AbortError') || seq !== streamLoadSeq) return;
-                    showError('Could not reach the streaming service. Check your connection and try again.');
-                    return;
+                    if (e && e.name === 'TimeoutError') {
+                        // One automatic retry on timeout before showing the error overlay
+                        try {
+                            data = await fetchJsonWithTimeout(
+                                targetUrl,
+                                streamAbortController ? streamAbortController.signal : null,
+                                25000
+                            );
+                            if (seq !== streamLoadSeq) return;
+                        } catch (retryErr) {
+                            if ((retryErr && retryErr.name === 'AbortError') || seq !== streamLoadSeq) return;
+                            showError('Stream took too long to respond. Tap Try Again.');
+                            return;
+                        }
+                    } else {
+                        showError('Could not reach the streaming service. Check your connection and try again.');
+                        return;
+                    }
                 }
             }
             if (!data || !data.source) {
@@ -2178,6 +2297,7 @@
                 }
                 playEmbed(data.source.url);
                 loadingEl.style.display = 'none';
+                loadAvailableModes();
                 return;
             }
             // Hard-subtitled sources ship progressive MP4(s) with the text already
@@ -2187,11 +2307,13 @@
                 attachFile(data.source.url, data.hardSubLang, data.qualities || [], data.source.quality || 'auto');
                 loadingEl.style.display = 'none';
                 loadSkipTimes();
+                loadAvailableModes();
                 return;
             }
             buildSubtitleOptions(data.subtitles || []);
-            attachSource(data.source.url);
+            attachSource(data.source.url, seq);
             loadSkipTimes();
+            loadAvailableModes();
         }
 
         // Opening/ending markers come from AniSkip (via our own endpoint) and
@@ -2254,7 +2376,8 @@
             }
         }
 
-        function attachSource(src) {
+        function attachSource(src, expectedSeq) {
+            clearManifestWatchdog();
             if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
             playMode = 'hls';
             const wrapEl = document.getElementById('playerWrap');
@@ -2275,7 +2398,7 @@
             qualityDropdown.btn.title = '';
             if (window.Hls && Hls.isSupported()) {
                 const initialStart = !resumeApplied ? storedResume() : 0;
-                hls = new Hls({
+                const hlsInstance = new Hls({
                     // Balanced buffer for mobile + serverless proxy: avoids flooding
                     // Vercel lambdas on startup while keeping smooth playback & instant rewind.
                     maxBufferLength: 30,
@@ -2309,23 +2432,50 @@
                         }
                     },
                 });
+                hls = hlsInstance;
                 // Never let HLS show subtitles baked into the stream: some
                 // providers embed an Arabic track and hls.js would render it
                 // on top of our own English <track> selection.
-                hls.subtitleDisplay = false;
-                hls.subtitleTrack = -1;
-                hls.loadSource(src);
-                hls.attachMedia(video);
-                hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, function () {
-                    hls.subtitleTrack = -1;
+                hlsInstance.subtitleDisplay = false;
+                hlsInstance.subtitleTrack = -1;
+                // Attach media first, then loadSource on MEDIA_ATTACHED so reusing
+                // the same <video> element across seamless episode switches never stalls.
+                hlsInstance.on(Hls.Events.MEDIA_ATTACHED, function () {
+                    if (hls !== hlsInstance) return;
+                    hlsInstance.loadSource(src);
                 });
-                hls.on(Hls.Events.MANIFEST_PARSED, function () {
-                    hls.subtitleTrack = -1;
+                hlsInstance.attachMedia(video);
+                hlsInstance.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, function () {
+                    if (hls !== hlsInstance) return;
+                    hlsInstance.subtitleTrack = -1;
+                });
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, function () {
+                    if (hls !== hlsInstance) return;
+                    clearManifestWatchdog();
+                    hlsInstance.subtitleTrack = -1;
                     loadingEl.style.display = 'none';
                     buildQualityOptions();
+                    video.play().catch(function () {});
                 });
-                hls.on(Hls.Events.LEVEL_SWITCHED, function (ev, data) {
-                    if (!hls || !hls.levels || qualityPref !== -1) return;
+                // Guard against a stalled HLS manifest attach when reusing <video>
+                const activeSeq = expectedSeq || streamLoadSeq;
+                manifestWatchdogTimer = setTimeout(function () {
+                    if (activeSeq !== streamLoadSeq || hls !== hlsInstance) return;
+                    if (loadingEl && loadingEl.style.display !== 'none') {
+                        if (fatalRecoveries < 2) {
+                            fatalRecoveries++;
+                            try { hlsInstance.startLoad(); } catch (e) {}
+                            manifestWatchdogTimer = setTimeout(function () {
+                                if (activeSeq !== streamLoadSeq || hls !== hlsInstance) return;
+                                if (loadingEl && loadingEl.style.display !== 'none') {
+                                    loadStream(false);
+                                }
+                            }, 8000);
+                        }
+                    }
+                }, 12000);
+                hlsInstance.on(Hls.Events.LEVEL_SWITCHED, function (ev, data) {
+                    if (!hls || hls !== hlsInstance || !hls.levels || qualityPref !== -1) return;
                     const lv = hls.levels[data && typeof data.level === 'number' ? data.level : -1];
                     const lbl = document.getElementById('qualityBtnLabel');
                     if (lbl && lv && lv.height) {
@@ -2334,12 +2484,14 @@
                 });
                 // Reset recovery counter once segments flow normally so an early
                 // hiccup never prevents recovery later in a 24-minute episode.
-                hls.on(Hls.Events.FRAG_LOADED, function () {
+                hlsInstance.on(Hls.Events.FRAG_LOADED, function () {
+                    if (hls !== hlsInstance) return;
+                    clearManifestWatchdog();
                     fatalRecoveries = 0;
                     nudgePastStartGap();
                 });
-                hls.on(Hls.Events.ERROR, function (ev, data) {
-                    if (!data) return;
+                hlsInstance.on(Hls.Events.ERROR, function (ev, data) {
+                    if (!data || hls !== hlsInstance) return;
                     // Recover non-fatal buffer stalls or broken manual quality levels
                     if (!data.fatal) {
                         if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR || data.details === Hls.ErrorDetails.BUFFER_SEEK_OVER_HOLE) {
@@ -2365,7 +2517,7 @@
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR && fatalRecoveries < 3) {
                         fatalRecoveries++;
                         setTimeout(function () {
-                            try { if (hls) hls.startLoad(); } catch (e) {}
+                            try { if (hls === hlsInstance) hls.startLoad(); } catch (e) {}
                         }, 800 * fatalRecoveries);
                         return;
                     }
@@ -2383,12 +2535,14 @@
                         loadStream();
                         return;
                     }
+                    clearManifestWatchdog();
                     showError('The stream was interrupted. Tap Try Again to reconnect.');
                 });
             } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
                 qualityDropdown.btn.disabled = true;
                 qualityDropdown.btn.title = 'Quality is managed automatically by the browser';
                 video.src = src;
+                video.load();
                 // Hide any embedded native HLS textTracks so Safari/iOS does not
                 // render duplicate captions on top of our custom subOverlay.
                 video.addEventListener('loadedmetadata', function () {
@@ -2399,12 +2553,13 @@
                             }
                         }
                     } catch (e) {}
+                    video.play().catch(function () {});
                 }, { once: true });
+                video.play().catch(function () {});
             } else {
                 showError('This browser does not support HLS playback.');
                 return;
             }
-            video.play().catch(function () {});
         }
 
         // Progressive MP4 with burned-in subtitles (AnimeHeaven, Nimegami, Animasu, Kuramanime, Samehadaku).
@@ -2439,6 +2594,7 @@
             const subLabel = document.getElementById('subtitleBtnLabel');
             if (subLabel) subLabel.textContent = burnedInLabel(lang);
             video.src = src;
+            video.load();
             video.play().catch(function () {});
         }
 
@@ -2586,6 +2742,7 @@
             fatalRecoveries = 0;
             mp4Failed = false;
 
+            clearManifestWatchdog();
             if (hls) {
                 try { hls.destroy(); } catch (e) {}
                 hls = null;
@@ -2593,9 +2750,16 @@
             stopEmbedClock();
             try { video.pause(); } catch (e) {}
             try {
+                video.querySelectorAll('track').forEach(function (t) { t.remove(); });
                 video.removeAttribute('src');
                 video.load();
             } catch (e) {}
+            if (typeof playerBuffering !== 'undefined' && playerBuffering) {
+                playerBuffering.classList.add('hidden');
+                playerBuffering.classList.remove('flex');
+            }
+            currentSubtitles = [];
+            currentSubIdx = -1;
 
             // Clear subtitles, timeline markers, and skip/next overlays.
             const subEl = document.getElementById('subOverlay');
@@ -2649,7 +2813,6 @@
             updateEpisodeNavigation();
             saveProgress(false);
             loadStream(false);
-            loadAvailableModes();
         }
 
         function updateEpisodeNavigation() {
@@ -2832,6 +2995,14 @@
             }
             const t = video.currentTime || 0;
             updateSkipButtons();
+            // Warm up next episode's stream.json 90s before the end (or during outro)
+            // so clicking Next Episode or Up Next Play Now switches instantly.
+            if (video.duration && isFinite(video.duration) && video.duration > 60) {
+                const remaining = video.duration - t;
+                if (remaining <= 90 || (outro && t >= outro.start)) {
+                    prefetchNextEpisodeStream();
+                }
+            }
             if (video.duration && t > video.duration - 15) {
                 if (nextEpisodeUrl) {
                     nextOverlay.href = nextEpisodeUrl;
@@ -3868,7 +4039,6 @@
         }, 5000);
 
         loadStream();
-        loadAvailableModes();
     })();
     </script>
 </x-manga-layout>
