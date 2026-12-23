@@ -2249,6 +2249,15 @@
                 } catch (e) {
                     if ((e && e.name === 'AbortError') || seq !== streamLoadSeq) return;
                     if (e && e.name === 'TimeoutError') {
+                        // If a burned-in mode timed out (slow scrapers), fall back to
+                        // Standard immediately instead of leaving the viewer stuck.
+                        if (hardsubServer) {
+                            const failedLang = hardsubServer === 'id' ? 'id' : 'en';
+                            setHardsubServer('');
+                            showModeNotice(failedLang);
+                            loadStream(preservePosition);
+                            return;
+                        }
                         // One automatic retry on timeout before showing the error overlay
                         try {
                             data = await fetchJsonWithTimeout(
@@ -2269,6 +2278,15 @@
                 }
             }
             if (!data || !data.source) {
+                // Never dead-end on "unavailable" while a burned-in mode is active:
+                // drop back to Standard and retry once before giving up.
+                if (hardsubServer) {
+                    const failedLang = hardsubServer === 'id' ? 'id' : 'en';
+                    setHardsubServer('');
+                    showModeNotice(failedLang);
+                    loadStream(preservePosition);
+                    return;
+                }
                 if (data && data.unavailable) {
                     showUnavailable(data.error || 'This title has no video source on any provider.');
                 } else {

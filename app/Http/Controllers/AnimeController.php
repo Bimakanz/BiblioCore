@@ -421,17 +421,10 @@ class AnimeController extends Controller
             ], 404)->header('Cache-Control', 'no-store');
         }
 
-        // Embed sources (Megaplay/VidWish) are rendered in an iframe by the
-        // player with a warning banner about third-party pop-ups/redirects.
-        if (($stream['kind'] ?? 'hls') === 'embed') {
-            if ($numericId > 0) {
-                $this->animeService->markAvailable($numericId);
-            }
-            return $this->embedResponse($stream, $server);
-        }
-
         // Hard-subtitled sources ship one MP4 per episode: the subtitles are
-        // part of the video, so there is nothing to proxy or track.
+        // part of the video, so there is nothing to proxy or track. If a
+        // requested burned-in MP4 turns out to be dead/blocked, fall back to
+        // the Standard stream instead of showing a false "unavailable" screen.
         if (($stream['kind'] ?? 'hls') === 'mp4') {
             $chosenSource = null;
             $verifiedUrls = [];
@@ -491,129 +484,168 @@ class AnimeController extends Controller
             }
 
             if ($chosenSource === null) {
-                if (empty($stream['sources'][0]['url'])) {
+                // If the user requested a burned-in mode (e.g. server=id) and
+                // its MP4 CDN is dead/blocked, transparently fall back to the
+                // Standard HLS/embed chain instead of claiming the episode is
+                // unavailable everywhere.
+                $fallbackStream = null;
+                if ($server !== null) {
+                    try {
+                        $candidateFallback = $this->streamProvider->getStream(
+                            $episodeId,
+                            null,
+                            $numericId ?: null,
+                            $episodeNumber ?: null
+                        );
+                        if (is_array($candidateFallback)
+                            && ! empty($candidateFallback['sources'])
+                            && ($candidateFallback['kind'] ?? 'hls') !== 'mp4') {
+                            $candidateFallback['hardsub_fallback'] = $stream['hard_sub_lang']
+                                ?? ($server === 'id' ? 'id' : 'en');
+                            $fallbackStream = $candidateFallback;
+                        }
+                    } catch (\Throwable $e) {
+                        Log::warning("streamJson burned-in fallback failed for {$episodeId}: " . $e->getMessage());
+                    }
+                }
+
+                if ($fallbackStream !== null) {
+                    $stream = $fallbackStream;
+                    $server = null;
+                } else {
+                    if (empty($stream['sources'][0]['url'])) {
+                        return response()->json([
+                            'error' => 'This episode is not available on any provider yet.',
+                            'unavailable' => true,
+                            'reason' => 'no_stream',
+                        ], 404)->header('Cache-Control', 'no-store');
+                    }
+                    $this->markUnavailableWhenNoEpisodes($id);
+
                     return response()->json([
                         'error' => 'This episode is not available on any provider yet.',
                         'unavailable' => true,
-                        'reason' => 'no_stream',
+                        'reason' => 'dead_mp4',
                     ], 404)->header('Cache-Control', 'no-store');
                 }
-                $this->markUnavailableWhenNoEpisodes($id);
+            } else {
+                $url = (string) $chosenSource['url'];
+                $sourceReferer = $chosenSource['referer'] ?? null;
+
+                if ($numericId > 0) {
+                    $this->animeService->markAvailable($numericId);
+                }
+
+                $wrapMp4Url = function (string $fileUrl, ?string $referer) use ($stream): string {
+                    $host = strtolower((string) parse_url($fileUrl, PHP_URL_HOST));
+                    $isGoogleVideo = str_ends_with($host, 'googlevideo.com');
+                    $needsFileProxy = ! empty($stream['proxy_file'])
+                        || ($referer !== null && $referer !== '' && ! $isGoogleVideo)
+                        || str_ends_with($host, 'animeheaven.me')
+                        || str_ends_with($host, 'berkasdrive.com')
+                        || str_ends_with($host, 'komari.my.id')
+                        || str_ends_with($host, 'yourupload.com')
+                        || str_ends_with($host, 'vidcache.net')
+                        || str_ends_with($host, 'pixeldrain.com')
+                        || str_ends_with($host, 'krakenfiles.com')
+                        || str_ends_with($host, 'mp4upload.com');
+                    if (! $needsFileProxy) {
+                        return $fileUrl;
+                    }
+                    $entry = ['url' => $fileUrl, 'referer' => $referer];
+                    Cache::put('anime_file_' . md5($fileUrl), $entry, 21600);
+
+                    // Uses the external Cloudflare Worker when MEDIA_PROXY_URL is set,
+                    // otherwise falls back to the local stateless signed proxy route.
+                    return $this->proxyService->fileProxyUrl(
+                        $entry['url'],
+                        $entry['referer'],
+                        md5($fileUrl)
+                    );
+                };
+
+                $playbackUrl = $wrapMp4Url($url, $sourceReferer);
+                $chosenQuality = trim((string) ($chosenSource['quality'] ?? 'auto')) ?: 'auto';
+
+                // Expose only verified playable MP4 quality variants (deduplicated
+                // per resolution, highest first) within a tight probe budget so
+                // dead/403 resolutions are never shown in the quality picker.
+                $qualityMap = [];
+                $chosenKey = strtolower($chosenQuality);
+                $qualityMap[$chosenKey] = [
+                    'quality' => $chosenQuality,
+                    'url' => $playbackUrl,
+                ];
+                $probeDeadline = microtime(true) + 4.0;
+                foreach (($stream['sources'] ?? []) as $candidateSource) {
+                    $candUrl = trim((string) ($candidateSource['url'] ?? ''));
+                    if ($candUrl === '') {
+                        continue;
+                    }
+                    $candQuality = trim((string) ($candidateSource['quality'] ?? 'auto')) ?: 'auto';
+                    $candKey = strtolower($candQuality);
+                    if (isset($qualityMap[$candKey])) {
+                        continue;
+                    }
+                    $candReferer = array_key_exists('referer', $candidateSource)
+                        ? $candidateSource['referer']
+                        : ($stream['referer'] ?? null);
+                    $sig = md5($candUrl . '|' . ($candReferer ?? ''));
+                    if (isset($failedUrls[$sig])) {
+                        continue;
+                    }
+                    if (! isset($verifiedUrls[$sig])) {
+                        if (microtime(true) >= $probeDeadline) {
+                            continue;
+                        }
+                        if (! $checkMp4($candUrl, $candReferer)) {
+                            continue;
+                        }
+                    }
+                    $qualityMap[$candKey] = [
+                        'quality' => $candQuality,
+                        'url' => $wrapMp4Url($candUrl, $candReferer),
+                    ];
+                }
+                $mp4Qualities = array_values($qualityMap);
+                usort($mp4Qualities, static function (array $a, array $b): int {
+                    preg_match('/(\d{3,4})/', (string) $a['quality'], $ma);
+                    preg_match('/(\d{3,4})/', (string) $b['quality'], $mb);
+
+                    return ((int) ($mb[1] ?? 0)) <=> ((int) ($ma[1] ?? 0));
+                });
 
                 return response()->json([
-                    'error' => 'This episode is not available on any provider yet.',
-                    'unavailable' => true,
-                    'reason' => 'dead_mp4',
-                ], 404)->header('Cache-Control', 'no-store');
+                    'source' => [
+                        'url' => $playbackUrl,
+                        'quality' => $chosenQuality,
+                        'type' => 'mp4',
+                    ],
+                    'qualities' => $mp4Qualities,
+                    'subtitles' => [],
+                    'servers' => $this->streamProvider->servers(),
+                    'modes' => $this->streamProvider->modes(),
+                    'activeServer' => $stream['provider'] ?? $server,
+                    'provider' => $stream['provider'] ?? null,
+                    // The player hides the subtitle/offset controls for these:
+                    // the text is already in the frames and cannot be changed.
+                    'hardSub' => true,
+                    'hardSubLang' => $stream['hard_sub_lang'] ?? null,
+                    'hardsubFallback' => $stream['hardsub_fallback'] ?? null,
+                    'audioFallback' => $stream['audio_fallback'] ?? null,
+                    'intro' => $stream['intro'] ?? null,
+                    'outro' => $stream['outro'] ?? null,
+                ])->header('Cache-Control', 'public, max-age=300');
             }
+        }
 
-            $url = (string) $chosenSource['url'];
-            $sourceReferer = $chosenSource['referer'] ?? null;
-
+        // Embed sources (Megaplay/VidWish) are rendered in an iframe by the
+        // player with a warning banner about third-party pop-ups/redirects.
+        if (($stream['kind'] ?? 'hls') === 'embed') {
             if ($numericId > 0) {
                 $this->animeService->markAvailable($numericId);
             }
-
-            $wrapMp4Url = function (string $fileUrl, ?string $referer) use ($stream): string {
-                $host = strtolower((string) parse_url($fileUrl, PHP_URL_HOST));
-                $isGoogleVideo = str_ends_with($host, 'googlevideo.com');
-                $needsFileProxy = ! empty($stream['proxy_file'])
-                    || ($referer !== null && $referer !== '' && ! $isGoogleVideo)
-                    || str_ends_with($host, 'animeheaven.me')
-                    || str_ends_with($host, 'berkasdrive.com')
-                    || str_ends_with($host, 'komari.my.id')
-                    || str_ends_with($host, 'yourupload.com')
-                    || str_ends_with($host, 'vidcache.net')
-                    || str_ends_with($host, 'pixeldrain.com')
-                    || str_ends_with($host, 'krakenfiles.com')
-                    || str_ends_with($host, 'mp4upload.com');
-                if (! $needsFileProxy) {
-                    return $fileUrl;
-                }
-                $entry = ['url' => $fileUrl, 'referer' => $referer];
-                Cache::put('anime_file_' . md5($fileUrl), $entry, 21600);
-
-                // Uses the external Cloudflare Worker when MEDIA_PROXY_URL is set,
-                // otherwise falls back to the local stateless signed proxy route.
-                return $this->proxyService->fileProxyUrl(
-                    $entry['url'],
-                    $entry['referer'],
-                    md5($fileUrl)
-                );
-            };
-
-            $playbackUrl = $wrapMp4Url($url, $sourceReferer);
-            $chosenQuality = trim((string) ($chosenSource['quality'] ?? 'auto')) ?: 'auto';
-
-            // Expose only verified playable MP4 quality variants (deduplicated
-            // per resolution, highest first) within a tight probe budget so
-            // dead/403 resolutions are never shown in the quality picker.
-            $qualityMap = [];
-            $chosenKey = strtolower($chosenQuality);
-            $qualityMap[$chosenKey] = [
-                'quality' => $chosenQuality,
-                'url' => $playbackUrl,
-            ];
-            $probeDeadline = microtime(true) + 4.0;
-            foreach (($stream['sources'] ?? []) as $candidateSource) {
-                $candUrl = trim((string) ($candidateSource['url'] ?? ''));
-                if ($candUrl === '') {
-                    continue;
-                }
-                $candQuality = trim((string) ($candidateSource['quality'] ?? 'auto')) ?: 'auto';
-                $candKey = strtolower($candQuality);
-                if (isset($qualityMap[$candKey])) {
-                    continue;
-                }
-                $candReferer = array_key_exists('referer', $candidateSource)
-                    ? $candidateSource['referer']
-                    : ($stream['referer'] ?? null);
-                $sig = md5($candUrl . '|' . ($candReferer ?? ''));
-                if (isset($failedUrls[$sig])) {
-                    continue;
-                }
-                if (! isset($verifiedUrls[$sig])) {
-                    if (microtime(true) >= $probeDeadline) {
-                        continue;
-                    }
-                    if (! $checkMp4($candUrl, $candReferer)) {
-                        continue;
-                    }
-                }
-                $qualityMap[$candKey] = [
-                    'quality' => $candQuality,
-                    'url' => $wrapMp4Url($candUrl, $candReferer),
-                ];
-            }
-            $mp4Qualities = array_values($qualityMap);
-            usort($mp4Qualities, static function (array $a, array $b): int {
-                preg_match('/(\d{3,4})/', (string) $a['quality'], $ma);
-                preg_match('/(\d{3,4})/', (string) $b['quality'], $mb);
-
-                return ((int) ($mb[1] ?? 0)) <=> ((int) ($ma[1] ?? 0));
-            });
-
-            return response()->json([
-                'source' => [
-                    'url' => $playbackUrl,
-                    'quality' => $chosenQuality,
-                    'type' => 'mp4',
-                ],
-                'qualities' => $mp4Qualities,
-                'subtitles' => [],
-                'servers' => $this->streamProvider->servers(),
-                'modes' => $this->streamProvider->modes(),
-                'activeServer' => $stream['provider'] ?? $server,
-                'provider' => $stream['provider'] ?? null,
-                // The player hides the subtitle/offset controls for these:
-                // the text is already in the frames and cannot be changed.
-                'hardSub' => true,
-                'hardSubLang' => $stream['hard_sub_lang'] ?? null,
-                'hardsubFallback' => $stream['hardsub_fallback'] ?? null,
-                'audioFallback' => $stream['audio_fallback'] ?? null,
-                'intro' => $stream['intro'] ?? null,
-                'outro' => $stream['outro'] ?? null,
-            ])->header('Cache-Control', 'public, max-age=300');
+            return $this->embedResponse($stream, $server);
         }
 
         // HLS: a provider returning a URL does not prove the CDN serves it.
