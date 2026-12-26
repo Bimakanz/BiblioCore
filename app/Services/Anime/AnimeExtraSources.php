@@ -40,14 +40,23 @@ class AnimeExtraSources
     /** Fast 1-call 360p/720p/1080p HLS source keyed by MAL ID (Sub & Dub). */
     protected ZokoAnimeSource $zokoAnime;
 
+    /** English burned-in 1080p HLS library (Ani.pm, keyed by AniList ID). */
+    protected AniPmSource $aniPm;
+
     /** English burned-in multi-quality (360p-1080p) MP4 library. */
     protected AnimeGGSource $animeGG;
 
     /** English hard-subtitled MP4 library. */
     protected AnimeHeavenSource $animeHeaven;
 
-    /** Fast Indonesian JSON API aggregator (Samehadaku multi-quality + AnimeIndo HLS). */
+    /** Direct non-Cloudflare Indonesian 720p/480p/360p MP4 library. */
+    protected NontonAnimeSource $nontonAnime;
+
+    /** Fast Indonesian JSON API aggregator (Winbu 1080p/720p, Otakudesu 1080p/720p, Samehadaku, AnimeKompi, AnimeIndo). */
     protected SankavollereiSource $sankavollerei;
+
+    /** Public Wajik Oploverz REST API (720p Filedon R2 MP4 + Blogger). */
+    protected WajikOploverzSource $wajikOploverz;
 
     /** Fast Indonesian non-Cloudflare Blogger multi-quality MP4 library. */
     protected AnoBoySource $anoBoy;
@@ -85,7 +94,10 @@ class AnimeExtraSources
         ?ZokoAnimeSource $zokoAnime = null,
         ?AnimeGGSource $animeGG = null,
         ?SankavollereiSource $sankavollerei = null,
-        ?AnoBoySource $anoBoy = null
+        ?AnoBoySource $anoBoy = null,
+        ?AniPmSource $aniPm = null,
+        ?NontonAnimeSource $nontonAnime = null,
+        ?WajikOploverzSource $wajikOploverz = null
     ) {
         // HiAnime shut down in 2026 and the old public wrapper now answers
         // 503 "Service Suspended". The code path stays available for a
@@ -103,9 +115,12 @@ class AnimeExtraSources
         $this->kuhi = $kuhi ?? new KuhiSource();
         $this->megavid = $megavid ?? new MegavidSource();
         $this->zokoAnime = $zokoAnime ?? new ZokoAnimeSource();
+        $this->aniPm = $aniPm ?? new AniPmSource();
         $this->animeGG = $animeGG ?? new AnimeGGSource();
         $this->animeHeaven = $animeHeaven ?? new AnimeHeavenSource();
+        $this->nontonAnime = $nontonAnime ?? new NontonAnimeSource();
         $this->sankavollerei = $sankavollerei ?? new SankavollereiSource();
+        $this->wajikOploverz = $wajikOploverz ?? new WajikOploverzSource();
         $this->anoBoy = $anoBoy ?? new AnoBoySource();
         $this->nimegami = $nimegami ?? new NimegamiSource();
         $this->animasu = $animasu ?? new AnimasuSource();
@@ -441,6 +456,84 @@ class AnimeExtraSources
     }
 
     /**
+     * English burned-in 1080p HLS episodes from Ani.pm (keyed by AniList ID).
+     *
+     * @param  array<string, mixed>  $anime
+     * @return array<int, array<string, mixed>>
+     */
+    public function aniPmEpisodes(int $anilistId, array $anime = []): array
+    {
+        return $this->aniPm->episodesForAniList($anilistId, $anime);
+    }
+
+    /** Resolve an "ap|..." reference into 1080p burned-in EN HLS. */
+    public function aniPmStream(string $reference): ?array
+    {
+        return $this->aniPm->streamFor($reference);
+    }
+
+    /**
+     * @param  array<string, mixed>  $anime
+     * @return array<string, mixed>|null
+     */
+    public function aniPmStreamFor(int $anilistId, int $number, array $anime = []): ?array
+    {
+        return $this->aniPm->streamForEpisode($anilistId, $number, $anime);
+    }
+
+    /**
+     * Indonesian burned-in 720p/480p/360p MP4 episodes from NontonAnime.id.
+     *
+     * @param  array<string, mixed>  $anime
+     * @return array<int, array<string, mixed>>
+     */
+    public function nontonAnimeEpisodes(array $anime): array
+    {
+        return $this->nontonAnime->episodesFor($anime);
+    }
+
+    /** Resolve an "na|..." reference into direct MP4 sources. */
+    public function nontonAnimeStream(string $reference): ?array
+    {
+        return $this->nontonAnime->streamFor($reference);
+    }
+
+    /**
+     * @param  array<string, mixed>  $anime
+     * @return array<string, mixed>|null
+     */
+    public function nontonAnimeStreamFor(array $anime, int $number): ?array
+    {
+        return $this->nontonAnime->streamForEpisode($anime, $number);
+    }
+
+    /**
+     * Indonesian burned-in 720p Filedon MP4 episodes from Wajik Oploverz API.
+     *
+     * @param  array<string, mixed>  $anime
+     * @return array<int, array<string, mixed>>
+     */
+    public function wajikOploverzEpisodes(array $anime): array
+    {
+        return $this->wajikOploverz->episodesFor($anime);
+    }
+
+    /** Resolve a "wo|..." reference into direct MP4 sources. */
+    public function wajikOploverzStream(string $reference): ?array
+    {
+        return $this->wajikOploverz->streamFor($reference);
+    }
+
+    /**
+     * @param  array<string, mixed>  $anime
+     * @return array<string, mixed>|null
+     */
+    public function wajikOploverzStreamFor(array $anime, int $number): ?array
+    {
+        return $this->wajikOploverz->streamForEpisode($anime, $number);
+    }
+
+    /**
      * English burned-in multi-quality (360p-1080p) episodes from AnimeGG.
      *
      * @param  array<string, mixed>  $anime
@@ -526,8 +619,11 @@ class AnimeExtraSources
     public function hardsubErrors(): array
     {
         return array_filter([
+            'ap' => $this->aniPm->lastError(),
             'ag' => $this->animeGG->lastError(),
+            'na' => $this->nontonAnime->lastError(),
             'sk' => $this->sankavollerei->lastError(),
+            'wo' => $this->wajikOploverz->lastError(),
             'ab' => $this->anoBoy->lastError(),
             'ng' => $this->nimegami->lastError(),
             'op' => $this->oploverz->lastError(),
@@ -583,7 +679,7 @@ class AnimeExtraSources
             'hardSub' => false,
         ]];
 
-        if ($this->animeGG->enabled() || $this->animeHeaven->enabled()) {
+        if ($this->aniPm->enabled() || $this->animeHeaven->enabled() || $this->animeGG->enabled()) {
             $modes[] = [
                 'id' => 'animeheaven',
                 'label' => 'Burned-in · EN',
@@ -592,7 +688,7 @@ class AnimeExtraSources
             ];
         }
 
-        if ($this->sankavollerei->enabled() || $this->anoBoy->enabled() || $this->nimegami->enabled() || $this->oploverz->enabled() || $this->otakudesu->enabled() || $this->animasu->enabled() || $this->kuramanime->enabled() || $this->samehadaku->enabled()) {
+        if ($this->nontonAnime->enabled() || $this->sankavollerei->enabled() || $this->wajikOploverz->enabled() || $this->anoBoy->enabled() || $this->nimegami->enabled() || $this->oploverz->enabled() || $this->otakudesu->enabled() || $this->animasu->enabled() || $this->kuramanime->enabled() || $this->samehadaku->enabled()) {
             $modes[] = [
                 'id' => 'id',
                 'label' => 'Burned-in · ID',
@@ -685,7 +781,12 @@ class AnimeExtraSources
             'altTitles' => array_values(array_slice($titles, 1)),
         ];
 
-        foreach ([$this->animeGG, $this->animeHeaven, $this->sankavollerei, $this->anoBoy, $this->oploverz, $this->nimegami, $this->animasu, $this->kuramanime, $this->samehadaku, $this->otakudesu] as $source) {
+        $aniPmStream = $this->aniPm->streamForEpisode($anilistId, $number, $anime);
+        if (is_array($aniPmStream)) {
+            return $aniPmStream;
+        }
+
+        foreach ([$this->animeHeaven, $this->animeGG, $this->nontonAnime, $this->sankavollerei, $this->wajikOploverz, $this->anoBoy, $this->oploverz, $this->nimegami, $this->animasu, $this->kuramanime, $this->samehadaku, $this->otakudesu] as $source) {
             $stream = $source->streamForEpisode($anime, $number);
             if (is_array($stream)) {
                 return $stream;

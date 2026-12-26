@@ -147,6 +147,130 @@ trait ResolvesVideoEmbeds
     }
 
     /**
+     * Extract signed Cloudflare R2 MP4 URL from a Filedon embed/view page
+     * (Laravel Inertia `data-page` JSON `props.url`).
+     *
+     * @param  callable(string, array<int, string>): ?string  $fetcher
+     * @return array{url: string, quality: string, isM3U8: bool, referer: string}|null
+     */
+    protected function extractFiledonMp4(string $url, callable $fetcher, string $quality = '720p'): ?array
+    {
+        if (! preg_match('#https?://(?:www\.)?filedon\.co/(?:embed|view)/([A-Za-z0-9_-]{4,32})#i', $url, $m)) {
+            return null;
+        }
+
+        $embedUrl = 'https://filedon.co/embed/'.$m[1];
+        $html = $fetcher($embedUrl, ['Referer: https://filedon.co/']);
+        if ($html === null || $html === '') {
+            return null;
+        }
+
+        if (! preg_match('#data-page="([^"]+)"#i', $html, $pageMatch)) {
+            return null;
+        }
+
+        $data = json_decode(html_entity_decode($pageMatch[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), true);
+        $videoUrl = trim((string) ($data['props']['url'] ?? ''));
+        if ($videoUrl === '' || ! str_starts_with($videoUrl, 'http')) {
+            return null;
+        }
+
+        return [
+            'url' => $videoUrl,
+            'quality' => $quality !== '' ? $quality : '720p',
+            'isM3U8' => str_contains(strtolower($videoUrl), '.m3u8'),
+            'referer' => 'https://filedon.co/',
+        ];
+    }
+
+    /**
+     * Follow a single `link.desustream.com/?id=...` 302 redirect to resolve a
+     * direct Pixeldrain 720p/1080p MP4 endpoint.
+     *
+     * @return array{url: string, quality: string, isM3U8: bool, referer: null}|null
+     */
+    protected function extractDesustreamPixeldrain(string $redirectUrl, string $quality = '720p'): ?array
+    {
+        if (! str_contains(strtolower($redirectUrl), 'desustream.com/')) {
+            return null;
+        }
+
+        $ch = curl_init($redirectUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HEADER => true,
+            CURLOPT_NOBODY => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => 4,
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        ]);
+        $headers = curl_exec($ch);
+        $location = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        curl_close($ch);
+
+        if ($location === '' && is_string($headers) && preg_match('/^Location:\s*(\S+)/im', $headers, $lm)) {
+            $location = trim($lm[1]);
+        }
+
+        if ($location === '' || ! str_contains(strtolower($location), 'pixeldrain.com/')) {
+            return null;
+        }
+
+        return $this->extractPixeldrainMp4($location, $quality);
+    }
+
+    /**
+     * Extract 720p GoogleVideo MP4 (`itag=22`) from an Otakudesu OndesuHD embed page.
+     *
+     * @param  callable(string, array<int, string>): ?string  $fetcher
+     * @return array<int, array{url: string, quality: string, isM3U8: bool, referer: null}>
+     */
+    protected function extractOndesuHdMp4s(string $embedUrl, callable $fetcher, string $referer = 'https://otakudesu.show/'): array
+    {
+        $html = $fetcher($embedUrl, ['Referer: '.$referer]);
+        if ($html === null || $html === '') {
+            return [];
+        }
+
+        $decoded = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $decoded = str_replace(['\\u003d', '\\u0026', '\\/', '\\"'], ['=', '&', '/', '"'], $decoded);
+
+        if (! preg_match_all('#https://[^"\'\\\\\s<>]+googlevideo\.com/videoplayback\?[^"\'\\\\\s<>]+#i', $decoded, $matches)) {
+            return [];
+        }
+
+        $out = [];
+        $seenQualities = [];
+        foreach ($matches[0] as $rawUrl) {
+            $u = trim((string) $rawUrl);
+            if ($u === '') {
+                continue;
+            }
+            $itag = 0;
+            if (preg_match('/[?&]itag=(\d+)/i', $u, $im)) {
+                $itag = (int) $im[1];
+            }
+            $quality = $this->bloggerItagQuality($itag);
+            if (isset($seenQualities[$quality])) {
+                continue;
+            }
+            $seenQualities[$quality] = true;
+            $out[] = [
+                'url' => $u,
+                'quality' => $quality,
+                'isM3U8' => false,
+                'referer' => null,
+            ];
+        }
+
+        usort($out, fn ($a, $b) => $this->embedQualityRank($b['quality']) <=> $this->embedQualityRank($a['quality']));
+
+        return $out;
+    }
+
+    /**
      * Extract direct HLS (.m3u8) stream from play.xtwap.top/hls.php?link=...
      * (used by AnimeIndo / Sankavollerei stream API).
      *

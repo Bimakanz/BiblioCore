@@ -373,9 +373,13 @@ $headers = ['Accept: application/json'];
         // work even when every soft-sub provider is missing an English track.
         // Dub requests are skipped because all hardsub libraries are sub-only.
         if (empty($byNumber) && $audio === 'sub') {
-            foreach (['animeheaven', 'nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $source) {
+            foreach (['anipm', 'animeheaven', 'nontonanime', 'sankavollerei', 'wajik', 'nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'] as $source) {
                 $list = match ($source) {
+                    'anipm' => $this->extra->aniPmEpisodes($anilistId, $anime ?? []),
                     'animeheaven' => $this->extra->animeHeavenEpisodes($anime ?? [], $anilistId),
+                    'nontonanime' => $this->extra->nontonAnimeEpisodes($anime ?? []),
+                    'sankavollerei' => $this->extra->sankavollereiEpisodes($anime ?? []),
+                    'wajik' => $this->extra->wajikOploverzEpisodes($anime ?? []),
                     'nimegami' => $this->extra->nimegamiEpisodes($anime ?? []),
                     'oploverz' => $this->extra->oploverzEpisodes($anime ?? []),
                     'otakudesu' => $this->extra->otakudesuEpisodes($anime ?? []),
@@ -559,9 +563,12 @@ $headers = ['Accept: application/json'];
             && ! str_starts_with($reference, 'ak|')
             && ! str_starts_with($reference, 'aa|')
             && ! str_starts_with($reference, 'kh|')
+            && ! str_starts_with($reference, 'ap|')
             && ! str_starts_with($reference, 'ag|')
             && ! str_starts_with($reference, 'ah|')
+            && ! str_starts_with($reference, 'na|')
             && ! str_starts_with($reference, 'sk|')
+            && ! str_starts_with($reference, 'wo|')
             && ! str_starts_with($reference, 'ab|')
             && ! str_starts_with($reference, 'ng|')
             && ! str_starts_with($reference, 'op|')
@@ -584,12 +591,18 @@ $headers = ['Accept: application/json'];
             $stream = $this->extra->allAnimeStream($reference);
         } elseif (str_starts_with($reference, 'kh|')) {
             $stream = $this->extra->kuhiStream($reference);
+        } elseif (str_starts_with($reference, 'ap|')) {
+            $stream = $this->extra->aniPmStream($reference);
         } elseif (str_starts_with($reference, 'ag|')) {
             $stream = $this->extra->animeGGStream($reference);
         } elseif (str_starts_with($reference, 'ah|')) {
             $stream = $this->extra->animeHeavenStream($reference);
+        } elseif (str_starts_with($reference, 'na|')) {
+            $stream = $this->extra->nontonAnimeStream($reference);
         } elseif (str_starts_with($reference, 'sk|')) {
             $stream = $this->extra->sankavollereiStream($reference);
+        } elseif (str_starts_with($reference, 'wo|')) {
+            $stream = $this->extra->wajikOploverzStream($reference);
         } elseif (str_starts_with($reference, 'ab|')) {
             $stream = $this->extra->anoBoyStream($reference);
         } elseif (str_starts_with($reference, 'ng|')) {
@@ -791,45 +804,61 @@ $headers = ['Accept: application/json'];
         }
 
         $titles = Cache::get("anime_titles_{$anilistId}");
-        if (! is_array($titles) || empty($titles)) {
-            return null;
-        }
+        $hasTitles = is_array($titles) && ! empty($titles);
 
         $expectedEpisodes = (int) Cache::get("anime_ep_count_{$anilistId}", 0);
-        $anime = [
+        $anime = $hasTitles ? [
             'title' => (string) ($titles[0] ?? ''),
             'altTitles' => array_values(array_slice($titles, 1)),
             'episodes' => $expectedEpisodes > 0 ? $expectedEpisodes : null,
-        ];
+        ] : [];
 
         if ($source === 'animeheaven') {
-            // Try AnimeGG first: multi-quality 360p/480p/720p/1080p burned-in EN
-            // and much faster than AnimeHeaven's single-quality gate.
-            $stream = $this->extra->animeGGStreamFor($anime, $number);
+            // 1. Ani.pm (`anipm.pk` channel=subhard): 1080p burned-in EN HLS
+            // keyed directly by AniList ID (covers modern + classic titles).
+            $stream = $this->extra->aniPmStreamFor($anilistId, $number, $anime);
             if (is_array($stream) && in_array($stream['kind'] ?? '', ['mp4', 'hls'], true) && ! empty($stream['sources'])) {
                 return $stream;
             }
 
-            $stream = $this->extra->animeHeavenStreamFor($anime, $number);
+            if (! $hasTitles) {
+                return null;
+            }
 
-            return is_array($stream) && ($stream['kind'] ?? '') === 'mp4' ? $stream : null;
+            // 2. Fast AnimeHeaven MP4 fallback.
+            $stream = $this->extra->animeHeavenStreamFor($anime, $number);
+            if (is_array($stream) && ($stream['kind'] ?? '') === 'mp4' && ! empty($stream['sources'])) {
+                return $stream;
+            }
+
+            // 3. Last-resort AnimeGG multi-quality MP4.
+            $stream = $this->extra->animeGGStreamFor($anime, $number);
+
+            return is_array($stream) && in_array($stream['kind'] ?? '', ['mp4', 'hls'], true) && ! empty($stream['sources']) ? $stream : null;
+        }
+
+        if (! $hasTitles) {
+            return null;
         }
 
         if ($source === 'id') {
-            // Walk Indonesian burned-in libraries within a tight time budget
-            // starting with the fastest, non-Cloudflare multi-quality APIs
-            // (Sankavollerei, AnoBoy, Oploverz) before slower scrapers.
-            // Prefer HD (>= 720p) or direct HLS.
+            // Walk Indonesian burned-in libraries within a tight time budget,
+            // prioritizing zero-quota 720p/1080p HD sources first:
+            //   NontonAnime (720p direct MP4) -> Sankavollerei (Winbu 1080p/720p,
+            //   Otakudesu 1080p/720p, Samehadaku, AnimeKompi, Stream) -> Wajik
+            //   Oploverz (720p Filedon) -> AnoBoy -> direct mirrors.
             $deadline = microtime(true) + 14.0;
             $bestStream = null;
             $bestHeight = -1;
 
-            foreach (['sankavollerei', 'anoboy', 'oploverz', 'nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu'] as $idx => $idSource) {
+            foreach (['nontonanime', 'sankavollerei', 'wajik', 'anoboy', 'oploverz', 'nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu'] as $idx => $idSource) {
                 if ($idx > 0 && microtime(true) >= $deadline) {
                     break;
                 }
                 $stream = match ($idSource) {
+                    'nontonanime' => $this->extra->nontonAnimeStreamFor($anime, $number),
                     'sankavollerei' => $this->extra->sankavollereiStreamFor($anime, $number),
+                    'wajik' => $this->extra->wajikOploverzStreamFor($anime, $number),
                     'anoboy' => $this->extra->anoBoyStreamFor($anime, $number),
                     'oploverz' => $this->extra->oploverzStreamFor($anime, $number),
                     'nimegami' => $this->extra->nimegamiStreamFor($anime, $number),
@@ -842,15 +871,17 @@ $headers = ['Accept: application/json'];
                     continue;
                 }
 
-                if (($stream['kind'] ?? '') === 'hls') {
-                    return $stream;
-                }
-
                 $maxHeight = 0;
                 foreach ($stream['sources'] as $srcItem) {
                     if (preg_match('/(\d{3,4})/', (string) ($srcItem['quality'] ?? ''), $qm)) {
                         $maxHeight = max($maxHeight, (int) $qm[1]);
                     }
+                }
+
+                // Treat low-res AnimeIndo HLS (xtwap) as SD (~480p) so HD 720p/1080p
+                // sources are still checked before falling back to it.
+                if (($stream['kind'] ?? '') === 'hls' && $maxHeight === 0) {
+                    $maxHeight = ($stream['server'] ?? '') === 'sankavollerei-stream' ? 480 : 720;
                 }
 
                 if ($maxHeight >= 720) {
@@ -866,9 +897,11 @@ $headers = ['Accept: application/json'];
             return $bestStream;
         }
 
-        if (in_array($source, ['sankavollerei', 'anoboy', 'nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'], true)) {
+        if (in_array($source, ['nontonanime', 'sankavollerei', 'wajik', 'anoboy', 'nimegami', 'oploverz', 'otakudesu', 'animasu', 'kuramanime', 'samehadaku'], true)) {
             $stream = match ($source) {
+                'nontonanime' => $this->extra->nontonAnimeStreamFor($anime, $number),
                 'sankavollerei' => $this->extra->sankavollereiStreamFor($anime, $number),
+                'wajik' => $this->extra->wajikOploverzStreamFor($anime, $number),
                 'anoboy' => $this->extra->anoBoyStreamFor($anime, $number),
                 'nimegami' => $this->extra->nimegamiStreamFor($anime, $number),
                 'oploverz' => $this->extra->oploverzStreamFor($anime, $number),
@@ -1114,7 +1147,7 @@ $headers = ['Accept: application/json'];
         }
         $episodeNumber = max(1, $episodeNumber);
         $keyPart = $anilistId > 0 ? (string) $anilistId : md5((string) ($anime['id'] ?? $anime['title'] ?? ''));
-        $cacheKey = "anime_avail_modes_v3_{$keyPart}_{$episodeNumber}";
+        $cacheKey = "anime_avail_modes_v4_{$keyPart}_{$episodeNumber}";
 
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && ! empty($cached)) {
@@ -1142,7 +1175,7 @@ $headers = ['Accept: application/json'];
                 $enDeadline = microtime(true) + 6.0;
                 $foundEn = false;
                 try {
-                    if ($hasEpisode($this->extra->animeGGEpisodes($anime), $episodeNumber)) {
+                    if ($hasEpisode($this->extra->aniPmEpisodes($anilistId, $anime), $episodeNumber)) {
                         $foundEn = true;
                     }
                 } catch (\Throwable $e) {
@@ -1155,19 +1188,29 @@ $headers = ['Accept: application/json'];
                     } catch (\Throwable $e) {
                     }
                 }
+                if (! $foundEn && microtime(true) < $enDeadline) {
+                    try {
+                        if ($hasEpisode($this->extra->animeGGEpisodes($anime), $episodeNumber)) {
+                            $foundEn = true;
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                }
                 if ($foundEn) {
                     $available[] = $mode;
                 }
             } elseif ($modeId === 'id') {
                 $idDeadline = microtime(true) + 8.0;
                 $foundId = false;
-                foreach (['sankavollerei', 'anoboy', 'oploverz', 'nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu'] as $idx => $idSource) {
+                foreach (['nontonanime', 'sankavollerei', 'wajik', 'anoboy', 'oploverz', 'nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu'] as $idx => $idSource) {
                     if ($idx > 0 && microtime(true) >= $idDeadline) {
                         break;
                     }
                     try {
                         $eps = match ($idSource) {
+                            'nontonanime' => $this->extra->nontonAnimeEpisodes($anime),
                             'sankavollerei' => $this->extra->sankavollereiEpisodes($anime),
+                            'wajik' => $this->extra->wajikOploverzEpisodes($anime),
                             'anoboy' => $this->extra->anoBoyEpisodes($anime),
                             'oploverz' => $this->extra->oploverzEpisodes($anime),
                             'nimegami' => $this->extra->nimegamiEpisodes($anime),
@@ -1205,7 +1248,7 @@ $headers = ['Accept: application/json'];
         if ($anilistId <= 0 || $episodeNumber < 1 || $failedModeId === '') {
             return;
         }
-        $cacheKey = "anime_avail_modes_v3_{$anilistId}_{$episodeNumber}";
+        $cacheKey = "anime_avail_modes_v4_{$anilistId}_{$episodeNumber}";
         $cached = Cache::get($cacheKey);
         if (! is_array($cached) || empty($cached)) {
             return;

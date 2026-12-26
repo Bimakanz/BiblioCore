@@ -35,7 +35,7 @@ class OtakudesuSource
 
     public function __construct(?string $base = null)
     {
-        $configured = $base ?? (string) env('OTAKUDESU_URL', 'https://otakudesu.blog');
+        $configured = $base ?? (string) env('OTAKUDESU_URL', 'https://otakudesu.show');
         $configured = trim($configured);
         $this->base = $configured === '' ? null : rtrim($configured, '/');
     }

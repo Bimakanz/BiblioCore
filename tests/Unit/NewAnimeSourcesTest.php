@@ -3,8 +3,11 @@
 namespace Tests\Unit;
 
 use App\Services\Anime\AnimeGGSource;
+use App\Services\Anime\AniPmSource;
 use App\Services\Anime\AnoBoySource;
+use App\Services\Anime\Concerns\MatchesTitles;
 use App\Services\Anime\Concerns\ResolvesVideoEmbeds;
+use App\Services\Anime\NontonAnimeSource;
 use App\Services\Anime\ZokoAnimeSource;
 use Tests\TestCase;
 
@@ -104,5 +107,85 @@ HTML;
         $this->assertTrue($xtwap['isM3U8'] ?? false);
         $this->assertSame('https://hls.xtwap.top/video/data/abc/index.m3u8', $xtwap['url'] ?? null);
         $this->assertSame('https://play.xtwap.top/', $xtwap['referer'] ?? null);
+    }
+
+    public function test_anipm_extracts_settlar_embed_token(): void
+    {
+        $source = new AniPmSource();
+        $token = $source->extractEmbedToken('https://embed.settlar.io/embed/v1?t=eyJhbGciOiJ0ZXN0In0.sig&lang=en');
+
+        $this->assertSame('eyJhbGciOiJ0ZXN0In0.sig', $token);
+        $this->assertNull($source->extractEmbedToken('https://embed.settlar.io/embed/v1'));
+    }
+
+    public function test_nontonanime_parses_multi_quality_and_stream_v2_payloads(): void
+    {
+        $source = new NontonAnimeSource();
+        $multiPayload = base64_encode(json_encode([
+            ['html' => '360p', 'url' => 'https://mystorageindo.com/ep1_360p.mp4'],
+            ['html' => '720p', 'url' => 'https://mystorageindo.com/ep1_720p.mp4'],
+            ['html' => '480p', 'url' => 'https://mystorageindo.com/ep1_480p.mp4'],
+        ]));
+        $v2Payload = base64_encode('https://storage.animekita.org/ro/ep1_1080p.mp4');
+
+        $html = '<button data-url="https://yoredesu.blogspot.com/?type=multi&amp;link=' . urlencode($multiPayload) . '">S1</button>'
+            . '<button data-url="https://nontonanime.id/stream/v2/' . $v2Payload . '">S2</button>';
+
+        $sources = $source->parseEpisodeSources($html);
+
+        $this->assertCount(4, $sources);
+        $this->assertSame(['1080p', '720p', '480p', '360p'], array_column($sources, 'quality'));
+        $this->assertSame('https://storage.animekita.org/ro/ep1_1080p.mp4', $sources[0]['url']);
+        $this->assertSame('https://mystorageindo.com/ep1_720p.mp4', $sources[1]['url']);
+        $this->assertNull($sources[1]['referer']);
+    }
+
+    public function test_resolves_video_embeds_extracts_filedon_and_ondesuhd(): void
+    {
+        $harness = new class
+        {
+            use ResolvesVideoEmbeds;
+
+            public function filedon(string $url, string $html): ?array
+            {
+                return $this->extractFiledonMp4($url, fn () => $html, '720p');
+            }
+
+            public function ondesu(string $html): array
+            {
+                return $this->extractOndesuHdMp4s('https://desustream.net/dstream/ondesu/new/hd/index.php?id=1', fn () => $html);
+            }
+        };
+
+        $pageJson = htmlspecialchars(json_encode(['props' => ['url' => 'https://r2.filedon.co/video/ep1_720p.mp4?sig=abc']]), ENT_QUOTES);
+        $fd = $harness->filedon('https://filedon.co/view/K9RhHNwVZp', '<div id="app" data-page="' . $pageJson . '"></div>');
+        $this->assertSame('https://r2.filedon.co/video/ep1_720p.mp4?sig=abc', $fd['url'] ?? null);
+        $this->assertSame('720p', $fd['quality'] ?? null);
+        $this->assertSame('https://filedon.co/', $fd['referer'] ?? null);
+
+        $ondesu = $harness->ondesu('var src = "https://rr3.googlevideo.com/videoplayback?id=abc\\u0026itag=22";');
+        $this->assertCount(1, $ondesu);
+        $this->assertSame('720p', $ondesu[0]['quality']);
+        $this->assertNull($ondesu[0]['referer']);
+    }
+
+    public function test_matches_titles_puts_symbol_cleaned_titles_first(): void
+    {
+        $harness = new class
+        {
+            use MatchesTitles;
+
+            public function candidates(array $anime): array
+            {
+                return $this->titleCandidates($anime, 4);
+            }
+        };
+
+        $lucky = $harness->candidates(['title' => 'Lucky☆Star', 'altTitles' => ['らき☆すた']]);
+        $this->assertSame('Lucky Star', $lucky[0]);
+        $this->assertSame('Lucky☆Star', $lucky[1]);
+
+        $hxh = $harness->candidates(['title' => 'Hunter × Hunter']);
+        $this->assertSame('Hunter x Hunter', $hxh[0]);
     }
 }

@@ -1346,7 +1346,7 @@
             if (!modeWrap || !modeDropdown || audioValue === 'dub') return;
             const targetEp = EPISODE_NUMBER;
             try {
-                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(targetEp) + '&v=3');
+                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(targetEp) + '&v=4');
                 if (!res.ok || targetEp !== EPISODE_NUMBER) return;
                 const data = await res.json();
                 if (targetEp !== EPISODE_NUMBER) return;
@@ -2328,8 +2328,14 @@
                 loadAvailableModes();
                 return;
             }
-            buildSubtitleOptions(data.subtitles || []);
+            buildSubtitleOptions(data.hardSub ? [] : (data.subtitles || []));
             attachSource(data.source.url, seq);
+            if (data.hardSub) {
+                subtitleDropdown.btn.disabled = true;
+                subtitleDropdown.btn.title = 'Subtitles are built into this video';
+                const subLabel = document.getElementById('subtitleBtnLabel');
+                if (subLabel) subLabel.textContent = burnedInLabel(data.hardSubLang);
+            }
             loadSkipTimes();
             loadAvailableModes();
         }

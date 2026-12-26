@@ -36,7 +36,7 @@ class SamehadakuSource
 
     public function __construct()
     {
-        $base = trim((string) env('SAMEHADAKU_URL', 'https://v2.samehadaku.how'));
+        $base = trim((string) env('SAMEHADAKU_URL', 'https://samehadaku.casa'));
         $this->base = $base === '' ? null : rtrim($base, '/');
     }
 

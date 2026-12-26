@@ -36,7 +36,7 @@ class AnimasuSource
 
     public function __construct()
     {
-        $base = trim((string) env('ANIMASU_URL', 'https://animasu.love'));
+        $base = trim((string) env('ANIMASU_URL', 'https://v21.animasu.dog'));
         $this->base = $base === '' ? null : rtrim($base, '/');
     }
 
