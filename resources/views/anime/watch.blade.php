@@ -38,6 +38,8 @@
                     </svg>
                     <video id="player" class="aspect-video w-full bg-black block" crossorigin="anonymous" playsinline
                            poster="{{ $anime['bannerUrl'] ?: $anime['coverUrl'] }}"></video>
+                    <canvas id="anime4kCanvas" aria-hidden="true"
+                            class="pointer-events-none absolute inset-0 z-[1] hidden h-full w-full object-contain bg-black"></canvas>
 
                     {{-- Custom HTML Subtitle Overlay (crisp anime typography, zero browser black box) --}}
                     <div id="subOverlay" class="sub-overlay sub-style-clean sub-size-md" aria-live="polite" aria-atomic="true"></div>
@@ -542,9 +544,10 @@
                                 </button>
                                 <div id="sharpMenu" class="pill-menu pill-menu-right hidden" role="listbox">
                                     <button type="button" class="pill-option is-active" data-value="off">Off</button>
-                                    <button type="button" class="pill-option" data-value="soft">Soft</button>
+                                    <button type="button" class="pill-option" data-value="a4k-fast">Anime4K · Fast</button>
+                                    <button type="button" class="pill-option" data-value="a4k-hq">Anime4K · HQ</button>
                                     <button type="button" class="pill-option" data-value="crisp">Crisp</button>
-                                    <button type="button" class="pill-option" data-value="vivid">Vivid</button>
+                                    <button type="button" class="pill-option" data-value="soft">Soft</button>
                                     <div class="my-1.5 border-t border-[#efe7d6]"></div>
                                     <button type="button" id="sharpFsToggleBtn" role="switch" aria-checked="false"
                                             class="flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2 text-left text-xs font-medium text-[#4c5b54] transition-colors hover:bg-[#f6f1e8] hover:text-[#172a37]">
@@ -753,6 +756,21 @@
         #player.video-sharp-soft-lite { filter: contrast(1.06) saturate(1.07); }
         #player.video-sharp-crisp-lite { filter: contrast(1.12) saturate(1.12) brightness(1.01); }
         #player.video-sharp-vivid-lite { filter: contrast(1.18) saturate(1.18) brightness(1.02); }
+
+        /* WebGL Anime4K canvas overlay: keeps <video> decoding at full framerate while rendering upscaled frames */
+        #playerWrap.a4k-active #player { opacity: 0; }
+        #playerWrap.a4k-active #anime4kCanvas { display: block; }
+        #playerWrap.is-embed #anime4kCanvas { display: none !important; }
+        #playerWrap:fullscreen #anime4kCanvas,
+        #playerWrap:-webkit-full-screen #anime4kCanvas {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        #playerWrap.fs-pulling #anime4kCanvas { will-change: transform; }
+        #playerWrap.fs-pull-spring #anime4kCanvas {
+            transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease;
+        }
 
         .sharp-fs-switch {
             position: relative;
@@ -1238,11 +1256,15 @@
         let modeDropdown = null;
         let autoNextEnabled = true;
         let autoSkipEnabled = false;
-        const SHARP_LABELS = { off: 'Off', soft: 'Soft', crisp: 'Crisp', vivid: 'Vivid' };
+        const SHARP_LABELS = { off: 'Off', soft: 'Soft', crisp: 'Crisp', 'a4k-fast': 'Anime4K', 'a4k-hq': 'Anime4K HQ' };
         let sharpPref = 'off';
         let sharpFsOnly = false;
         let sharpDropdownRef = null;
         let playMode = 'hls';
+        let anime4kEngine = null;
+        let anime4kLoading = false;
+        let anime4kCorsBlocked = false;
+        const anime4kCanvasEl = document.getElementById('anime4kCanvas');
         const isSafariOnly = /AppleWebKit/i.test(navigator.userAgent || '') && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS/i.test(navigator.userAgent || '');
         try {
             const rawQ = parseInt(localStorage.getItem('biblioanime_quality_h') || '-1', 10);
@@ -1543,23 +1565,98 @@
             applySubtitle(parseInt(v, 10));
         });
 
-        // Real-time anime sharpness & clarity (GPU SVG unsharp mask, video only)
+        // Real-time anime upscaler: lazy WebGL Anime4K + SVG Unsharp Mask fallback
         function sharpDisplayText() {
             const base = SHARP_LABELS[sharpPref] || 'Off';
             return (sharpPref !== 'off' && sharpFsOnly) ? (base + ' · FS') : base;
         }
 
-        function applyVideoSharpness() {
+        function setSvgSharpClass(mode) {
             if (!video) return;
-            const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-            const effective = (playMode !== 'embed' && sharpPref !== 'off' && (!sharpFsOnly || inFs)) ? sharpPref : 'off';
-
             video.classList.remove(
                 'video-sharp-soft', 'video-sharp-crisp', 'video-sharp-vivid',
                 'video-sharp-soft-lite', 'video-sharp-crisp-lite', 'video-sharp-vivid-lite'
             );
-            if (effective !== 'off') {
-                video.classList.add('video-sharp-' + effective + (isSafariOnly ? '-lite' : ''));
+            if (mode === 'soft' || mode === 'crisp' || mode === 'vivid') {
+                video.classList.add('video-sharp-' + mode + (isSafariOnly ? '-lite' : ''));
+            }
+        }
+
+        function setAnime4kActiveClass(active) {
+            const wrap = document.getElementById('playerWrap');
+            if (wrap) wrap.classList.toggle('a4k-active', !!active);
+        }
+
+        function stopAnime4k() {
+            if (anime4kEngine) {
+                try { anime4kEngine.stop(); } catch (e) {}
+            }
+            setAnime4kActiveClass(false);
+        }
+
+        function applyVideoSharpness() {
+            if (!video) return;
+            const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            const inPip = !!document.pictureInPictureElement;
+            const effective = (playMode !== 'embed' && !inPip && sharpPref !== 'off' && (!sharpFsOnly || inFs)) ? sharpPref : 'off';
+
+            if (effective === 'a4k-fast' || effective === 'a4k-hq') {
+                const a4kMode = effective === 'a4k-hq' ? 'hq' : 'fast';
+                const fallbackSvg = effective === 'a4k-hq' ? 'vivid' : 'crisp';
+
+                if (anime4kCorsBlocked || !anime4kCanvasEl || typeof window.loadAnime4K !== 'function') {
+                    stopAnime4k();
+                    setSvgSharpClass(fallbackSvg);
+                } else {
+                    setSvgSharpClass('off');
+                    const bootEngine = function (EngineClass) {
+                        // Re-verify preference didn't change while lazy chunk loaded
+                        const curInFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+                        const stillA4k = playMode !== 'embed' && !document.pictureInPictureElement
+                            && (sharpPref === 'a4k-fast' || sharpPref === 'a4k-hq')
+                            && (!sharpFsOnly || curInFs);
+                        if (!stillA4k) {
+                            stopAnime4k();
+                            return;
+                        }
+                        const targetPreset = sharpPref === 'a4k-hq' ? 'hq' : 'fast';
+                        if (!anime4kEngine) {
+                            anime4kEngine = new EngineClass(video, anime4kCanvasEl, {
+                                onActiveChange: function (active) {
+                                    setAnime4kActiveClass(active);
+                                },
+                                onFallback: function (reason) {
+                                    if (reason === 'cors') anime4kCorsBlocked = true;
+                                    setAnime4kActiveClass(false);
+                                    if (sharpPref === 'a4k-fast' || sharpPref === 'a4k-hq') {
+                                        setSvgSharpClass(sharpPref === 'a4k-hq' ? 'vivid' : 'crisp');
+                                    }
+                                },
+                            });
+                        }
+                        anime4kEngine.start(targetPreset);
+                    };
+
+                    if (anime4kEngine) {
+                        anime4kEngine.start(a4kMode);
+                    } else if (!anime4kLoading) {
+                        anime4kLoading = true;
+                        window.loadAnime4K().then(function (mod) {
+                            anime4kLoading = false;
+                            if (mod && typeof mod.Anime4KEngine === 'function') {
+                                bootEngine(mod.Anime4KEngine);
+                            } else {
+                                setSvgSharpClass(fallbackSvg);
+                            }
+                        }).catch(function () {
+                            anime4kLoading = false;
+                            setSvgSharpClass(fallbackSvg);
+                        });
+                    }
+                }
+            } else {
+                stopAnime4k();
+                setSvgSharpClass(effective);
             }
 
             const lbl = document.getElementById('sharpBtnLabel');
@@ -1574,7 +1671,8 @@
         }
 
         function setSharpPref(next, announce) {
-            if (next !== 'off' && next !== 'soft' && next !== 'crisp' && next !== 'vivid') return;
+            if (next === 'vivid') next = 'a4k-fast';
+            if (next !== 'off' && next !== 'soft' && next !== 'crisp' && next !== 'a4k-fast' && next !== 'a4k-hq') return;
             sharpPref = next;
             try { localStorage.setItem('biblioanime_sharp', sharpPref); } catch (e) {}
             if (sharpDropdownRef) sharpDropdownRef.setActive(sharpPref);
@@ -1592,8 +1690,9 @@
 
         (function () {
             try {
-                const sp = localStorage.getItem('biblioanime_sharp');
-                if (sp === 'off' || sp === 'soft' || sp === 'crisp' || sp === 'vivid') sharpPref = sp;
+                let sp = localStorage.getItem('biblioanime_sharp');
+                if (sp === 'vivid') sp = 'a4k-fast';
+                if (sp === 'off' || sp === 'soft' || sp === 'crisp' || sp === 'a4k-fast' || sp === 'a4k-hq') sharpPref = sp;
                 if (localStorage.getItem('biblioanime_sharp_fs') === '1') sharpFsOnly = true;
             } catch (e) {}
 
@@ -2879,6 +2978,9 @@
             // HLS segments are fetched by hls.js through XHR and our own proxy,
             // so the element keeps the anonymous CORS mode it was built with.
             video.setAttribute('crossorigin', 'anonymous');
+            anime4kCorsBlocked = false;
+            if (anime4kEngine) anime4kEngine.resetCorsState();
+            applyVideoSharpness();
             mp4Failed = false;
             video.style.visibility = '';
             // A previous hard-subtitled file may have disabled these.
@@ -3062,12 +3164,22 @@
             stopEmbedClock();
             const oldFrame = document.getElementById('embedFrame');
             if (oldFrame) oldFrame.remove();
-            // The Samehadaku CDN sends no Access-Control-Allow-Origin (the
-            // AnimeHeaven file is proxied through our own origin for the same
-            // reason), so with crossorigin="anonymous" the browser refuses the
-            // file and the player stays black at 0:00. The native element must
-            // fetch it as an ordinary media resource.
-            video.removeAttribute('crossorigin');
+            // Same-origin proxied MP4s (and our CORS-enabled media-proxy worker)
+            // support WebGL Anime4K with crossorigin="anonymous"; direct third-party
+            // MP4 CDNs without ACAO omit crossorigin and gracefully fall back to SVG.
+            const isCorsSafeMp4 = typeof src === 'string' && (
+                src.startsWith('/')
+                || src.startsWith(location.origin + '/')
+                || src.indexOf('/file?t=') !== -1
+            );
+            if (isCorsSafeMp4) {
+                video.setAttribute('crossorigin', 'anonymous');
+            } else {
+                video.removeAttribute('crossorigin');
+            }
+            anime4kCorsBlocked = false;
+            if (anime4kEngine) anime4kEngine.resetCorsState();
+            applyVideoSharpness();
             mp4Failed = false;
             pendingMp4Switch = null;
             video.style.visibility = '';
@@ -4478,9 +4590,10 @@
                 hudSettingsSubTitle.textContent = 'Sharpness';
                 [
                     { val: 'off', label: 'Off — Original' },
-                    { val: 'soft', label: 'Soft — Subtle (720p–1080p)' },
-                    { val: 'crisp', label: 'Crisp — Clear lines (480p–720p)' },
-                    { val: 'vivid', label: 'Vivid — Strong HD boost' },
+                    { val: 'a4k-fast', label: 'Anime4K · Fast (Mobile & Laptop)' },
+                    { val: 'a4k-hq', label: 'Anime4K · HQ (Best lines)' },
+                    { val: 'crisp', label: 'Crisp — Light filter' },
+                    { val: 'soft', label: 'Soft — Subtle filter' },
                 ].forEach(function (preset) {
                     addOption(preset.label, sharpPref === preset.val, function () {
                         setSharpPref(preset.val, true);
@@ -4767,6 +4880,10 @@
                 video.style.transform = '';
                 video.style.borderRadius = '';
             }
+            if (anime4kCanvasEl) {
+                anime4kCanvasEl.style.transform = '';
+                anime4kCanvasEl.style.borderRadius = '';
+            }
             if (subOverlayElRef) {
                 subOverlayElRef.style.transform = '';
             }
@@ -4889,6 +5006,10 @@
                         video.style.transform = tf;
                         video.style.borderRadius = radius.toFixed(1) + 'px';
                     }
+                    if (anime4kCanvasEl) {
+                        anime4kCanvasEl.style.transform = tf;
+                        anime4kCanvasEl.style.borderRadius = radius.toFixed(1) + 'px';
+                    }
                     if (subOverlayElRef) {
                         subOverlayElRef.style.transform = tf;
                     }
@@ -5007,8 +5128,19 @@
             } catch (e) {}
             paintTimeline(); paintTimelineMarkers(); nudgePastStartGap();
         });
-        video.addEventListener('loadeddata', function () { nudgePastStartGap(); });
-        video.addEventListener('seeked', function () { nudgePastStartGap(); });
+        video.addEventListener('loadeddata', function () {
+            nudgePastStartGap();
+            if (anime4kEngine && anime4kEngine.running) anime4kEngine.renderSingleFrame();
+        });
+        video.addEventListener('seeked', function () {
+            nudgePastStartGap();
+            if (anime4kEngine && anime4kEngine.running) anime4kEngine.renderSingleFrame();
+        });
+        video.addEventListener('enterpictureinpicture', applyVideoSharpness);
+        video.addEventListener('leavepictureinpicture', applyVideoSharpness);
+        window.addEventListener('resize', function () {
+            if (anime4kEngine && anime4kEngine.running) anime4kEngine.renderSingleFrame();
+        });
         video.addEventListener('durationchange', function () { paintTimeline(); paintTimelineMarkers(); });
         video.addEventListener('volumechange', paintVolume);
         video.addEventListener('waiting', function () {

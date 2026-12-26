@@ -698,6 +698,9 @@ class AnimeTest extends TestCase
             ->assertSee('id="animeSharpenSoft"', false)
             ->assertSee('id="animeSharpenCrisp"', false)
             ->assertSee('id="animeSharpenVivid"', false)
+            ->assertSee('id="anime4kCanvas"', false)
+            ->assertSee('data-value="a4k-fast"', false)
+            ->assertSee('data-value="a4k-hq"', false)
             ->assertSee('id="hudSetSharpRow"', false)
             ->assertSee('id="sharpBtn"', false)
             ->assertSee('id="sharpFsToggleBtn"', false);

@@ -14,6 +14,7 @@ Alpine.data('biblioProfileSettings', biblioProfileSettings);
 window.Alpine = Alpine;
 window.renderLucideIcons = renderLucideIcons;
 window.setLucideIcon = setLucideIcon;
+window.loadAnime4K = () => import('./anime4k');
 
 Alpine.start();
 
