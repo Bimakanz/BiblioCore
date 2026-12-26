@@ -1346,7 +1346,7 @@
             if (!modeWrap || !modeDropdown || audioValue === 'dub') return;
             const targetEp = EPISODE_NUMBER;
             try {
-                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(targetEp));
+                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(targetEp) + '&v=3');
                 if (!res.ok || targetEp !== EPISODE_NUMBER) return;
                 const data = await res.json();
                 if (targetEp !== EPISODE_NUMBER) return;

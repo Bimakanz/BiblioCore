@@ -941,8 +941,12 @@ class AnimeController extends Controller
         $episode = max(1, (int) $request->query('n', 1));
         $modes = $this->streamProvider->availableModes($anime, $episode);
 
+        $cacheControl = count($modes) > 1
+            ? 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600'
+            : 'public, max-age=60, s-maxage=120';
+
         return response()->json(['modes' => $modes])
-            ->header('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
+            ->header('Cache-Control', $cacheControl);
     }
 
     /** Build an HMAC-signed, URL-safe token with expiry so proxy URLs work across stateless Vercel lambdas. */
