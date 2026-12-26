@@ -712,6 +712,13 @@ class AnimeController extends Controller
                 $imdbId = (string) ($crossIds['imdbId'] ?? '');
                 if ($imdbId !== '') {
                     $cachedTitles = Cache::get("anime_titles_{$numericId}");
+                    if (! is_array($cachedTitles) || empty($cachedTitles)) {
+                        $anime = $this->animeService->getDetail($id);
+                        if (is_array($anime) && ! empty($anime)) {
+                            $this->streamProvider->rememberTitles($anime);
+                            $cachedTitles = Cache::get("anime_titles_{$numericId}");
+                        }
+                    }
                     $titles = is_array($cachedTitles) ? $cachedTitles : [];
                     $expectedEps = (int) Cache::get("anime_ep_count_{$numericId}", 0);
                     $idTrack = $this->openSubtitles->indonesianTrackFor(
@@ -1217,7 +1224,7 @@ class AnimeController extends Controller
 
         $map = [
             'english' => 'en', 'eng' => 'en', 'en' => 'en',
-            'indonesian' => 'id', 'indonesia' => 'id', 'indo' => 'id', 'id' => 'id',
+            'indonesian' => 'id', 'bahasa indonesia' => 'id', 'indonesia' => 'id', 'indo' => 'id', 'ind' => 'id', 'id' => 'id',
             'arabic' => 'ar', 'ara' => 'ar', 'ar' => 'ar',
             'chinese' => 'zh', 'mandarin' => 'zh', 'cantonese' => 'zh', 'zho' => 'zh', 'chi' => 'zh', 'zh' => 'zh',
             'japanese' => 'ja', 'jpn' => 'ja', 'jp' => 'ja', 'ja' => 'ja',

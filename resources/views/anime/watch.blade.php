@@ -1591,7 +1591,7 @@
             const l = String(label || '').trim().toLowerCase();
             if (!l) return null;
             if (/^english\b|^eng$|^en$/.test(l)) return 'en';
-            if (/^indonesian\b|^indonesia\b|^indo$|^id$/.test(l)) return 'id';
+            if (/^indonesian\b|^bahasa\s+indonesia\b|^indonesia\b|^indo$|^ind$|^id$/.test(l)) return 'id';
             if (/^arabic\b|^ara$|^ar$/.test(l)) return 'ar';
             if (/^chinese\b|^mandarin\b|^cantonese\b|^zho$|^chi$|^zh$/.test(l)) return 'zh';
             if (/^japanese\b|^jpn$|^jp$|^ja$/.test(l)) return 'ja';
