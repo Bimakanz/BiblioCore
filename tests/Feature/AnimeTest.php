@@ -653,4 +653,47 @@ class AnimeTest extends TestCase
         $this->assertStringContainsString('/anime/proxy/file', $qualities[0]['url']);
         $this->assertStringContainsString('/anime/proxy/file', $qualities[1]['url']);
     }
+
+    public function test_watch_page_renders_player_ux_controls(): void
+    {
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('isUnplayable')->andReturn(false);
+            $mock->shouldReceive('getDetail')->andReturn([
+                'id' => 'al_1',
+                'anilistId' => 1,
+                'title' => 'Test Anime',
+                'altTitles' => [],
+                'coverUrl' => 'https://example.com/cover.jpg',
+                'bannerUrl' => 'https://example.com/banner.jpg',
+                'duration' => 24,
+                'format' => 'TV',
+                'status' => 'FINISHED',
+                'year' => 2024,
+                'score' => 8.5,
+                'description' => 'A test anime used to verify the upgraded watch player controls.',
+                'genres' => [],
+            ]);
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldReceive('dubAvailable')->andReturn(true);
+            $mock->shouldReceive('servers')->andReturn([]);
+            $mock->shouldReceive('rememberTitles')->andReturnNull();
+            $mock->shouldReceive('modes')->andReturn([
+                ['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false],
+                ['id' => 'animeheaven', 'label' => 'Burned-in · EN', 'lang' => 'en', 'hardSub' => true],
+            ]);
+        });
+
+        $this->get('/anime/al_1/watch?ep=watch%2Fkaa%2F1%2Fsub%2Fkaa-1&n=1')
+            ->assertOk()
+            ->assertSee('id="ctlSettingsBtn"', false)
+            ->assertSee('id="ctlSettingsMenu"', false)
+            ->assertSee('id="watchFavBtn"', false)
+            ->assertSee('id="shortcutsModal"', false)
+            ->assertSee('id="epViewGridBtn"', false)
+            ->assertSee('id="autoSkipToast"', false)
+            ->assertSee('id="ctlLockBtn"', false)
+            ->assertSee('id="holdSpeedPill"', false);
+    }
 }

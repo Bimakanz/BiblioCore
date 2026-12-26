@@ -7,9 +7,9 @@
         {{-- Breadcrumb --}}
         <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#84948a]">
             <a href="{{ route('anime.index') }}" class="hover:text-[#0f766e]">Anime</a>
-            <span class="text-sm" data-lucide="chevron-right"></span>
+            <span class="text-sm" data-lucide="chevron-right" aria-hidden="true"></span>
             <a href="{{ route('anime.show', ['id' => $anime['id']]) }}" class="hover:text-[#0f766e]">{{ $anime['title'] }}</a>
-            <span class="text-sm" data-lucide="chevron-right"></span>
+            <span class="text-sm" data-lucide="chevron-right" aria-hidden="true"></span>
             <span id="breadcrumbEpLabel" class="text-[#172a37]">Episode {{ $episodeNumber }}</span>
         </div>
 
@@ -37,15 +37,29 @@
                     </div>
 
                     {{-- Fullscreen swipe-down-to-exit hint pill --}}
-                    <div id="fsPullHint" class="pointer-events-none absolute top-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/70 px-3.5 py-1.5 text-xs font-bold text-white/95 opacity-0 backdrop-blur-md transition-opacity duration-150">
-                        <span class="text-sm leading-none" data-lucide="chevron-down"></span>
+                    <div id="fsPullHint" class="pointer-events-none absolute top-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/12 bg-[#0e1012]/90 px-3.5 py-1.5 text-xs font-semibold text-white/95 opacity-0 backdrop-blur-md transition-opacity duration-150">
+                        <span class="text-sm leading-none" data-lucide="chevron-down" aria-hidden="true"></span>
                         <span id="fsPullHintText">Swipe down to exit</span>
                     </div>
 
+                    {{-- Hold-to-2x speed pill (touch long-press) --}}
+                    <div id="holdSpeedPill" class="pointer-events-none absolute top-4 left-1/2 z-30 flex -translate-x-1/2 -translate-y-1 items-center gap-1.5 rounded-full border border-white/15 bg-[#0e1012]/90 px-3.5 py-1.5 text-xs font-bold text-white opacity-0 shadow-lg backdrop-blur-md transition-[opacity,transform] duration-150 tabular-nums">
+                        <span>2x</span>
+                        <span class="text-sm leading-none text-[#2dd4bf]" data-lucide="fast-forward" aria-hidden="true"></span>
+                    </div>
+
+                    {{-- Fullscreen screen-lock unlock pill (touch fullscreen only) --}}
+                    <button type="button" id="playerUnlockPill"
+                            class="hidden absolute top-5 left-1/2 z-[32] -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-[#0e1012]/92 px-4 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur-md transition-[opacity,transform] duration-150 active:scale-95"
+                            aria-label="Unlock screen controls">
+                        <span class="text-sm leading-none text-[#2dd4bf]" data-lucide="lock-open" aria-hidden="true"></span>
+                        <span>Tap to unlock</span>
+                    </button>
+
                     {{-- Center momentary action feedback (pure large icon, no dark box) --}}
-                    <div id="playerFeedback" class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0 scale-90 transition-all duration-200">
+                    <div id="playerFeedback" class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0 scale-90 transition-[transform,opacity] duration-200">
                         <div class="flex flex-col items-center justify-center gap-1 text-white" style="filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.65));">
-                            <span id="playerFeedbackIcon" class="text-[64px] sm:text-[78px] leading-none" data-lucide="play"></span>
+                            <span id="playerFeedbackIcon" class="text-[64px] sm:text-[78px] leading-none" data-lucide="play" aria-hidden="true"></span>
                             <span id="playerFeedbackText" class="hidden text-base sm:text-lg font-extrabold tracking-tight tabular-nums"></span>
                         </div>
                     </div>
@@ -58,57 +72,70 @@
                     {{-- Initial stream loader --}}
                     <div id="playerLoading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/65 text-white backdrop-blur-[2px] z-40">
                         <div class="relative h-14 w-14 overflow-hidden rounded-2xl">
-                            <img src="{{ asset('images/loading/loading-1.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-1">
-                            <img src="{{ asset('images/loading/loading-2.webp') }}" alt="" fetchpriority="high" class="loader-img loader-img-2">
+                            <img src="{{ asset('images/loading/loading-1.webp') }}" alt="" width="56" height="56" fetchpriority="high" class="loader-img loader-img-1">
+                            <img src="{{ asset('images/loading/loading-2.webp') }}" alt="" width="56" height="56" fetchpriority="high" class="loader-img loader-img-2">
                         </div>
-                        <p id="playerLoadingText" class="text-sm font-semibold">Loading episode stream...</p>
+                        <p id="playerLoadingText" class="text-sm font-semibold">Loading Episode {{ $episodeNumber }}…</p>
                         <p class="text-xs text-white/60">Direct source, no ads</p>
                     </div>
 
                     {{-- Stream error overlay --}}
                     <div id="playerError" class="absolute inset-0 hidden flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center text-white z-40">
-                        <span class="text-4xl text-[#f97316]" data-lucide="alert-circle"></span>
+                        <span class="text-4xl text-[#f97316]" data-lucide="alert-circle" aria-hidden="true"></span>
                         <p id="playerErrorText" class="max-w-md text-sm font-medium">Stream is not available for this episode.</p>
-                        <button type="button" id="retryBtn" class="rounded-full bg-[#f97316] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#ea580c]">Try Again</button>
-                        <button type="button" id="embedBtn" class="rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs font-bold text-white transition hover:bg-white/20">Try Backup Server</button>
+                        <button type="button" id="retryBtn" class="rounded-full bg-[#f97316] px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#ea580c]">Try Again</button>
+                        <button type="button" id="embedBtn" class="rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-white/20">Try Backup Server</button>
                         <a id="backToAnimeBtn" href="{{ route('anime.show', ['id' => $anime['id']]) }}"
-                           class="hidden rounded-full bg-[#0f766e] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#115e59]">
+                           class="hidden rounded-full bg-[#0f766e] px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-[#115e59]">
                             Back to anime details
                         </a>
                     </div>
 
                     {{-- Skip OP / ED & Next Episode overlays --}}
-                    <div id="skipBtns" class="absolute bottom-20 right-4 z-30 flex flex-col items-end gap-2 transition-all duration-200">
-                        <button type="button" id="skipIntroBtn" class="hidden rounded-full bg-[#0f766e]/95 px-4 py-2 text-xs font-bold text-white backdrop-blur-md shadow-lg transition hover:bg-[#115e59] active:scale-95">
-                            Skip Opening &raquo;
+                    <div id="skipBtns" class="absolute bottom-20 right-4 z-30 flex flex-col items-end gap-2 transition-[bottom,opacity,transform] duration-200">
+                        <button type="button" id="skipIntroBtn" class="hidden inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0e1012]/90 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition-[background-color,transform] hover:bg-[#0f766e] active:scale-95">
+                            <span>Skip Opening</span>
+                            <span class="text-sm leading-none" data-lucide="skip-forward" aria-hidden="true"></span>
                         </button>
-                        <button type="button" id="skipOutroBtn" class="hidden rounded-full bg-[#0f766e]/95 px-4 py-2 text-xs font-bold text-white backdrop-blur-md shadow-lg transition hover:bg-[#115e59] active:scale-95">
-                            Skip Outro &raquo;
+                        <button type="button" id="skipOutroBtn" class="hidden inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0e1012]/90 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition-[background-color,transform] hover:bg-[#0f766e] active:scale-95">
+                            <span>Skip Outro</span>
+                            <span class="text-sm leading-none" data-lucide="skip-forward" aria-hidden="true"></span>
                         </button>
                     </div>
 
-                    <a id="nextEpOverlay" href="#" class="absolute bottom-20 left-4 hidden items-center gap-2 rounded-full bg-[#f97316] px-4 py-2 text-xs font-bold text-white shadow-lg transition hover:bg-[#ea580c] z-30">
-                        Next Episode <span class="text-base" data-lucide="skip-forward"></span>
+                    {{-- Auto-Skip Undo Toast --}}
+                    <div id="autoSkipToast" role="status" aria-live="polite"
+                         class="hidden absolute bottom-20 right-4 z-30 items-center gap-2.5 rounded-full border border-white/15 bg-[#0e1012]/92 py-1.5 pl-3.5 pr-2 text-xs font-medium text-white shadow-xl backdrop-blur-md transition-[bottom,opacity,transform] duration-200">
+                        <span id="autoSkipToastText">Skipped Opening</span>
+                        <button type="button" id="autoSkipUndoBtn"
+                                class="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-[#2dd4bf] transition-colors hover:bg-white/25">
+                            <span class="text-xs leading-none" data-lucide="undo-2" aria-hidden="true"></span>
+                            <span>Undo</span>
+                        </button>
+                    </div>
+
+                    <a id="nextEpOverlay" href="#" class="absolute bottom-20 left-4 hidden items-center gap-2 rounded-full bg-[#f97316] px-4 py-2 text-xs font-bold text-white shadow-lg transition-[bottom,background-color] hover:bg-[#ea580c] z-30">
+                        Next Episode <span class="text-base" data-lucide="skip-forward" aria-hidden="true"></span>
                     </a>
 
                     {{-- Up Next 5-second countdown overlay --}}
                     <div id="upNextOverlay" class="pointer-events-auto absolute inset-0 z-[35] hidden items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-sm">
-                        <div class="w-full max-w-xs sm:max-w-sm rounded-2xl border border-white/15 bg-[#121d24]/95 p-4 sm:p-5 text-white shadow-2xl">
-                            <div class="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-white/60">
+                        <div class="w-full max-w-xs sm:max-w-sm rounded-2xl border border-white/12 bg-[#141618]/95 p-4 sm:p-5 text-white shadow-2xl">
+                            <div class="flex items-center justify-between gap-2 text-xs font-medium text-white/65">
                                 <span>Up next</span>
                                 <span id="upNextCountdownText" class="font-mono text-[#2dd4bf] tabular-nums">Playing in 5s</span>
                             </div>
-                            <p id="upNextEpLabel" class="mt-2 font-display text-lg font-bold leading-snug text-white">Episode {{ $episodeNumber + 1 }}</p>
+                            <p id="upNextEpLabel" class="mt-2 font-display text-lg font-bold leading-snug text-white tabular-nums">Episode {{ $episodeNumber + 1 }}</p>
                             <p id="upNextEpTitle" class="mt-0.5 hidden truncate text-xs text-white/70"></p>
                             <div class="mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                                <div id="upNextBar" class="h-full rounded-full bg-[#2dd4bf] transition-all duration-1000 ease-linear" style="width: 100%"></div>
+                                <div id="upNextBar" class="h-full rounded-full bg-[#14b8a6] transition-[width] duration-1000 ease-linear" style="width: 100%"></div>
                             </div>
                             <div class="mt-4 flex items-center gap-2.5">
-                                <a id="upNextPlayBtn" href="#" class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0f766e] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#115e59]">
-                                    <span class="text-sm" data-lucide="play"></span>
+                                <a id="upNextPlayBtn" href="#" class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0f766e] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#115e59]">
+                                    <span class="text-sm" data-lucide="play" aria-hidden="true"></span>
                                     Play now
                                 </a>
-                                <button type="button" id="upNextCancelBtn" class="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white/90 transition hover:bg-white/20">
+                                <button type="button" id="upNextCancelBtn" class="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white/90 transition-colors hover:bg-white/20">
                                     Cancel
                                 </button>
                             </div>
@@ -117,44 +144,49 @@
 
                     {{-- Custom Cinema HUD (Top title scrim + Center mobile controls + Bottom interactive controls) --}}
                     <div id="playerHud" class="player-hud pointer-events-none absolute inset-0 z-[25] flex flex-col justify-between transition-opacity duration-200">
-                        {{-- Top scrim (title + episode badge + quick Next Ep pill for mobile/fullscreen) --}}
+                        {{-- Top scrim (title + episode badge + quick Next Ep & mobile Screen Lock) --}}
                         <div class="player-hud-top bg-gradient-to-b from-black/75 via-black/25 to-transparent px-3 pt-2.5 pb-4 sm:px-4 sm:pt-3 sm:pb-7">
                             <div class="flex items-center justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="truncate text-xs font-bold text-white/95 sm:text-sm drop-shadow">{{ $anime['title'] }}</p>
-                                    <p id="hudEpLabel" class="text-[11px] font-semibold text-white/65">Episode {{ $episodeNumber }}</p>
+                                    <p id="hudEpLabel" class="text-[11px] font-semibold text-white/65 tabular-nums">Episode {{ $episodeNumber }}</p>
                                 </div>
-                                <button type="button" id="hudNextEpBtn" class="pointer-events-auto hidden flex-shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md transition hover:bg-white/25 active:scale-95" aria-label="Next episode" title="Next Episode (Shift+N)">
-                                    <span id="hudNextEpText">Next Ep</span>
-                                    <span class="text-[15px] leading-none" data-lucide="skip-forward"></span>
-                                </button>
+                                <div class="pointer-events-auto flex flex-shrink-0 items-center gap-1.5">
+                                    <button type="button" id="ctlLockBtn" class="ctl-btn ctl-lock-only bg-black/35 backdrop-blur-md" aria-label="Lock screen controls" title="Lock screen">
+                                        <span class="text-[17px] leading-none" data-lucide="lock" aria-hidden="true"></span>
+                                    </button>
+                                    <button type="button" id="hudNextEpBtn" class="hidden flex-shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md transition-[background-color,transform] hover:bg-white/25 active:scale-95" aria-label="Next episode" title="Next Episode (Shift+N)">
+                                        <span id="hudNextEpText">Next Ep</span>
+                                        <span class="text-[15px] leading-none" data-lucide="skip-forward" aria-hidden="true"></span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
                         {{-- YouTube-style Mobile Center Transport Controls (clean icons, no dark circle bg) --}}
                         <div id="ytCenterControls" class="yt-center-controls pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-7 sm:gap-10">
-                            <button type="button" id="ctlMobileBack5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-white transition active:scale-90" aria-label="Rewind 5 seconds">
-                                <span class="text-[24px] sm:text-[28px] leading-none" data-lucide="rotate-ccw"></span>
+                            <button type="button" id="ctlMobileBack5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-white transition-transform active:scale-90" aria-label="Rewind 5 seconds">
+                                <span class="text-[24px] sm:text-[28px] leading-none" data-lucide="rotate-ccw" aria-hidden="true"></span>
                             </button>
-                            <button type="button" id="ctlMobilePlayBtn" class="yt-center-btn pointer-events-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full text-white transition active:scale-90" aria-label="Play or pause">
-                                <span id="ctlMobilePlayIcon" class="text-[36px] sm:text-[42px] leading-none" data-lucide="play"></span>
+                            <button type="button" id="ctlMobilePlayBtn" class="yt-center-btn pointer-events-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full text-white transition-transform active:scale-90" aria-label="Play or pause">
+                                <span id="ctlMobilePlayIcon" class="text-[36px] sm:text-[42px] leading-none" data-lucide="play" aria-hidden="true"></span>
                             </button>
-                            <button type="button" id="ctlMobileFwd5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-white transition active:scale-90" aria-label="Forward 5 seconds">
-                                <span class="text-[24px] sm:text-[28px] leading-none" data-lucide="rotate-cw"></span>
+                            <button type="button" id="ctlMobileFwd5Btn" class="yt-center-btn pointer-events-auto flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-white transition-transform active:scale-90" aria-label="Forward 5 seconds">
+                                <span class="text-[24px] sm:text-[28px] leading-none" data-lucide="rotate-cw" aria-hidden="true"></span>
                             </button>
                         </div>
 
                         {{-- Bottom scrim + Scrubber + Controls --}}
                         <div class="player-hud-bottom pointer-events-auto bg-gradient-to-t from-black/90 via-black/55 to-transparent px-2.5 pt-4 pb-1.5 sm:px-4 sm:pt-8 sm:pb-3">
                             {{-- Interactive Scrubber --}}
-                            <div id="scrubberWrap" class="group/scrub relative flex h-5 cursor-pointer items-center touch-none" role="slider" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-                                <div id="scrubberTooltip" class="pointer-events-none absolute -top-8 hidden -translate-x-1/2 rounded-lg bg-black/90 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums shadow-lg ring-1 ring-white/15">0:00</div>
-                                <div class="relative h-1 w-full rounded-full bg-white/25 transition-all duration-150 group-hover/scrub:h-1.5">
+                            <div id="scrubberWrap" class="group/scrub relative flex h-5 cursor-pointer items-center touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2dd4bf]/80 rounded" role="slider" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00 of 0:00" tabindex="0">
+                                <div id="scrubberTooltip" class="pointer-events-none absolute -top-9 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/12 bg-[#0e1012]/95 px-2.5 py-1 text-[11px] font-semibold text-white tabular-nums shadow-lg">0:00</div>
+                                <div class="relative h-1 w-full rounded-full bg-white/25 transition-[height] duration-150 group-hover/scrub:h-1.5">
                                     <div id="scrubBuffered" class="absolute inset-y-0 left-0 rounded-full bg-white/35" style="width: 0%"></div>
-                                    <div id="scrubIntroMark" class="absolute inset-y-0 hidden rounded-full bg-[#f97316]/85" title="Opening"></div>
-                                    <div id="scrubOutroMark" class="absolute inset-y-0 hidden rounded-full bg-[#f97316]/85" title="Ending"></div>
-                                    <div id="scrubPlayed" class="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#0f766e] to-[#2dd4bf]" style="width: 0%"></div>
-                                    <div id="scrubThumb" class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-[#2dd4bf] shadow-[0_0_10px_rgba(45,212,191,0.85)] ring-2 ring-white transition-transform duration-150 group-hover/scrub:scale-100" style="left: 0%"></div>
+                                    <div id="scrubIntroMark" class="absolute inset-y-0 hidden rounded-full bg-[#f97316]/90" title="Opening"></div>
+                                    <div id="scrubOutroMark" class="absolute inset-y-0 hidden rounded-full bg-[#f97316]/90" title="Ending"></div>
+                                    <div id="scrubPlayed" class="absolute inset-y-0 left-0 rounded-full bg-[#14b8a6]" style="width: 0%"></div>
+                                    <div id="scrubThumb" class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-white ring-2 ring-[#0f766e] shadow-md transition-transform duration-150 group-hover/scrub:scale-100" style="left: 0%"></div>
                                 </div>
                             </div>
 
@@ -163,26 +195,26 @@
                                 {{-- Left cluster --}}
                                 <div class="flex items-center gap-1 sm:gap-1.5">
                                     <button type="button" id="ctlPlayBtn" class="ctl-btn ctl-desktop-only" aria-label="Play or pause" title="Play / Pause (Space)">
-                                        <span id="ctlPlayIcon" class="text-[24px] leading-none" data-lucide="play"></span>
+                                        <span id="ctlPlayIcon" class="text-[24px] leading-none" data-lucide="play" aria-hidden="true"></span>
                                     </button>
                                     <button type="button" id="ctlNextEpBtn" class="ctl-btn ctl-desktop-only hidden" aria-label="Next episode" title="Next Episode (Shift+N)">
-                                        <span class="text-[20px] leading-none" data-lucide="skip-forward"></span>
+                                        <span class="text-[20px] leading-none" data-lucide="skip-forward" aria-hidden="true"></span>
                                     </button>
                                     <button type="button" id="ctlBack10Btn" class="ctl-btn ctl-desktop-only" aria-label="Rewind 10 seconds" title="Rewind 10s (J)">
-                                        <span class="text-[20px] leading-none" data-lucide="rotate-ccw"></span>
+                                        <span class="text-[20px] leading-none" data-lucide="rotate-ccw" aria-hidden="true"></span>
                                     </button>
                                     <button type="button" id="ctlFwd10Btn" class="ctl-btn ctl-desktop-only" aria-label="Forward 10 seconds" title="Forward 10s (L)">
-                                        <span class="text-[20px] leading-none" data-lucide="rotate-cw"></span>
+                                        <span class="text-[20px] leading-none" data-lucide="rotate-cw" aria-hidden="true"></span>
                                     </button>
 
                                     {{-- Volume cluster --}}
                                     <div class="group/vol flex items-center">
                                         <button type="button" id="ctlMuteBtn" class="ctl-btn" aria-label="Mute or unmute" title="Mute (M)">
-                                            <span id="ctlVolIcon" class="text-[21px] leading-none" data-lucide="volume-2"></span>
+                                            <span id="ctlVolIcon" class="text-[21px] leading-none" data-lucide="volume-2" aria-hidden="true"></span>
                                         </button>
-                                        <div class="hidden w-0 overflow-hidden transition-all duration-200 group-hover/vol:w-20 group-focus-within/vol:w-20 sm:flex items-center">
+                                        <div class="hidden w-0 overflow-hidden transition-[width] duration-200 group-hover/vol:w-20 group-focus-within/vol:w-20 sm:flex items-center">
                                             <input type="range" id="ctlVolSlider" min="0" max="1" step="0.02" value="1" aria-label="Volume"
-                                                   class="ctl-vol-slider mx-1.5 w-16 cursor-pointer accent-[#2dd4bf]">
+                                                   class="ctl-vol-slider mx-1.5 w-16 cursor-pointer accent-[#14b8a6]">
                                         </div>
                                     </div>
 
@@ -196,14 +228,14 @@
 
                                 {{-- Right cluster --}}
                                 <div class="flex items-center gap-1 sm:gap-1.5">
-                                    {{-- Playback speed --}}
-                                    <div class="relative">
-                                        <button type="button" id="ctlSpeedBtn" class="ctl-btn px-2 text-[11px] font-bold tabular-nums" aria-label="Playback speed" title="Playback speed">
+                                    {{-- Playback speed (desktop quick button; also inside Settings gear for mobile/fullscreen) --}}
+                                    <div class="relative ctl-desktop-only">
+                                        <button type="button" id="ctlSpeedBtn" class="ctl-btn px-2 text-[11px] font-bold tabular-nums" aria-label="Playback speed" aria-haspopup="true" aria-expanded="false" title="Playback speed (< / >)">
                                             <span id="ctlSpeedLabel">1x</span>
                                         </button>
                                         <div id="ctlSpeedMenu" class="ctl-speed-menu absolute bottom-full right-0 mb-2.5 hidden w-24 rounded-2xl p-1.5">
                                             @foreach(['0.5', '0.75', '1', '1.25', '1.5', '2'] as $spd)
-                                                <button type="button" class="ctl-speed-opt flex w-full items-center justify-center rounded-xl px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-white/20 {{ $spd === '1' ? 'is-active' : '' }}" data-speed="{{ $spd }}">
+                                                <button type="button" class="ctl-speed-opt flex w-full items-center justify-center rounded-xl px-2.5 py-1.5 text-xs font-semibold text-white/90 transition-colors hover:bg-white/15 {{ $spd === '1' ? 'is-active' : '' }}" data-speed="{{ $spd }}">
                                                     <span>{{ $spd }}x</span>
                                                 </button>
                                             @endforeach
@@ -212,22 +244,86 @@
 
                                     {{-- Quick CC toggle --}}
                                     <button type="button" id="ctlCcBtn" class="ctl-btn" aria-label="Toggle subtitles" title="Subtitles (C)">
-                                        <span class="text-[21px] leading-none" data-lucide="captions"></span>
+                                        <span class="text-[21px] leading-none" data-lucide="captions" aria-hidden="true"></span>
                                     </button>
+
+                                    {{-- In-Player Quick Settings Gear (works seamlessly in Fullscreen & Mobile) --}}
+                                    <div class="relative">
+                                        <button type="button" id="ctlSettingsBtn" class="ctl-btn" aria-label="Player settings" aria-haspopup="true" aria-expanded="false" title="Settings">
+                                            <span class="text-[20px] leading-none" data-lucide="settings" aria-hidden="true"></span>
+                                        </button>
+                                        <div id="ctlSettingsMenu" class="ctl-settings-menu absolute bottom-full right-0 mb-2.5 hidden w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl p-1.5 text-white">
+                                            {{-- Main View --}}
+                                            <div id="hudSettingsMain" class="space-y-0.5">
+                                                <button type="button" id="hudSetModeRow" class="hud-set-row hidden" data-subview="mode">
+                                                    <span class="text-xs font-medium text-white/80">Mode</span>
+                                                    <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                                                        <span id="hudSetModeVal" class="max-w-[120px] truncate">Standard</span>
+                                                        <span class="text-sm text-white/50" data-lucide="chevron-right" aria-hidden="true"></span>
+                                                    </span>
+                                                </button>
+                                                <button type="button" id="hudSetQualityRow" class="hud-set-row" data-subview="quality">
+                                                    <span class="text-xs font-medium text-white/80">Quality</span>
+                                                    <span class="flex items-center gap-1 text-xs font-semibold text-white tabular-nums">
+                                                        <span id="hudSetQualityVal" class="max-w-[120px] truncate">Auto</span>
+                                                        <span class="text-sm text-white/50" data-lucide="chevron-right" aria-hidden="true"></span>
+                                                    </span>
+                                                </button>
+                                                <button type="button" id="hudSetSubRow" class="hud-set-row" data-subview="subtitles">
+                                                    <span class="text-xs font-medium text-white/80">Subtitles</span>
+                                                    <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                                                        <span id="hudSetSubVal" class="max-w-[120px] truncate">Off</span>
+                                                        <span class="text-sm text-white/50" data-lucide="chevron-right" aria-hidden="true"></span>
+                                                    </span>
+                                                </button>
+                                                <button type="button" id="hudSetSubStyleRow" class="hud-set-row" data-subview="substyle">
+                                                    <span class="text-xs font-medium text-white/80">Subtitle style</span>
+                                                    <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                                                        <span id="hudSetSubStyleVal" class="max-w-[120px] truncate">Clean · M</span>
+                                                        <span class="text-sm text-white/50" data-lucide="chevron-right" aria-hidden="true"></span>
+                                                    </span>
+                                                </button>
+                                                <button type="button" id="hudSetSpeedRow" class="hud-set-row" data-subview="speed">
+                                                    <span class="text-xs font-medium text-white/80">Speed</span>
+                                                    <span class="flex items-center gap-1 text-xs font-semibold text-white tabular-nums">
+                                                        <span id="hudSetSpeedVal">1x</span>
+                                                        <span class="text-sm text-white/50" data-lucide="chevron-right" aria-hidden="true"></span>
+                                                    </span>
+                                                </button>
+                                                <div class="my-1.5 border-t border-white/10"></div>
+                                                <button type="button" id="hudToggleAutoNext" role="switch" aria-checked="true" class="hud-set-row">
+                                                    <span class="text-xs font-medium text-white/80">Auto-next episode</span>
+                                                    <span class="hud-switch is-on" aria-hidden="true"><span class="hud-switch-knob"></span></span>
+                                                </button>
+                                                <button type="button" id="hudToggleAutoSkip" role="switch" aria-checked="false" class="hud-set-row">
+                                                    <span class="text-xs font-medium text-white/80">Auto-skip OP/ED</span>
+                                                    <span class="hud-switch" aria-hidden="true"><span class="hud-switch-knob"></span></span>
+                                                </button>
+                                            </div>
+                                            {{-- Sub View --}}
+                                            <div id="hudSettingsSub" class="hidden">
+                                                <button type="button" id="hudSettingsBackBtn" class="mb-1 flex w-full items-center gap-1.5 rounded-xl border-b border-white/10 px-2 py-1.5 text-xs font-semibold text-white/90 transition-colors hover:bg-white/10">
+                                                    <span class="text-sm text-white/60" data-lucide="chevron-left" aria-hidden="true"></span>
+                                                    <span id="hudSettingsSubTitle">Back</span>
+                                                </button>
+                                                <div id="hudSettingsSubList" class="max-h-56 space-y-0.5 overflow-y-auto pr-0.5"></div>
+                                            </div>
+                                        </div>
+                                    </div>
 
                                     {{-- Picture-in-Picture --}}
                                     <button type="button" id="ctlPipBtn" class="ctl-btn ctl-desktop-only" aria-label="Picture in Picture" title="Picture in Picture">
-                                        <span class="text-[20px] leading-none" data-lucide="picture-in-picture-2"></span>
+                                        <span class="text-[20px] leading-none" data-lucide="picture-in-picture-2" aria-hidden="true"></span>
                                     </button>
 
                                     {{-- Theater Mode --}}
                                     <button type="button" id="ctlTheaterBtn" class="ctl-btn ctl-theater-only" aria-label="Toggle theater mode" aria-pressed="false" title="Theater mode (T)">
-                                        <span class="text-[20px] leading-none" data-lucide="rectangle-horizontal"></span>
+                                        <span class="text-[20px] leading-none" data-lucide="rectangle-horizontal" aria-hidden="true"></span>
                                     </button>
 
                                     {{-- Fullscreen --}}
                                     <button type="button" id="ctlFsBtn" class="ctl-btn" aria-label="Toggle fullscreen" title="Fullscreen (F)">
-                                        <span id="ctlFsIcon" class="text-[22px] leading-none" data-lucide="maximize"></span>
+                                        <span id="ctlFsIcon" class="text-[22px] leading-none" data-lucide="maximize" aria-hidden="true"></span>
                                     </button>
                                 </div>
                             </div>
@@ -271,11 +367,18 @@
                         sheetOpen: false,
                         tab: 'stream',
                         audioLabel: 'Sub',
+                        modeLabel: 'Standard',
+                        isBurnedInMode: false,
                         qualityLabel: 'Auto',
                         subLabel: 'Off',
                         syncLabels() {
                             const dubBtn = document.getElementById('audioDubBtn');
                             this.audioLabel = dubBtn && dubBtn.classList.contains('bg-[#0f766e]') ? 'Dub' : 'Sub';
+                            const m = document.getElementById('modeBtnLabel');
+                            if (m && m.textContent) {
+                                this.modeLabel = m.textContent.trim();
+                                this.isBurnedInMode = this.modeLabel.toLowerCase() !== 'standard';
+                            }
                             const q = document.getElementById('qualityBtnLabel');
                             if (q && q.textContent) this.qualityLabel = q.textContent.trim();
                             const s = document.getElementById('subtitleBtnLabel');
@@ -284,7 +387,7 @@
                         init() {
                             this.$nextTick(() => this.syncLabels());
                             const obs = new MutationObserver(() => this.syncLabels());
-                            ['audioSubBtn', 'audioDubBtn', 'qualityBtnLabel', 'subtitleBtnLabel'].forEach((id) => {
+                            ['audioSubBtn', 'audioDubBtn', 'modeBtnLabel', 'qualityBtnLabel', 'subtitleBtnLabel'].forEach((id) => {
                                 const el = document.getElementById(id);
                                 if (el) obs.observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
                             });
@@ -299,17 +402,21 @@
                                 class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left">
                             <span class="inline-flex flex-shrink-0 items-center rounded-full bg-[#0f766e] px-2.5 py-1 text-[11px] font-bold text-white"
                                   x-text="audioLabel">Sub</span>
+                            <span x-show="isBurnedInMode" x-cloak
+                                  class="inline-flex flex-shrink-0 items-center rounded-full bg-[#0f766e]/12 px-2.5 py-1 text-[11px] font-semibold text-[#0f766e]"
+                                  x-text="modeLabel"></span>
                             <span class="inline-flex flex-shrink-0 items-center rounded-full bg-[#f6f1e8] px-2.5 py-1 text-[11px] font-bold text-[#172a37] tabular-nums"
                                   x-text="qualityLabel">Auto</span>
-                            <span class="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-[#f6f1e8] px-2.5 py-1 text-[11px] font-semibold text-[#4c5b54]">
-                                <span class="text-[13px] flex-shrink-0 text-[#0f766e]" data-lucide="captions"></span>
+                            <span x-show="!isBurnedInMode"
+                                  class="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-[#f6f1e8] px-2.5 py-1 text-[11px] font-semibold text-[#4c5b54]">
+                                <span class="text-[13px] flex-shrink-0 text-[#0f766e]" data-lucide="captions" aria-hidden="true"></span>
                                 <span class="truncate" x-text="subLabel">Off</span>
                             </span>
                         </button>
                         <button type="button" @click="sheetOpen = true"
-                                class="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3 py-1.5 text-[11px] font-bold text-[#172a37] transition active:scale-95"
+                                class="inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3 py-1.5 text-[11px] font-bold text-[#172a37] transition-transform active:scale-95"
                                 aria-label="Open playback and subtitle settings">
-                            <span class="text-[14px] text-[#0f766e]" data-lucide="sliders-horizontal"></span>
+                            <span class="text-[14px] text-[#0f766e]" data-lucide="sliders-horizontal" aria-hidden="true"></span>
                             <span>Tune</span>
                         </button>
                     </div>
@@ -317,10 +424,10 @@
                     {{-- Mobile Bottom Sheet Backdrop --}}
                     <div x-show="sheetOpen" x-cloak
                          @click="sheetOpen = false"
-                         x-transition:enter="transition ease-out duration-200"
+                         x-transition:enter="transition-opacity ease-out duration-200"
                          x-transition:enter-start="opacity-0"
                          x-transition:enter-end="opacity-100"
-                         x-transition:leave="transition ease-in duration-150"
+                         x-transition:leave="transition-opacity ease-in duration-150"
                          x-transition:leave-start="opacity-100"
                          x-transition:leave-end="opacity-0"
                          class="fixed inset-0 z-[65] bg-black/60 backdrop-blur-[2px] sm:hidden"></div>
@@ -328,27 +435,27 @@
                     {{-- Unified Controls Container: Slide-Up Bottom Sheet on Mobile (<sm), Inline Toolbar on Desktop (sm+) --}}
                     <div id="playerSettingsPanel"
                          :class="sheetOpen ? 'max-sm:flex' : 'max-sm:hidden'"
-                         class="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[70] max-sm:flex-col max-sm:items-stretch max-sm:gap-3 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-t max-sm:p-5 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-sm:shadow-2xl sm:flex sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2 sm:rounded-2xl sm:border sm:px-3 sm:py-2 sm:shadow-sm border-[#e0d9c8] bg-white">
+                         class="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[70] max-sm:flex-col max-sm:items-stretch max-sm:gap-3 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-t max-sm:p-5 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-sm:shadow-2xl sm:flex sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2 sm:rounded-2xl sm:border sm:px-3.5 sm:py-2 sm:shadow-sm border-[#e0d9c8] bg-white">
 
                         {{-- Mobile Sheet Header + Segmented Tabs --}}
                         <div class="sm:hidden space-y-3 pb-1">
                             <div class="mx-auto h-1 w-10 rounded-full bg-[#dcd2bd] dark:bg-[#393940]"></div>
                             <div class="flex items-center justify-between gap-2">
-                                <p class="text-sm font-extrabold tracking-tight text-[#172a37]">Playback &amp; Subtitles</p>
+                                <p class="text-sm font-bold text-[#172a37]">Playback &amp; Subtitles</p>
                                 <button type="button" @click="sheetOpen = false"
-                                        class="grid h-8 w-8 place-items-center rounded-full bg-[#f6f1e8] text-[#4c5b54] transition active:scale-95"
+                                        class="grid h-8 w-8 place-items-center rounded-full bg-[#f6f1e8] text-[#4c5b54] transition-transform active:scale-95"
                                         aria-label="Close settings">
-                                    <span class="text-base" data-lucide="x"></span>
+                                    <span class="text-base" data-lucide="x" aria-hidden="true"></span>
                                 </button>
                             </div>
                             <div class="grid grid-cols-2 gap-1 rounded-xl bg-[#f6f1e8] p-1">
                                 <button type="button" @click="tab = 'stream'"
-                                        class="rounded-lg py-1.5 text-xs font-bold transition"
+                                        class="rounded-lg py-1.5 text-xs font-semibold transition-colors"
                                         :class="tab === 'stream' ? 'bg-white text-[#0f766e] shadow-sm dark:bg-[#27272b] dark:text-[#2dd4bf]' : 'text-[#6f7e75]'">
                                     Stream
                                 </button>
                                 <button type="button" @click="tab = 'subtitles'"
-                                        class="rounded-lg py-1.5 text-xs font-bold transition"
+                                        class="rounded-lg py-1.5 text-xs font-semibold transition-colors"
                                         :class="tab === 'subtitles' ? 'bg-white text-[#0f766e] shadow-sm dark:bg-[#27272b] dark:text-[#2dd4bf]' : 'text-[#6f7e75]'">
                                     Subtitles
                                 </button>
@@ -357,13 +464,13 @@
 
                         <div id="audioWrap"
                              :class="tab === 'stream' ? 'max-sm:flex' : 'max-sm:hidden'"
-                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
-                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Audio</span>
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2">
+                            <span class="text-xs font-medium text-[#6f7e75]">Audio</span>
                             <div id="audioToggle" class="flex items-center gap-0.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5">
                                 <button type="button" id="audioSubBtn" data-audio="sub"
-                                        class="rounded-full px-3 py-1 sm:px-2.5 sm:py-0.5 text-xs sm:text-[11px] font-bold transition bg-[#0f766e] text-white shadow-sm">Sub</button>
+                                        class="rounded-full px-3 py-1 sm:px-2.5 sm:py-0.5 text-xs sm:text-[11px] font-semibold transition-colors bg-[#0f766e] text-white shadow-sm">Sub</button>
                                 <button type="button" id="audioDubBtn" data-audio="dub"
-                                        class="rounded-full px-3 py-1 sm:px-2.5 sm:py-0.5 text-xs sm:text-[11px] font-bold text-[#4c5b54] transition hover:text-[#0f766e] disabled:cursor-not-allowed disabled:opacity-40">Dub</button>
+                                        class="rounded-full px-3 py-1 sm:px-2.5 sm:py-0.5 text-xs sm:text-[11px] font-semibold text-[#4c5b54] transition-colors hover:text-[#0f766e] disabled:cursor-not-allowed disabled:opacity-40">Dub</button>
                             </div>
                         </div>
 
@@ -374,11 +481,11 @@
                         @if(count($modes ?? []) > 1)
                             <div id="modeWrap"
                                  :class="tab === 'stream' ? '' : 'max-sm:!hidden'"
-                                 class="hidden items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
-                                <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Mode</span>
+                                 class="hidden items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2">
+                                <span class="text-xs font-medium text-[#6f7e75]">Mode</span>
                                 <div class="relative">
-                                    <button type="button" id="modeBtn" class="pill-btn" title="Standard uses the soft-sub tracks (you can shift them). Burned-in plays a copy with the subtitles already inside the video."><span id="modeBtnLabel">Standard</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                                    <div id="modeMenu" class="pill-menu pill-menu-right hidden">
+                                    <button type="button" id="modeBtn" class="pill-btn" aria-haspopup="listbox" aria-expanded="false" title="Standard uses soft-sub tracks. Burned-in plays a video with subtitles inside the frames."><span id="modeBtnLabel">Standard</span><span class="text-[14px] opacity-60" data-lucide="chevron-down" aria-hidden="true"></span></button>
+                                    <div id="modeMenu" class="pill-menu pill-menu-right hidden" role="listbox">
                                         <button type="button" class="pill-option is-active" data-value="">Standard</button>
                                     </div>
                                 </div>
@@ -388,82 +495,108 @@
                         @endif
 
                         <div :class="tab === 'stream' ? 'max-sm:flex' : 'max-sm:hidden'"
-                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
-                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Quality</span>
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2">
+                            <span class="text-xs font-medium text-[#6f7e75]">Quality</span>
                             <div class="relative">
-                                <button type="button" id="qualityBtn" class="pill-btn"><span id="qualityBtnLabel">Auto</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                                <div id="qualityMenu" class="pill-menu pill-menu-right hidden">
+                                <button type="button" id="qualityBtn" class="pill-btn tabular-nums" aria-haspopup="listbox" aria-expanded="false"><span id="qualityBtnLabel">Auto</span><span class="text-[14px] opacity-60" data-lucide="chevron-down" aria-hidden="true"></span></button>
+                                <div id="qualityMenu" class="pill-menu pill-menu-right hidden" role="listbox">
                                     <button type="button" class="pill-option is-active" data-value="-1">Auto</button>
                                 </div>
                             </div>
                         </div>
 
                         <div :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
-                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
-                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Subtitles</span>
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2">
+                            <span class="text-xs font-medium text-[#6f7e75]">Subtitles</span>
                             <div class="relative">
-                                <button type="button" id="subtitleBtn" class="pill-btn"><span id="subtitleBtnLabel">Off</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                                <div id="subtitleMenu" class="pill-menu pill-menu-right hidden">
+                                <button type="button" id="subtitleBtn" class="pill-btn" aria-haspopup="listbox" aria-expanded="false"><span id="subtitleBtnLabel">Off</span><span class="text-[14px] opacity-60" data-lucide="chevron-down" aria-hidden="true"></span></button>
+                                <div id="subtitleMenu" class="pill-menu pill-menu-right hidden" role="listbox">
                                     <button type="button" class="pill-option is-active" data-value="-1">Off</button>
                                 </div>
                             </div>
                         </div>
 
+                        <p id="subBurnedInNote"
+                           :class="tab === 'subtitles' ? '' : 'max-sm:!hidden'"
+                           class="hidden rounded-xl bg-[#fbf9f4] px-3 py-2 text-xs font-medium text-[#6f7e75] sm:bg-transparent sm:px-0 sm:py-0">
+                            Subtitles are burned into this video.
+                        </p>
+
                         <div id="subStyleWrap"
                              :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
-                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5">
-                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Style</span>
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2">
+                            <span class="text-xs font-medium text-[#6f7e75]">Style</span>
                             <div class="relative">
-                                <button type="button" id="subStyleBtn" class="pill-btn" title="Customize subtitle appearance"><span id="subStyleBtnLabel">Clean</span><span class="text-[14px] opacity-60" data-lucide="chevron-down"></span></button>
-                                <div id="subStyleMenu" class="pill-menu pill-menu-right hidden">
+                                <button type="button" id="subStyleBtn" class="pill-btn" aria-haspopup="listbox" aria-expanded="false" title="Customize subtitle appearance"><span id="subStyleBtnLabel">Clean</span><span class="text-[14px] opacity-60" data-lucide="chevron-down" aria-hidden="true"></span></button>
+                                <div id="subStyleMenu" class="pill-menu pill-menu-right hidden" role="listbox">
                                     <button type="button" class="pill-option is-active" data-value="clean">Anime Clean</button>
                                     <button type="button" class="pill-option" data-value="yellow">Classic Yellow</button>
                                     <button type="button" class="pill-option" data-value="box">Soft Cinema Box</button>
                                     <div class="my-1.5 border-t border-[#efe7d6]"></div>
                                     <div class="flex items-center justify-between gap-1 px-2 py-1">
-                                        <span class="text-[10px] font-bold uppercase tracking-wide text-[#84948a]">Size</span>
+                                        <span class="text-xs font-medium text-[#6f7e75]">Size</span>
                                         <div class="flex items-center gap-1">
-                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="sm">S</button>
-                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold bg-[#0f766e] text-white" data-size="md">M</button>
-                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="lg">L</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="sm">S</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold bg-[#0f766e] text-white" data-size="md">M</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="lg">L</button>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <span class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
+                        <span id="subSyncDivider" class="hidden h-4 w-px bg-[#e0d9c8] sm:block"></span>
 
-                        <div :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
-                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-1.5" title="Subtitle sync: − shows earlier, + shows later. Tap value to reset.">
-                            <span class="text-xs font-bold text-[#4c5b54] sm:text-[10px] sm:uppercase sm:tracking-wide sm:text-[#84948a]">Timing sync</span>
+                        <div id="subSyncWrap"
+                             :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2" title="Subtitle sync: − shows earlier, + shows later. Tap value to reset.">
+                            <span class="text-xs font-medium text-[#6f7e75]">Sync</span>
                             <div class="inline-flex items-center rounded-full border border-[#dcd2bd] bg-[#fbf9f4] p-0.5">
                                 <button type="button" id="subMinus"
-                                        class="rounded-full px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs sm:text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
+                                        class="rounded-full px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs sm:text-[11px] font-semibold text-[#172a37] tabular-nums transition-colors hover:bg-white hover:text-[#0f766e]"
                                         title="Show subtitles 0.5s earlier — hold Shift for 0.1s">&minus;0.5s</button>
                                 <button type="button" id="subOffsetLabel"
-                                        class="min-w-[38px] sm:min-w-[34px] rounded-full px-1.5 py-1 sm:py-0.5 text-center text-xs sm:text-[11px] font-bold text-[#0f766e] tabular-nums transition hover:bg-[#0f766e]/10"
+                                        class="min-w-[38px] sm:min-w-[34px] rounded-full px-1.5 py-1 sm:py-0.5 text-center text-xs sm:text-[11px] font-semibold text-[#0f766e] tabular-nums transition-colors hover:bg-[#0f766e]/10"
                                         title="Subtitle offset — tap to reset to 0s">0s</button>
                                 <button type="button" id="subPlus"
-                                        class="rounded-full px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs sm:text-[11px] font-bold text-[#172a37] transition hover:bg-white hover:text-[#0f766e]"
+                                        class="rounded-full px-2.5 py-1 sm:px-2 sm:py-0.5 text-xs sm:text-[11px] font-semibold text-[#172a37] tabular-nums transition-colors hover:bg-white hover:text-[#0f766e]"
                                         title="Show subtitles 0.5s later — hold Shift for 0.1s">+0.5s</button>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="rounded-2xl sm:rounded-3xl border border-[#e0d9c8] bg-white p-4 sm:p-5 shadow-sm">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h1 class="text-lg sm:text-xl font-bold text-[#172a37]">{{ $anime['title'] }}</h1>
-                        <span id="infoEpBadge" class="rounded-full bg-[#0f766e]/10 px-2.5 py-0.5 text-xs font-bold text-[#0f766e]">Episode {{ $episodeNumber }}</span>
+                <div class="rounded-2xl border border-[#e0d9c8] bg-white p-4 sm:p-5 shadow-sm">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h1 class="text-lg sm:text-xl font-bold text-[#172a37] text-balance">{{ $anime['title'] }}</h1>
+                                <span id="infoEpBadge" class="rounded-full bg-[#0f766e]/10 px-2.5 py-0.5 text-xs font-semibold text-[#0f766e] tabular-nums">Episode {{ $episodeNumber }}</span>
+                            </div>
+                            <div class="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium text-[#6f7e75]">
+                                <span class="rounded-md bg-[#f6f1e8] px-2 py-0.5">{{ $anime['format'] }}</span>
+                                <span class="rounded-md bg-[#f6f1e8] px-2 py-0.5">{{ $anime['status'] }}</span>
+                                @if($anime['year'])<span class="rounded-md bg-[#f6f1e8] px-2 py-0.5 tabular-nums">{{ $anime['year'] }}</span>@endif
+                                @if($anime['score'])<span class="rounded-md bg-[#fef3c7] px-2 py-0.5 text-[#92400e] tabular-nums">Score {{ $anime['score'] }}/10</span>@endif
+                            </div>
+                        </div>
+                        <div class="flex flex-shrink-0 items-center gap-1.5">
+                            <button type="button" id="watchFavBtn" aria-pressed="false"
+                                    class="inline-flex items-center gap-1.5 rounded-full border border-[#dcd2bd] bg-[#fbf9f4] px-3 py-1.5 text-xs font-semibold text-[#4c5b54] transition-colors hover:border-[#0f766e]/50 hover:text-[#0f766e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50">
+                                <span id="watchFavIcon" class="text-sm leading-none" data-lucide="heart" aria-hidden="true"></span>
+                                <span id="watchFavLabel">Favorite</span>
+                            </button>
+                            <button type="button" id="shortcutsBtn"
+                                    class="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#dcd2bd] bg-[#fbf9f4] text-[#4c5b54] transition-colors hover:border-[#0f766e]/50 hover:text-[#0f766e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50"
+                                    aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+                                <span class="text-sm leading-none" data-lucide="keyboard" aria-hidden="true"></span>
+                            </button>
+                        </div>
                     </div>
-                    <div class="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#6f7e75]">
-                        <span class="rounded-md bg-[#f6f1e8] px-2 py-0.5">{{ $anime['format'] }}</span>
-                        <span class="rounded-md bg-[#f6f1e8] px-2 py-0.5">{{ $anime['status'] }}</span>
-                        @if($anime['year'])<span class="rounded-md bg-[#f6f1e8] px-2 py-0.5">{{ $anime['year'] }}</span>@endif
-                        @if($anime['score'])<span class="rounded-md bg-[#fef3c7] px-2 py-0.5 text-[#92400e]">Score {{ $anime['score'] }}/10</span>@endif
+                    <div class="mt-3">
+                        <p id="synopsisText" class="text-sm leading-relaxed text-[#4c5b54] line-clamp-3">{{ $anime['description'] }}</p>
+                        <button type="button" id="synopsisToggleBtn" class="mt-1.5 hidden text-xs font-semibold text-[#0f766e] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 rounded">Read more</button>
                     </div>
-                    <p class="mt-3 text-sm leading-relaxed text-[#4c5b54] line-clamp-3">{{ $anime['description'] }}</p>
                 </div>
 
                 {{-- Per-Episode Discussion (updates automatically on Next Episode) --}}
@@ -475,24 +608,35 @@
             <aside id="epListAside" class="h-fit overflow-hidden rounded-2xl border border-[#e0d9c8] bg-white shadow-sm"
                    x-data="{ epOpen: false }">
                 <div id="epListCardInner" class="flex flex-col">
-                    <button type="button" @click="epOpen = !epOpen"
-                            class="flex w-full shrink-0 items-center justify-between gap-2 border-b border-[#e0d9c8] px-4 py-3 text-left lg:cursor-default">
-                        <span class="flex items-center gap-2 font-display text-sm font-bold text-[#172a37]">
-                            <span>Episode List</span>
+                    <div class="flex shrink-0 items-center justify-between gap-2 border-b border-[#e0d9c8] px-4 py-3">
+                        <button type="button" @click="epOpen = !epOpen"
+                                class="flex min-w-0 flex-1 items-center gap-2 text-left lg:cursor-default">
+                            <span class="font-display text-sm font-bold text-[#172a37]">Episode List</span>
                             <span id="epCountBadge" class="hidden rounded-full bg-[#f6f1e8] px-2 py-0.5 text-[11px] font-semibold text-[#6f7e75] tabular-nums"></span>
-                        </span>
-                        <span class="text-base text-[#84948a] transition-transform lg:hidden" data-lucide="chevron-down"
-                              :class="epOpen ? 'rotate-180' : ''"></span>
-                    </button>
-                    <div id="epListBody" class="p-3" :class="epOpen ? 'block' : 'hidden lg:block'">
-                        <div id="epSearchWrap" class="relative mb-2.5 hidden shrink-0">
-                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#84948a]" data-lucide="search"></span>
-                            <input type="text" id="epSearchInput" placeholder="Filter episode..." autocomplete="off"
-                                   class="w-full rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] py-1.5 pl-8 pr-8 text-xs font-medium text-[#172a37] placeholder-[#84948a] transition focus:border-[#0f766e] focus:bg-white focus:outline-none">
-                            <button type="button" id="epSearchClear" class="hidden absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#84948a] hover:text-[#172a37]" aria-label="Clear filter">
-                                <span class="text-sm" data-lucide="x"></span>
+                            <span class="ml-auto text-base text-[#84948a] transition-transform lg:hidden" data-lucide="chevron-down" aria-hidden="true"
+                                  :class="epOpen ? 'rotate-180' : ''"></span>
+                        </button>
+                        <div id="epViewToggle" class="hidden items-center gap-0.5 rounded-lg border border-[#dcd2bd] bg-[#fbf9f4] p-0.5" role="group" aria-label="Episode layout">
+                            <button type="button" id="epViewListBtn" aria-label="List view" aria-pressed="true" title="List view"
+                                    class="grid h-6 w-6 place-items-center rounded-md text-[#4c5b54] transition-colors">
+                                <span class="text-xs leading-none" data-lucide="list" aria-hidden="true"></span>
+                            </button>
+                            <button type="button" id="epViewGridBtn" aria-label="Grid view" aria-pressed="false" title="Compact number grid"
+                                    class="grid h-6 w-6 place-items-center rounded-md text-[#4c5b54] transition-colors">
+                                <span class="text-xs leading-none" data-lucide="layout-grid" aria-hidden="true"></span>
                             </button>
                         </div>
+                    </div>
+                    <div id="epListBody" class="p-3" :class="epOpen ? 'block' : 'hidden lg:block'">
+                        <div id="epSearchWrap" class="relative mb-2.5 hidden shrink-0">
+                            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#84948a]" data-lucide="search" aria-hidden="true"></span>
+                            <input type="text" id="epSearchInput" placeholder="Filter episode…" autocomplete="off" aria-label="Filter episodes"
+                                   class="w-full rounded-xl border border-[#dcd2bd] bg-[#fbf9f4] py-1.5 pl-8 pr-8 text-xs font-medium text-[#172a37] placeholder-[#84948a] transition-colors focus:border-[#0f766e] focus:bg-white focus:outline-none">
+                            <button type="button" id="epSearchClear" class="hidden absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#84948a] hover:text-[#172a37]" aria-label="Clear filter">
+                                <span class="text-sm" data-lucide="x" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                        <div id="epRangeWrap" class="mb-2.5 hidden shrink-0 gap-1 overflow-x-auto pb-1 no-scrollbar" role="tablist" aria-label="Episode range"></div>
                         <div id="epList" class="custom-scroll max-h-[560px] space-y-1.5 overflow-y-auto pr-1">
                             <div class="space-y-1.5">
                                 @for($i = 0; $i < 8; $i++)
@@ -524,6 +668,33 @@
         </div>
     </div>
 
+    {{-- Keyboard Shortcuts Modal (toggled via ? key or Shortcuts button) --}}
+    <div id="shortcutsModal" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+         role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+        <div id="shortcutsModalPanel" class="w-full max-w-md rounded-2xl border border-[#e0d9c8] bg-white p-5 shadow-2xl">
+            <div class="flex items-center justify-between gap-3 border-b border-[#e0d9c8] pb-3">
+                <h2 id="shortcutsModalTitle" class="font-display text-base font-bold text-[#172a37]">Keyboard Shortcuts</h2>
+                <button type="button" id="shortcutsCloseBtn" class="grid h-8 w-8 place-items-center rounded-full bg-[#f6f1e8] text-[#4c5b54] transition-colors hover:text-[#172a37]" aria-label="Close shortcuts">
+                    <span class="text-base" data-lucide="x" aria-hidden="true"></span>
+                </button>
+            </div>
+            <div class="mt-4 grid grid-cols-1 gap-x-6 gap-y-2.5 text-xs sm:grid-cols-2">
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Play / Pause</span><span class="flex gap-1"><kbd class="bc-kbd">Space</kbd><kbd class="bc-kbd">K</kbd></span></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Seek &plusmn;5s</span><span class="flex gap-1"><kbd class="bc-kbd">&larr;</kbd><kbd class="bc-kbd">&rarr;</kbd></span></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Seek &plusmn;10s</span><span class="flex gap-1"><kbd class="bc-kbd">J</kbd><kbd class="bc-kbd">L</kbd></span></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Volume</span><span class="flex gap-1"><kbd class="bc-kbd">&uarr;</kbd><kbd class="bc-kbd">&darr;</kbd></span></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Mute</span><kbd class="bc-kbd">M</kbd></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Subtitles</span><kbd class="bc-kbd">C</kbd></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Theater mode</span><kbd class="bc-kbd">T</kbd></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Fullscreen</span><kbd class="bc-kbd">F</kbd></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Next episode</span><span class="flex gap-1"><kbd class="bc-kbd">Shift</kbd><kbd class="bc-kbd">N</kbd></span></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Prev episode</span><span class="flex gap-1"><kbd class="bc-kbd">Shift</kbd><kbd class="bc-kbd">P</kbd></span></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Speed</span><span class="flex gap-1"><kbd class="bc-kbd">&lt;</kbd><kbd class="bc-kbd">&gt;</kbd></span></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[#4c5b54]">Jump to 0–90%</span><kbd class="bc-kbd">0–9</kbd></div>
+            </div>
+        </div>
+    </div>
+
     <style>
         /* Zero browser focus border on player / video / iframe */
         #player,
@@ -548,6 +719,7 @@
             color: rgba(255, 255, 255, 0.92);
             transition: background-color 0.15s, color 0.15s, transform 0.12s;
             cursor: pointer;
+            touch-action: manipulation;
         }
         .ctl-btn.hidden { display: none !important; }
         .ctl-btn:hover { background-color: rgba(255, 255, 255, 0.14); color: #ffffff; }
@@ -556,23 +728,85 @@
         .ctl-btn:focus-visible { outline: 2px solid rgba(45, 212, 191, 0.75); outline-offset: 2px; }
         .ctl-btn.is-on { color: #2dd4bf; }
 
-        /* Frosted translucent glass popover for playback speed */
-        .ctl-speed-menu {
-            background: rgba(255, 255, 255, 0.16);
-            backdrop-filter: blur(18px) saturate(160%);
-            -webkit-backdrop-filter: blur(18px) saturate(160%);
-            border: 1px solid rgba(255, 255, 255, 0.28);
-            box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.35);
+        /* High-contrast dark cinema popovers (Speed & In-Player Quick Settings) */
+        .ctl-speed-menu,
+        .ctl-settings-menu {
+            background: rgba(14, 16, 18, 0.92);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 16px 40px -10px rgba(0, 0, 0, 0.65);
+            overscroll-behavior: contain;
         }
-        .ctl-speed-opt {
-            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
-        }
-        .ctl-speed-opt.is-active {
-            background-color: rgba(15, 118, 110, 0.88);
+        .ctl-speed-opt.is-active,
+        .hud-sub-opt.is-active {
+            background-color: #0f766e;
             color: #ffffff;
-            text-shadow: none;
-            box-shadow: 0 2px 8px rgba(15, 118, 110, 0.4);
         }
+        .hud-set-row {
+            display: flex;
+            width: 100%;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            border-radius: 10px;
+            padding: 8px 10px;
+            text-align: left;
+            cursor: pointer;
+            transition: background-color 0.14s;
+        }
+        .hud-set-row:hover { background-color: rgba(255, 255, 255, 0.1); }
+        .hud-set-row:disabled { opacity: 0.45; cursor: not-allowed; }
+        .hud-sub-opt {
+            display: flex;
+            width: 100%;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            border-radius: 10px;
+            padding: 7px 10px;
+            font-size: 12px;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.85);
+            text-align: left;
+            cursor: pointer;
+            transition: background-color 0.14s, color 0.14s;
+        }
+        .hud-sub-opt:hover { background-color: rgba(255, 255, 255, 0.12); color: #ffffff; }
+        .hud-switch {
+            position: relative;
+            display: inline-flex;
+            width: 32px;
+            height: 18px;
+            flex-shrink: 0;
+            align-items: center;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.22);
+            transition: background-color 0.16s;
+        }
+        .hud-switch.is-on { background: #14b8a6; }
+        .hud-switch-knob {
+            position: absolute;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 9999px;
+            background: #ffffff;
+            transition: transform 0.16s;
+        }
+        .hud-switch.is-on .hud-switch-knob { transform: translateX(14px); }
+
+        /* Screen lock button only in coarse-pointer fullscreen */
+        .ctl-lock-only { display: none; }
+        @media (pointer: coarse) {
+            #playerWrap:fullscreen .ctl-lock-only,
+            #playerWrap:-webkit-full-screen .ctl-lock-only { display: inline-flex; }
+        }
+        #playerWrap.is-locked #playerHud,
+        #playerWrap.is-locked #skipBtns,
+        #playerWrap.is-locked #nextEpOverlay { opacity: 0 !important; pointer-events: none !important; }
+        #playerWrap.is-locked #playerHud * { pointer-events: none !important; }
+        #playerWrap.hide-ui #autoSkipToast { bottom: 24px; }
 
         /* Volume range input styling */
         .ctl-vol-slider {
@@ -733,7 +967,7 @@
 
         /* Show YouTube-style center transport controls on touch / small screens */
         .yt-center-controls { display: none; }
-        .yt-center-btn { filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.72)); }
+        .yt-center-btn { filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.72)); touch-action: manipulation; }
         @media (pointer: coarse), (max-width: 639px) {
             .yt-center-controls { display: flex; }
             .ctl-desktop-only { display: none !important; }
@@ -783,17 +1017,31 @@
         .loader-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; animation: loaderCross 3.2s ease-in-out infinite; }
         .loader-img-2 { animation-delay: -1.6s; }
         @keyframes loaderCross { 0% { opacity: 0.55; } 35% { opacity: 0.55; } 50% { opacity: 0; } 85% { opacity: 0; } 100% { opacity: 0.55; } }
-        @media (prefers-reduced-motion: reduce) { .loader-img { animation: none; } .loader-img-1 { opacity: 0.55; } .loader-img-2 { opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) {
+            .loader-img { animation: none; }
+            .loader-img-1 { opacity: 0.55; }
+            .loader-img-2 { opacity: 0; }
+            #playerHud,
+            #playerFeedback,
+            .seek-ripple,
+            .sub-default-stack,
+            #holdSpeedPill,
+            #autoSkipToast,
+            #skipBtns { transition: none !important; }
+        }
 
         /* Custom pill dropdowns (button + own menu panel, no native select) */
-        .pill-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; border-radius: 9999px; border: 1px solid #dcd2bd; background-color: #fbf9f4; padding: 4px 10px 4px 12px; font-size: 11px; font-weight: 700; color: #172a37; cursor: pointer; transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
+        #playerSettingsPanel,
+        #epList { overscroll-behavior: contain; }
+        .pill-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; border-radius: 9999px; border: 1px solid #dcd2bd; background-color: #fbf9f4; padding: 4px 10px 4px 12px; font-size: 11px; font-weight: 600; color: #172a37; cursor: pointer; touch-action: manipulation; transition: border-color 0.18s, box-shadow 0.18s, background-color 0.18s; }
         .pill-btn:hover { border-color: rgba(15, 118, 110, 0.55); background-color: #ffffff; }
-        .pill-btn:focus { outline: none; border-color: #0f766e; box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16); background-color: #ffffff; }
+        .pill-btn:focus { outline: none; }
+        .pill-btn:focus-visible { border-color: #0f766e; box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18); background-color: #ffffff; }
         .pill-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-        .pill-menu { position: absolute; left: 0; top: calc(100% + 8px); z-index: 40; min-width: 180px; max-width: calc(100vw - 2rem); max-height: 264px; overflow-y: auto; border-radius: 18px; border: 1px solid #e0d9c8; background-color: #ffffff; padding: 6px; box-shadow: 0 22px 45px -18px rgba(23, 42, 55, 0.45); }
-        .pill-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border-radius: 12px; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #4c5b54; text-align: left; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+        .pill-menu { position: absolute; left: 0; top: calc(100% + 8px); z-index: 40; min-width: 180px; max-width: calc(100vw - 2rem); max-height: 264px; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; border: 1px solid #e0d9c8; background-color: #ffffff; padding: 6px; box-shadow: 0 18px 36px -14px rgba(23, 42, 55, 0.35); }
+        .pill-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; border-radius: 10px; padding: 8px 12px; font-size: 12px; font-weight: 500; color: #4c5b54; text-align: left; cursor: pointer; transition: background-color 0.14s, color 0.14s; }
         .pill-option:hover { background-color: #f6f1e8; color: #172a37; }
-        .pill-option.is-active { background-color: #0f766e; color: #ffffff; }
+        .pill-option.is-active { background-color: #0f766e; color: #ffffff; font-weight: 600; }
         .pill-option.is-active::after {
             content: '';
             display: inline-block;
@@ -806,9 +1054,6 @@
         @media (max-width: 639px) {
             .pill-menu-right { left: auto; right: 0; top: auto; bottom: calc(100% + 8px); z-index: 80; }
         }
-
-        /* Skip buttons glow */
-        #skipBtns button { box-shadow: 0 0 15px rgba(15, 118, 110, 0.35); }
 
         /* Theater mode (desktop wide player, sidebar moves cleanly underneath) */
         @media (min-width: 1024px) {
@@ -876,6 +1121,8 @@
             title: @json($anime['title']),
             coverUrl: @json($anime['coverUrl']),
             bannerUrl: @json($anime['bannerUrl']),
+            status: @json($anime['status'] ?? 'Ongoing'),
+            format: @json($anime['format'] ?? 'TV'),
             // AniList stores the runtime in minutes. Embed players do not
             // expose their timeline, so this is the duration used for the
             // saved progress of embed-only sources.
@@ -947,18 +1194,28 @@
             const btn = document.getElementById(btnId);
             const menu = document.getElementById(menuId);
             const label = document.getElementById(labelId);
+            function setExpanded(open) {
+                if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
             function setActive(value) {
                 menu.querySelectorAll('.pill-option').forEach(function (opt) {
                     const active = opt.dataset.value === String(value);
                     opt.classList.toggle('is-active', active);
                     if (active && label) label.textContent = opt.textContent;
                 });
+                if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
             }
             btn.addEventListener('click', function (e) {
                 e.stopPropagation();
-                document.querySelectorAll('.pill-menu').forEach(function (m) { if (m !== menu) m.classList.add('hidden'); });
+                document.querySelectorAll('.pill-menu').forEach(function (m) {
+                    if (m !== menu) m.classList.add('hidden');
+                });
+                document.querySelectorAll('.pill-btn[aria-expanded="true"]').forEach(function (b) {
+                    if (b !== btn) b.setAttribute('aria-expanded', 'false');
+                });
                 const opening = menu.classList.contains('hidden');
                 menu.classList.toggle('hidden');
+                setExpanded(opening);
                 if (opening) {
                     menu.style.left = '0';
                     menu.style.right = 'auto';
@@ -975,19 +1232,26 @@
                 }
             });
             document.addEventListener('click', function (e) {
-                if (!menu.classList.contains('hidden') && !menu.contains(e.target)) menu.classList.add('hidden');
+                if (!menu.classList.contains('hidden') && !menu.contains(e.target)) {
+                    menu.classList.add('hidden');
+                    setExpanded(false);
+                }
             });
             document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape') menu.classList.add('hidden');
+                if (e.key === 'Escape') {
+                    menu.classList.add('hidden');
+                    setExpanded(false);
+                }
             });
             menu.addEventListener('click', function (e) {
                 const opt = e.target.closest('.pill-option');
                 if (!opt) return;
                 setActive(opt.dataset.value);
                 menu.classList.add('hidden');
+                setExpanded(false);
                 onPick(opt.dataset.value);
             });
-            return { setActive: setActive, menu: menu, btn: btn };
+            return { setActive: setActive, menu: menu, btn: btn, triggerPick: onPick };
         }
 
         // Audio (sub/dub) replaces the old server picker: the resolver always
@@ -1188,57 +1452,99 @@
         });
 
         // Subtitle visual style & size preferences (persisted in localStorage)
+        const SUB_STYLE_LABELS = { clean: 'Clean', yellow: 'Yellow', box: 'Box' };
+        let subStylePref = 'clean';
+        let subSizePref = 'md';
+        let subStyleDropdownRef = null;
+        let isHardSubActive = false;
+
+        function paintSubAppearance() {
+            const subOverlayEl = document.getElementById('subOverlay');
+            [video, subOverlayEl].forEach(function (target) {
+                if (!target) return;
+                target.classList.remove('sub-style-clean', 'sub-style-yellow', 'sub-style-box', 'sub-size-sm', 'sub-size-md', 'sub-size-lg');
+                target.classList.add('sub-style-' + subStylePref, 'sub-size-' + subSizePref);
+            });
+            const lbl = document.getElementById('subStyleBtnLabel');
+            if (lbl) lbl.textContent = SUB_STYLE_LABELS[subStylePref] || 'Clean';
+            document.querySelectorAll('#subStyleMenu .sub-size-btn').forEach(function (btn) {
+                const active = btn.dataset.size === subSizePref;
+                btn.classList.toggle('bg-[#0f766e]', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('text-[#4c5b54]', !active);
+            });
+            if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
+        }
+
+        function setSubStylePref(next) {
+            if (next !== 'clean' && next !== 'yellow' && next !== 'box') return;
+            subStylePref = next;
+            try { localStorage.setItem('biblioanime_sub_style', subStylePref); } catch (e) {}
+            if (subStyleDropdownRef) subStyleDropdownRef.setActive(subStylePref);
+            paintSubAppearance();
+        }
+
+        function setSubSizePref(next) {
+            if (next !== 'sm' && next !== 'md' && next !== 'lg') return;
+            subSizePref = next;
+            try { localStorage.setItem('biblioanime_sub_size', subSizePref); } catch (e) {}
+            paintSubAppearance();
+        }
+
         (function () {
-            const STYLE_KEY = 'biblioanime_sub_style';
-            const SIZE_KEY = 'biblioanime_sub_size';
-            const STYLE_LABELS = { clean: 'Clean', yellow: 'Yellow', box: 'Box' };
-            let subStyle = 'clean';
-            let subSize = 'md';
             try {
-                const s = localStorage.getItem(STYLE_KEY);
-                if (s === 'clean' || s === 'yellow' || s === 'box') subStyle = s;
-                const sz = localStorage.getItem(SIZE_KEY);
-                if (sz === 'sm' || sz === 'md' || sz === 'lg') subSize = sz;
+                const s = localStorage.getItem('biblioanime_sub_style');
+                if (s === 'clean' || s === 'yellow' || s === 'box') subStylePref = s;
+                const sz = localStorage.getItem('biblioanime_sub_size');
+                if (sz === 'sm' || sz === 'md' || sz === 'lg') subSizePref = sz;
             } catch (e) {}
 
-            function paintSubAppearance() {
-                const subOverlayEl = document.getElementById('subOverlay');
-                [video, subOverlayEl].forEach(function (target) {
-                    if (!target) return;
-                    target.classList.remove('sub-style-clean', 'sub-style-yellow', 'sub-style-box', 'sub-size-sm', 'sub-size-md', 'sub-size-lg');
-                    target.classList.add('sub-style-' + subStyle, 'sub-size-' + subSize);
-                });
-                const lbl = document.getElementById('subStyleBtnLabel');
-                if (lbl) lbl.textContent = STYLE_LABELS[subStyle] || 'Clean';
-                document.querySelectorAll('#subStyleMenu .sub-size-btn').forEach(function (btn) {
-                    const active = btn.dataset.size === subSize;
-                    btn.classList.toggle('bg-[#0f766e]', active);
-                    btn.classList.toggle('text-white', active);
-                    btn.classList.toggle('text-[#4c5b54]', !active);
-                });
-            }
-
-            const styleDropdown = setupDropdown('subStyleBtn', 'subStyleMenu', 'subStyleBtnLabel', function (v) {
-                if (v !== 'clean' && v !== 'yellow' && v !== 'box') return;
-                subStyle = v;
-                try { localStorage.setItem(STYLE_KEY, subStyle); } catch (e) {}
-                paintSubAppearance();
+            subStyleDropdownRef = setupDropdown('subStyleBtn', 'subStyleMenu', 'subStyleBtnLabel', function (v) {
+                setSubStylePref(v);
             });
-            styleDropdown.setActive(subStyle);
+            subStyleDropdownRef.setActive(subStylePref);
 
             document.querySelectorAll('#subStyleMenu .sub-size-btn').forEach(function (btn) {
                 btn.addEventListener('click', function (e) {
                     e.stopPropagation();
-                    const sz = btn.dataset.size;
-                    if (sz !== 'sm' && sz !== 'md' && sz !== 'lg') return;
-                    subSize = sz;
-                    try { localStorage.setItem(SIZE_KEY, subSize); } catch (err) {}
-                    paintSubAppearance();
+                    setSubSizePref(btn.dataset.size);
                 });
             });
 
             paintSubAppearance();
         })();
+
+        // Hide Style & Timing Sync controls when a Burned-in video is playing so
+        // viewers never see inactive controls that have no effect on the video.
+        function setBurnedInUiState(isHardSub, lang) {
+            isHardSubActive = !!isHardSub;
+            const styleWrap = document.getElementById('subStyleWrap');
+            const syncWrap = document.getElementById('subSyncWrap');
+            const syncDivider = document.getElementById('subSyncDivider');
+            const burnedNote = document.getElementById('subBurnedInNote');
+
+            if (styleWrap) styleWrap.classList.toggle('!hidden', isHardSubActive);
+            if (syncWrap) syncWrap.classList.toggle('!hidden', isHardSubActive);
+            if (syncDivider) syncDivider.classList.toggle('!hidden', isHardSubActive);
+            if (burnedNote) {
+                burnedNote.classList.toggle('hidden', !isHardSubActive);
+                if (isHardSubActive) {
+                    burnedNote.textContent = (lang === 'id' ? 'Indonesian' : (lang === 'en' ? 'English' : 'Hard'))
+                        + ' subtitles are burned into this video.';
+                }
+            }
+
+            if (isHardSubActive) {
+                subtitleDropdown.btn.disabled = true;
+                subtitleDropdown.btn.title = 'Subtitles are built into this video';
+                const subLabel = document.getElementById('subtitleBtnLabel');
+                if (subLabel) subLabel.textContent = burnedInLabel(lang);
+            } else {
+                subtitleDropdown.btn.disabled = false;
+                subtitleDropdown.btn.title = '';
+            }
+            if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
+        }
 
         // "Mode" swaps between the soft-sub chain and a burned-in copy.
         // The choice lives in the URL and in localStorage so episode links,
@@ -1502,6 +1808,9 @@
             list = list.slice(0, 30);
             try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch (e) {}
             const nowMs = Date.now();
+            if (finished || (duration > 60 && position / duration >= 0.85)) {
+                markEpisodeWatched(EPISODE_NUMBER);
+            }
             if (finished || !window._biblioLastAnimeSyncEmit || (nowMs - window._biblioLastAnimeSyncEmit) >= 10000) {
                 window._biblioLastAnimeSyncEmit = nowMs;
                 window.dispatchEvent(new CustomEvent('biblio:library-changed', {
@@ -2207,6 +2516,11 @@
             streamAbortController = typeof AbortController === 'function' ? new AbortController() : null;
             hideOverlays();
             hideModeNotice();
+            const loadingTextEl = document.getElementById('playerLoadingText');
+            if (loadingTextEl) {
+                const modeSuffix = hardsubServer ? (' · ' + burnedInLabel(hardsubServer === 'id' ? 'id' : 'en')) : '';
+                loadingTextEl.textContent = 'Loading Episode ' + EPISODE_NUMBER + modeSuffix + '…';
+            }
             const oldFrame = document.getElementById('embedFrame');
             if (oldFrame) oldFrame.remove();
             if (preservePosition && video.currentTime > 5) resumeOverride = Math.floor(video.currentTime);
@@ -2307,12 +2621,7 @@
             }
             if (data.source.type === 'embed') {
                 buildSubtitleOptions([]);
-                if (data.hardSub) {
-                    subtitleDropdown.btn.disabled = true;
-                    subtitleDropdown.btn.title = 'Subtitles are built into this video';
-                    const subLabel = document.getElementById('subtitleBtnLabel');
-                    if (subLabel) subLabel.textContent = burnedInLabel(data.hardSubLang);
-                }
+                setBurnedInUiState(!!data.hardSub, data.hardSubLang);
                 playEmbed(data.source.url);
                 loadingEl.style.display = 'none';
                 loadAvailableModes();
@@ -2323,6 +2632,7 @@
             if (data.source.type === 'mp4') {
                 buildSubtitleOptions([]);
                 attachFile(data.source.url, data.hardSubLang, data.qualities || [], data.source.quality || 'auto');
+                setBurnedInUiState(true, data.hardSubLang);
                 loadingEl.style.display = 'none';
                 loadSkipTimes();
                 loadAvailableModes();
@@ -2330,12 +2640,7 @@
             }
             buildSubtitleOptions(data.hardSub ? [] : (data.subtitles || []));
             attachSource(data.source.url, seq);
-            if (data.hardSub) {
-                subtitleDropdown.btn.disabled = true;
-                subtitleDropdown.btn.title = 'Subtitles are built into this video';
-                const subLabel = document.getElementById('subtitleBtnLabel');
-                if (subLabel) subLabel.textContent = burnedInLabel(data.hardSubLang);
-            }
+            setBurnedInUiState(!!data.hardSub, data.hardSubLang);
             loadSkipTimes();
             loadAvailableModes();
         }
@@ -2685,11 +2990,85 @@
             // mid-playback media recovery never flashes the blurry banner back.
             if (video.hasAttribute('poster')) video.removeAttribute('poster');
         });
+        // Auto-next & Auto-skip OP/ED preferences (persisted in localStorage)
+        let autoNextEnabled = true;
+        let autoSkipEnabled = false;
+        try {
+            if (localStorage.getItem('biblioanime_autonext') === '0') autoNextEnabled = false;
+            if (localStorage.getItem('biblioanime_autoskip') === '1') autoSkipEnabled = true;
+        } catch (e) {}
+
+        let autoSkippedIntro = false;
+        let autoSkippedOutro = false;
+        let autoSkipUndoInfo = null;
+        let autoSkipToastTimer = null;
+        const autoSkipToast = document.getElementById('autoSkipToast');
+        const autoSkipToastText = document.getElementById('autoSkipToastText');
+        const autoSkipUndoBtn = document.getElementById('autoSkipUndoBtn');
+
+        function hideAutoSkipToast() {
+            clearTimeout(autoSkipToastTimer);
+            autoSkipToastTimer = null;
+            if (autoSkipToast) {
+                autoSkipToast.classList.add('hidden');
+                autoSkipToast.classList.remove('inline-flex');
+            }
+        }
+
+        function showAutoSkipToast(kind, fromSec) {
+            if (!autoSkipToast || !autoSkipToastText) return;
+            autoSkipUndoInfo = { kind: kind, fromSec: fromSec };
+            autoSkipToastText.textContent = kind === 'intro' ? 'Skipped Opening' : 'Skipped Ending';
+            autoSkipToast.classList.remove('hidden');
+            autoSkipToast.classList.add('inline-flex');
+            clearTimeout(autoSkipToastTimer);
+            autoSkipToastTimer = setTimeout(hideAutoSkipToast, 4000);
+        }
+
+        if (autoSkipUndoBtn) {
+            autoSkipUndoBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (!autoSkipUndoInfo) return;
+                const info = autoSkipUndoInfo;
+                autoSkipUndoInfo = null;
+                hideAutoSkipToast();
+                if (info.kind === 'intro') autoSkippedIntro = true;
+                if (info.kind === 'outro') autoSkippedOutro = true;
+                if (video && isFinite(info.fromSec)) {
+                    video.currentTime = Math.max(0, info.fromSec);
+                }
+            });
+        }
+
         function updateSkipButtons() {
             const t = video.currentTime || 0;
             const inWindow = function (slot) { return !!slot && t >= slot.start && t < slot.end; };
-            skipIntroBtn.classList.toggle('hidden', !inWindow(intro));
-            skipOutroBtn.classList.toggle('hidden', !inWindow(outro));
+            const inIntro = inWindow(intro);
+            const inOutro = inWindow(outro);
+
+            if (autoSkipEnabled && playMode !== 'embed' && !video.paused && !isScrubbing) {
+                if (inIntro && !autoSkippedIntro) {
+                    autoSkippedIntro = true;
+                    const dur = video.duration;
+                    const fromSec = t;
+                    video.currentTime = (dur && isFinite(dur) && dur > 0) ? Math.min(intro.end, Math.max(0, dur - 0.5)) : intro.end;
+                    skipIntroBtn.classList.add('hidden');
+                    showAutoSkipToast('intro', fromSec);
+                    return;
+                }
+                if (inOutro && !autoSkippedOutro) {
+                    autoSkippedOutro = true;
+                    const dur = video.duration;
+                    const fromSec = t;
+                    video.currentTime = (dur && isFinite(dur) && dur > 0) ? Math.min(outro.end, Math.max(0, dur - 0.5)) : outro.end;
+                    skipOutroBtn.classList.add('hidden');
+                    showAutoSkipToast('outro', fromSec);
+                    return;
+                }
+            }
+
+            skipIntroBtn.classList.toggle('hidden', !inIntro);
+            skipOutroBtn.classList.toggle('hidden', !inOutro);
         }
 
         // Up Next 5-second countdown overlay (replaces abrupt instant jump)
@@ -2757,6 +3136,10 @@
             // Reset per-episode playback state while keeping fullscreen alive.
             autoNextDone = false;
             upNextCancelled = false;
+            autoSkippedIntro = false;
+            autoSkippedOutro = false;
+            autoSkipUndoInfo = null;
+            hideAutoSkipToast();
             skipTimesLoaded = false;
             intro = null;
             outro = null;
@@ -2788,8 +3171,7 @@
             // Clear subtitles, timeline markers, and skip/next overlays.
             const subEl = document.getElementById('subOverlay');
             if (subEl) subEl.innerHTML = '';
-            subtitleDropdown.btn.disabled = false;
-            subtitleDropdown.btn.title = '';
+            setBurnedInUiState(false, null);
             hideModeNotice();
             skipIntroBtn.classList.add('hidden');
             skipOutroBtn.classList.add('hidden');
@@ -2829,7 +3211,10 @@
             if (breadcrumbEp) breadcrumbEp.textContent = epText;
             if (hudEp) hudEp.textContent = epText;
             if (infoBadge) infoBadge.textContent = epText;
-            if (playerLoadingText) playerLoadingText.textContent = 'Loading ' + epText + '...';
+            if (playerLoadingText) {
+                const modeSuffix = hardsubServer ? (' · ' + burnedInLabel(hardsubServer === 'id' ? 'id' : 'en')) : '';
+                playerLoadingText.textContent = 'Loading ' + epText + modeSuffix + '…';
+            }
             window.dispatchEvent(new CustomEvent('biblio-episode-changed', {
                 detail: { mediaType: 'anime', episodeKey: 'ep-' + EPISODE_NUMBER }
             }));
@@ -2840,18 +3225,8 @@
         }
 
         function updateEpisodeNavigation() {
-            const listEl = document.getElementById('epList');
-            if (listEl) {
-                listEl.querySelectorAll('a[data-ep-n]').forEach(function (item) {
-                    const isActive = Number(item.dataset.epN) === Number(EPISODE_NUMBER);
-                    item.className = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition '
-                        + (isActive ? 'bg-[#0f766e] font-bold text-white' : 'font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]');
-                    const badge = item.querySelector('span:first-child');
-                    if (badge) {
-                        badge.className = 'flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full '
-                            + (isActive ? 'bg-white/20' : 'bg-[#172a37] text-white');
-                    }
-                });
+            if (typeof syncEpisodeListActiveState === 'function') {
+                syncEpisodeListActiveState();
             }
 
             const idx = allEpisodes.findIndex(function (e) { return Number(e.number) === Number(EPISODE_NUMBER); });
@@ -2906,7 +3281,7 @@
         }
 
         function startUpNextCountdown() {
-            if (autoNextDone || upNextCancelled || !nextEpisodeUrl || !upNextOverlay) return;
+            if (!autoNextEnabled || autoNextDone || upNextCancelled || !nextEpisodeUrl || !upNextOverlay) return;
             autoNextDone = true;
             saveProgress(true);
             prefetchNextEpisodeStream();
@@ -3115,7 +3490,227 @@
         }
         document.getElementById('embedBtn').addEventListener('click', function () { playEmbed(); });
 
-        // Episode list sidebar + prev/next
+        // Episode list sidebar: watched badges, list/grid toggle, 100-ep ranges & auto-scroll
+        const WATCHED_KEY = 'biblioanime_watched_' + ANIME.id;
+        const EP_VIEW_KEY = 'biblioanime_ep_view';
+        const EP_RANGE_SIZE = 100;
+        let epViewMode = 'list';
+        let epActiveRangeIdx = 0;
+
+        function readWatchedSet() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(WATCHED_KEY) || '[]');
+                if (Array.isArray(raw)) return new Set(raw.map(Number).filter(function (n) { return n > 0; }));
+            } catch (e) {}
+            return new Set();
+        }
+
+        function markEpisodeWatched(epNum) {
+            const n = Number(epNum);
+            if (!n || n < 1) return;
+            const set = readWatchedSet();
+            if (set.has(n)) return;
+            set.add(n);
+            const arr = Array.from(set).slice(-2000);
+            try { localStorage.setItem(WATCHED_KEY, JSON.stringify(arr)); } catch (e) {}
+            if (allEpisodes.length && typeof renderEpisodeList === 'function') {
+                renderEpisodeList(false);
+            }
+        }
+
+        function paintEpViewToggle() {
+            const listBtn = document.getElementById('epViewListBtn');
+            const gridBtn = document.getElementById('epViewGridBtn');
+            if (!listBtn || !gridBtn) return;
+            const isGrid = epViewMode === 'grid';
+            listBtn.setAttribute('aria-pressed', isGrid ? 'false' : 'true');
+            gridBtn.setAttribute('aria-pressed', isGrid ? 'true' : 'false');
+            listBtn.classList.toggle('bg-[#0f766e]', !isGrid);
+            listBtn.classList.toggle('text-white', !isGrid);
+            listBtn.classList.toggle('text-[#4c5b54]', isGrid);
+            gridBtn.classList.toggle('bg-[#0f766e]', isGrid);
+            gridBtn.classList.toggle('text-white', isGrid);
+            gridBtn.classList.toggle('text-[#4c5b54]', !isGrid);
+        }
+
+        function scrollActiveEpisodeIntoList() {
+            const listEl = document.getElementById('epList');
+            if (!listEl) return;
+            const activeEl = listEl.querySelector('a[data-ep-n="' + EPISODE_NUMBER + '"]');
+            if (!activeEl) return;
+            // Compute local container scrollTop directly so window never jumps.
+            const listRect = listEl.getBoundingClientRect();
+            const itemRect = activeEl.getBoundingClientRect();
+            const targetTop = listEl.scrollTop + (itemRect.top - listRect.top) - (listEl.clientHeight / 2) + (activeEl.offsetHeight / 2);
+            listEl.scrollTop = Math.max(0, targetTop);
+        }
+
+        function renderEpisodeRanges() {
+            const rangeWrap = document.getElementById('epRangeWrap');
+            if (!rangeWrap) return;
+            if (allEpisodes.length <= EP_RANGE_SIZE) {
+                rangeWrap.classList.add('hidden');
+                rangeWrap.classList.remove('flex');
+                rangeWrap.innerHTML = '';
+                return;
+            }
+            const totalChunks = Math.ceil(allEpisodes.length / EP_RANGE_SIZE);
+            if (epActiveRangeIdx >= totalChunks) epActiveRangeIdx = 0;
+            rangeWrap.innerHTML = '';
+            rangeWrap.classList.remove('hidden');
+            rangeWrap.classList.add('flex');
+            for (let i = 0; i < totalChunks; i++) {
+                const startEp = allEpisodes[i * EP_RANGE_SIZE];
+                const endEp = allEpisodes[Math.min(allEpisodes.length - 1, (i + 1) * EP_RANGE_SIZE - 1)];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.setAttribute('role', 'tab');
+                const active = i === epActiveRangeIdx;
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+                btn.className = 'ep-range-pill flex-shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-colors '
+                    + (active
+                        ? 'border-[#0f766e] bg-[#0f766e] text-white'
+                        : 'border-[#dcd2bd] bg-[#fbf9f4] text-[#4c5b54] hover:border-[#0f766e]/50 hover:text-[#0f766e]');
+                btn.textContent = (startEp ? startEp.number : (i * EP_RANGE_SIZE + 1)) + '–' + (endEp ? endEp.number : ((i + 1) * EP_RANGE_SIZE));
+                btn.addEventListener('click', function () {
+                    epActiveRangeIdx = i;
+                    renderEpisodeRanges();
+                    renderEpisodeList(false);
+                });
+                rangeWrap.appendChild(btn);
+            }
+        }
+
+        function renderEpisodeList(shouldAutoScroll) {
+            const listEl = document.getElementById('epList');
+            const epSearchInput = document.getElementById('epSearchInput');
+            const epSearchEmpty = document.getElementById('epSearchEmpty');
+            if (!listEl || !allEpisodes.length) return;
+
+            const q = epSearchInput ? epSearchInput.value.trim().toLowerCase() : '';
+            const watched = readWatchedSet();
+
+            let slice = allEpisodes;
+            if (q !== '') {
+                slice = allEpisodes.filter(function (ep) {
+                    const hay = ('episode ' + ep.number + ' ep ' + ep.number + ' ' + (ep.title || '')).toLowerCase();
+                    return hay.includes(q);
+                });
+            } else if (allEpisodes.length > EP_RANGE_SIZE) {
+                const start = epActiveRangeIdx * EP_RANGE_SIZE;
+                slice = allEpisodes.slice(start, start + EP_RANGE_SIZE);
+            }
+
+            listEl.innerHTML = '';
+            if (epViewMode === 'grid') {
+                listEl.className = 'custom-scroll grid max-h-[560px] grid-cols-5 gap-1.5 overflow-y-auto pr-1';
+            } else {
+                listEl.className = 'custom-scroll max-h-[560px] space-y-1.5 overflow-y-auto pr-1';
+            }
+
+            slice.forEach(function (ep) {
+                const isActive = Number(ep.number) === Number(EPISODE_NUMBER);
+                const isWatched = !isActive && watched.has(Number(ep.number));
+                const a = document.createElement('a');
+                a.dataset.epId = ep.id;
+                a.dataset.epN = ep.number;
+                a.dataset.epAudio = audioValue;
+                a.href = watchHref(ep.id, ep.number, audioValue);
+                if (isActive) a.setAttribute('aria-current', 'page');
+
+                if (epViewMode === 'grid') {
+                    a.title = 'Episode ' + ep.number + (ep.title ? ' — ' + ep.title : '') + (isWatched ? ' (Watched)' : '');
+                    a.className = 'ep-grid-tile relative flex h-10 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition-colors '
+                        + (isActive
+                            ? 'bg-[#0f766e] text-white font-bold shadow-sm'
+                            : (isWatched
+                                ? 'ep-item-watched bg-[#f1ebd8] text-[#6f7e75] hover:bg-[#e6dfcd] hover:text-[#172a37]'
+                                : 'bg-[#fbf9f4] text-[#172a37] border border-[#e0d9c8] hover:border-[#0f766e]/55 hover:text-[#0f766e]'));
+                    const numText = document.createElement('span');
+                    numText.textContent = String(ep.number);
+                    a.appendChild(numText);
+                    if (isWatched) {
+                        const dot = document.createElement('span');
+                        dot.className = 'absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#0f766e]/70';
+                        dot.setAttribute('aria-hidden', 'true');
+                        a.appendChild(dot);
+                    }
+                } else {
+                    a.className = 'flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors '
+                        + (isActive
+                            ? 'bg-[#0f766e] font-bold text-white'
+                            : (isWatched
+                                ? 'ep-item-watched font-medium text-[#6f7e75] hover:bg-[#f6f1e8] hover:text-[#172a37]'
+                                : 'font-semibold text-[#4c5b54] hover:bg-[#f6f1e8] hover:text-[#172a37]'));
+
+                    const badge = document.createElement('span');
+                    badge.className = 'flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums '
+                        + (isActive
+                            ? 'bg-white/20 text-white'
+                            : (isWatched
+                                ? 'bg-[#0f766e]/12 text-[#0f766e]'
+                                : 'bg-[#f6f1e8] text-[#172a37]'));
+                    if (isActive) {
+                        const playIcon = document.createElement('span');
+                        playIcon.className = 'text-xs leading-none';
+                        playIcon.setAttribute('data-lucide', 'play');
+                        playIcon.setAttribute('aria-hidden', 'true');
+                        badge.appendChild(playIcon);
+                    } else if (isWatched) {
+                        const checkIcon = document.createElement('span');
+                        checkIcon.className = 'text-xs leading-none';
+                        checkIcon.setAttribute('data-lucide', 'check');
+                        checkIcon.setAttribute('aria-hidden', 'true');
+                        badge.appendChild(checkIcon);
+                    } else {
+                        badge.textContent = String(ep.number);
+                    }
+
+                    const textWrap = document.createElement('span');
+                    textWrap.className = 'min-w-0 flex-1';
+                    const epNumSpan = document.createElement('span');
+                    epNumSpan.className = 'block tabular-nums';
+                    epNumSpan.textContent = 'Episode ' + ep.number;
+                    textWrap.appendChild(epNumSpan);
+                    if (ep.title) {
+                        const titleSpan = document.createElement('span');
+                        titleSpan.className = 'block truncate text-[11px] font-medium opacity-70';
+                        titleSpan.textContent = ep.title;
+                        textWrap.appendChild(titleSpan);
+                    }
+
+                    a.appendChild(badge);
+                    a.appendChild(textWrap);
+                }
+
+                a.addEventListener('click', function (ev) {
+                    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+                    ev.preventDefault();
+                    switchEpisode(ep);
+                });
+                listEl.appendChild(a);
+            });
+
+            if (epSearchEmpty) epSearchEmpty.classList.toggle('hidden', slice.length > 0);
+            if (typeof window.renderLucideIcons === 'function') window.renderLucideIcons(listEl);
+            if (shouldAutoScroll) {
+                requestAnimationFrame(scrollActiveEpisodeIntoList);
+            }
+        }
+
+        function syncEpisodeListActiveState() {
+            if (!allEpisodes.length) return;
+            const idx = allEpisodes.findIndex(function (e) { return Number(e.number) === Number(EPISODE_NUMBER); });
+            if (idx >= 0 && allEpisodes.length > EP_RANGE_SIZE) {
+                const targetChunk = Math.floor(idx / EP_RANGE_SIZE);
+                if (targetChunk !== epActiveRangeIdx) {
+                    epActiveRangeIdx = targetChunk;
+                    renderEpisodeRanges();
+                }
+            }
+            renderEpisodeList(true);
+        }
+
         (async function () {
             const listEl = document.getElementById('epList');
             try {
@@ -3131,75 +3726,67 @@
                     listEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-[#84948a]">No episodes available yet.</p>';
                     return;
                 }
-                listEl.innerHTML = '';
+
                 const epCountBadge = document.getElementById('epCountBadge');
                 if (epCountBadge) {
                     epCountBadge.textContent = String(eps.length);
                     epCountBadge.classList.remove('hidden');
                 }
-                eps.forEach(function (ep) {
-                    const a = document.createElement('a');
-                    a.dataset.epId = ep.id;
-                    a.dataset.epN = ep.number;
-                    a.dataset.epAudio = audioValue;
-                    a.dataset.epSearch = ('episode ' + ep.number + ' ep ' + ep.number + ' ' + (ep.title || '')).toLowerCase();
-                    a.href = watchHref(ep.id, ep.number, audioValue);
-                    a.className = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ' + (ep.number === EPISODE_NUMBER ? 'bg-[#0f766e] font-bold text-white' : 'font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]');
 
-                    const iconCircle = document.createElement('span');
-                    iconCircle.className = 'flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ' + (ep.number === EPISODE_NUMBER ? 'bg-white/20' : 'bg-[#172a37] text-white');
-                    const iconEl = document.createElement('span');
-                    iconEl.className = 'text-sm';
-                    iconEl.setAttribute('data-lucide', 'play');
-                    iconCircle.appendChild(iconEl);
+                // Default to compact Grid for series > 24 eps unless user saved a preference.
+                let savedView = null;
+                try { savedView = localStorage.getItem(EP_VIEW_KEY); } catch (e) {}
+                if (savedView === 'grid' || savedView === 'list') {
+                    epViewMode = savedView;
+                } else {
+                    epViewMode = eps.length > 24 ? 'grid' : 'list';
+                }
 
-                    const textWrap = document.createElement('span');
-                    textWrap.className = 'min-w-0';
-                    const epNumSpan = document.createElement('span');
-                    epNumSpan.className = 'block';
-                    epNumSpan.textContent = 'Episode ' + ep.number;
-                    textWrap.appendChild(epNumSpan);
-                    if (ep.title) {
-                        const titleSpan = document.createElement('span');
-                        titleSpan.className = 'block truncate text-[11px] font-medium opacity-70';
-                        titleSpan.textContent = ep.title;
-                        textWrap.appendChild(titleSpan);
+                const epViewToggle = document.getElementById('epViewToggle');
+                const epViewListBtn = document.getElementById('epViewListBtn');
+                const epViewGridBtn = document.getElementById('epViewGridBtn');
+                if (epViewToggle && eps.length > 1) {
+                    epViewToggle.classList.remove('hidden');
+                    epViewToggle.classList.add('inline-flex');
+                    paintEpViewToggle();
+                    if (epViewListBtn) {
+                        epViewListBtn.addEventListener('click', function () {
+                            epViewMode = 'list';
+                            try { localStorage.setItem(EP_VIEW_KEY, 'list'); } catch (e) {}
+                            paintEpViewToggle();
+                            renderEpisodeList(true);
+                        });
                     }
+                    if (epViewGridBtn) {
+                        epViewGridBtn.addEventListener('click', function () {
+                            epViewMode = 'grid';
+                            try { localStorage.setItem(EP_VIEW_KEY, 'grid'); } catch (e) {}
+                            paintEpViewToggle();
+                            renderEpisodeList(true);
+                        });
+                    }
+                }
 
-                    a.appendChild(iconCircle);
-                    a.appendChild(textWrap);
-                    a.addEventListener('click', function (ev) {
-                        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-                        ev.preventDefault();
-                        switchEpisode(ep);
-                    });
-                    listEl.appendChild(a);
-                });
+                // Select initial range chunk containing the current episode.
+                const curIdx = eps.findIndex(function (e) { return Number(e.number) === Number(EPISODE_NUMBER); });
+                epActiveRangeIdx = curIdx >= 0 ? Math.floor(curIdx / EP_RANGE_SIZE) : 0;
+                renderEpisodeRanges();
 
                 // Enable live episode search filter when there are multiple episodes
                 const epSearchWrap = document.getElementById('epSearchWrap');
                 const epSearchInput = document.getElementById('epSearchInput');
                 const epSearchClear = document.getElementById('epSearchClear');
-                const epSearchEmpty = document.getElementById('epSearchEmpty');
                 if (epSearchWrap && epSearchInput && eps.length > 6) {
                     epSearchWrap.classList.remove('hidden');
-                    const filterEpisodes = function () {
-                        const q = epSearchInput.value.trim().toLowerCase();
-                        if (epSearchClear) epSearchClear.classList.toggle('hidden', q === '');
-                        let visibleCount = 0;
-                        listEl.querySelectorAll('a[data-ep-n]').forEach(function (item) {
-                            const hay = item.dataset.epSearch || '';
-                            const match = q === '' || hay.includes(q);
-                            item.classList.toggle('hidden', !match);
-                            if (match) visibleCount += 1;
-                        });
-                        if (epSearchEmpty) epSearchEmpty.classList.toggle('hidden', visibleCount > 0);
+                    const onFilter = function () {
+                        if (epSearchClear) epSearchClear.classList.toggle('hidden', epSearchInput.value.trim() === '');
+                        renderEpisodeList(false);
                     };
-                    epSearchInput.addEventListener('input', filterEpisodes);
+                    epSearchInput.addEventListener('input', onFilter);
                     if (epSearchClear) {
                         epSearchClear.addEventListener('click', function () {
                             epSearchInput.value = '';
-                            filterEpisodes();
+                            onFilter();
                             epSearchInput.focus();
                         });
                     }
@@ -3249,6 +3836,11 @@
         const ctlSpeedBtn = document.getElementById('ctlSpeedBtn');
         const ctlSpeedLabel = document.getElementById('ctlSpeedLabel');
         const ctlSpeedMenu = document.getElementById('ctlSpeedMenu');
+        const ctlSettingsBtn = document.getElementById('ctlSettingsBtn');
+        const ctlSettingsMenu = document.getElementById('ctlSettingsMenu');
+        const ctlLockBtn = document.getElementById('ctlLockBtn');
+        const playerUnlockPill = document.getElementById('playerUnlockPill');
+        const holdSpeedPill = document.getElementById('holdSpeedPill');
         const ctlCcBtn = document.getElementById('ctlCcBtn');
         const ctlPipBtn = document.getElementById('ctlPipBtn');
         const ctlFsBtn = document.getElementById('ctlFsBtn');
@@ -3257,9 +3849,17 @@
         let feedbackTimer = null;
         let idleTimer = null;
         let isScrubbing = false;
+        let isScreenLocked = false;
+        let unlockPillTimer = null;
         let seekRippleTimer = null;
         let seekRippleSide = null;
         let seekRippleAcc = 0;
+
+        function isAnyHudMenuOpen() {
+            const speedOpen = ctlSpeedMenu && !ctlSpeedMenu.classList.contains('hidden');
+            const settingsOpen = ctlSettingsMenu && !ctlSettingsMenu.classList.contains('hidden');
+            return !!(speedOpen || settingsOpen);
+        }
 
         // Nudge past small initial PTS gaps (e.g. first HLS segment starts at 0.2s–1.5s)
         function nudgePastStartGap() {
@@ -3381,7 +3981,10 @@
                 const pct = Math.max(0, Math.min(100, (cur / dur) * 100));
                 if (scrubPlayed) scrubPlayed.style.width = pct + '%';
                 if (scrubThumb) scrubThumb.style.left = pct + '%';
-                if (scrubberWrap) scrubberWrap.setAttribute('aria-valuenow', String(Math.round(pct)));
+                if (scrubberWrap) {
+                    scrubberWrap.setAttribute('aria-valuenow', String(Math.round(pct)));
+                    scrubberWrap.setAttribute('aria-valuetext', fmtClock(cur) + ' of ' + fmtClock(dur));
+                }
             }
             if (scrubBuffered && dur && isFinite(dur) && dur > 0 && video.buffered && video.buffered.length > 0) {
                 let end = 0;
@@ -3491,13 +4094,12 @@
 
         function armIdleHide() {
             showHud();
-            if (playMode === 'embed') return;
-            const speedOpen = ctlSpeedMenu && !ctlSpeedMenu.classList.contains('hidden');
+            if (playMode === 'embed' || isScreenLocked) return;
             const isTouch = window.matchMedia('(pointer: coarse)').matches;
             const delayMs = isTouch ? 3500 : 2600;
-            if (!video.paused && !isScrubbing && !speedOpen) {
+            if (!video.paused && !isScrubbing && !isAnyHudMenuOpen()) {
                 idleTimer = setTimeout(function () {
-                    if (!video.paused && !isScrubbing && (!ctlSpeedMenu || ctlSpeedMenu.classList.contains('hidden'))) {
+                    if (!video.paused && !isScrubbing && !isAnyHudMenuOpen()) {
                         playerWrap.classList.add('hide-ui');
                     }
                 }, delayMs);
@@ -3554,11 +4156,31 @@
             });
         }
 
-        // Playback speed menu
+        // Playback speed menu & shared setter (keeps desktop quick pill + HUD Settings in sync)
+        function setPlaybackSpeed(spd, announce) {
+            if (!isFinite(spd) || spd < 0.5 || spd > 2) return;
+            video.playbackRate = spd;
+            if (ctlSpeedLabel) ctlSpeedLabel.textContent = spd + 'x';
+            if (ctlSpeedMenu) {
+                ctlSpeedMenu.querySelectorAll('.ctl-speed-opt').forEach(function (b) {
+                    b.classList.toggle('is-active', Math.abs(parseFloat(b.dataset.speed) - spd) < 0.01);
+                });
+            }
+            try { localStorage.setItem('biblioanime_speed', String(spd)); } catch (err) {}
+            if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
+            if (announce) showHudFeedback('gauge', spd + 'x');
+        }
+
         if (ctlSpeedBtn && ctlSpeedMenu) {
             ctlSpeedBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
+                if (ctlSettingsMenu && !ctlSettingsMenu.classList.contains('hidden')) {
+                    ctlSettingsMenu.classList.add('hidden');
+                    if (ctlSettingsBtn) ctlSettingsBtn.setAttribute('aria-expanded', 'false');
+                }
+                const opening = ctlSpeedMenu.classList.contains('hidden');
                 ctlSpeedMenu.classList.toggle('hidden');
+                ctlSpeedBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
                 showHud();
             });
             ctlSpeedMenu.addEventListener('click', function (e) {
@@ -3566,20 +4188,291 @@
                 if (!opt) return;
                 const spd = parseFloat(opt.dataset.speed);
                 if (!isFinite(spd)) return;
-                video.playbackRate = spd;
-                if (ctlSpeedLabel) ctlSpeedLabel.textContent = spd + 'x';
-                ctlSpeedMenu.querySelectorAll('.ctl-speed-opt').forEach(function (b) {
-                    b.classList.toggle('is-active', b === opt);
-                });
-                try { localStorage.setItem('biblioanime_speed', String(spd)); } catch (err) {}
+                setPlaybackSpeed(spd, true);
                 ctlSpeedMenu.classList.add('hidden');
-                showHudFeedback('gauge', spd + 'x');
+                ctlSpeedBtn.setAttribute('aria-expanded', 'false');
                 armIdleHide();
             });
             document.addEventListener('click', function (e) {
                 if (!ctlSpeedMenu.classList.contains('hidden') && !ctlSpeedMenu.contains(e.target) && e.target !== ctlSpeedBtn) {
                     ctlSpeedMenu.classList.add('hidden');
+                    ctlSpeedBtn.setAttribute('aria-expanded', 'false');
                 }
+            });
+        }
+
+        // ===== In-Player Quick Settings Popover (works in Normal & Fullscreen) =====
+        const hudSettingsMain = document.getElementById('hudSettingsMain');
+        const hudSettingsSub = document.getElementById('hudSettingsSub');
+        const hudSettingsBackBtn = document.getElementById('hudSettingsBackBtn');
+        const hudSettingsSubTitle = document.getElementById('hudSettingsSubTitle');
+        const hudSettingsSubList = document.getElementById('hudSettingsSubList');
+        const hudToggleAutoNext = document.getElementById('hudToggleAutoNext');
+        const hudToggleAutoSkip = document.getElementById('hudToggleAutoSkip');
+
+        function paintHudSwitch(btn, on) {
+            if (!btn) return;
+            btn.setAttribute('aria-checked', on ? 'true' : 'false');
+            const track = btn.querySelector('.hud-switch');
+            if (track) track.classList.toggle('is-on', !!on);
+        }
+
+        function syncHudSettingsSummary() {
+            const modeRow = document.getElementById('hudSetModeRow');
+            const modeVal = document.getElementById('hudSetModeVal');
+            const qualVal = document.getElementById('hudSetQualityVal');
+            const subRow = document.getElementById('hudSetSubRow');
+            const subVal = document.getElementById('hudSetSubVal');
+            const styleRow = document.getElementById('hudSetSubStyleRow');
+            const styleVal = document.getElementById('hudSetSubStyleVal');
+            const speedVal = document.getElementById('hudSetSpeedVal');
+
+            const hasModes = MODE_IDS.length > 1 && audioValue !== 'dub' && modeDropdown && modeDropdown.menu && modeDropdown.menu.querySelectorAll('.pill-option').length > 1;
+            if (modeRow) modeRow.classList.toggle('hidden', !hasModes);
+            const mLbl = document.getElementById('modeBtnLabel');
+            if (modeVal && mLbl) modeVal.textContent = mLbl.textContent.trim() || 'Standard';
+
+            const qLbl = document.getElementById('qualityBtnLabel');
+            if (qualVal && qLbl) qualVal.textContent = qLbl.textContent.trim() || 'Auto';
+
+            const sLbl = document.getElementById('subtitleBtnLabel');
+            if (subVal && sLbl) subVal.textContent = sLbl.textContent.trim() || 'Off';
+            if (subRow) subRow.disabled = !!(subtitleDropdown && subtitleDropdown.btn && subtitleDropdown.btn.disabled);
+
+            if (styleRow) styleRow.classList.toggle('hidden', !!isHardSubActive);
+            if (styleVal) styleVal.textContent = (SUB_STYLE_LABELS[subStylePref] || 'Clean') + ' · ' + subSizePref.toUpperCase();
+
+            if (speedVal) speedVal.textContent = (video.playbackRate || 1) + 'x';
+            paintHudSwitch(hudToggleAutoNext, autoNextEnabled);
+            paintHudSwitch(hudToggleAutoSkip, autoSkipEnabled);
+        }
+
+        function closeHudSettings() {
+            if (!ctlSettingsMenu) return;
+            ctlSettingsMenu.classList.add('hidden');
+            if (ctlSettingsBtn) ctlSettingsBtn.setAttribute('aria-expanded', 'false');
+            if (hudSettingsMain) hudSettingsMain.classList.remove('hidden');
+            if (hudSettingsSub) hudSettingsSub.classList.add('hidden');
+        }
+
+        function openHudSettingsSub(view) {
+            if (!hudSettingsMain || !hudSettingsSub || !hudSettingsSubList || !hudSettingsSubTitle) return;
+            hudSettingsSubList.innerHTML = '';
+
+            const addOption = function (label, isActive, onSelect) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'hud-sub-opt' + (isActive ? ' is-active' : '');
+                const txt = document.createElement('span');
+                txt.className = 'truncate';
+                txt.textContent = label;
+                btn.appendChild(txt);
+                if (isActive) {
+                    const chk = document.createElement('span');
+                    chk.className = 'text-xs flex-shrink-0';
+                    chk.setAttribute('data-lucide', 'check');
+                    chk.setAttribute('aria-hidden', 'true');
+                    btn.appendChild(chk);
+                }
+                btn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    onSelect();
+                    syncHudSettingsSummary();
+                    closeHudSettings();
+                    armIdleHide();
+                });
+                hudSettingsSubList.appendChild(btn);
+            };
+
+            if (view === 'mode' && modeDropdown && modeDropdown.menu) {
+                hudSettingsSubTitle.textContent = 'Mode';
+                modeDropdown.menu.querySelectorAll('.pill-option').forEach(function (opt) {
+                    const val = opt.dataset.value || '';
+                    addOption(opt.textContent.trim(), opt.classList.contains('is-active'), function () {
+                        modeDropdown.setActive(val);
+                        modeDropdown.triggerPick(val);
+                    });
+                });
+            } else if (view === 'quality' && qualityDropdown && qualityDropdown.menu) {
+                hudSettingsSubTitle.textContent = 'Quality';
+                const opts = qualityDropdown.menu.querySelectorAll('.pill-option');
+                if (!opts.length) {
+                    const msg = document.createElement('p');
+                    msg.className = 'px-2.5 py-2 text-xs text-white/60';
+                    msg.textContent = 'Single source quality';
+                    hudSettingsSubList.appendChild(msg);
+                } else {
+                    opts.forEach(function (opt) {
+                        const val = opt.dataset.value || '';
+                        addOption(opt.textContent.trim(), opt.classList.contains('is-active'), function () {
+                            qualityDropdown.setActive(val);
+                            qualityDropdown.triggerPick(val);
+                        });
+                    });
+                }
+            } else if (view === 'subtitles' && subtitleDropdown && subtitleDropdown.menu) {
+                hudSettingsSubTitle.textContent = 'Subtitles';
+                subtitleDropdown.menu.querySelectorAll('.pill-option').forEach(function (opt) {
+                    const val = opt.dataset.value || '-1';
+                    addOption(opt.textContent.trim(), opt.classList.contains('is-active'), function () {
+                        subtitleDropdown.setActive(val);
+                        subtitleDropdown.triggerPick(val);
+                    });
+                });
+            } else if (view === 'speed') {
+                hudSettingsSubTitle.textContent = 'Playback speed';
+                [0.5, 0.75, 1, 1.25, 1.5, 2].forEach(function (spd) {
+                    const active = Math.abs((video.playbackRate || 1) - spd) < 0.01;
+                    addOption(spd + 'x', active, function () {
+                        setPlaybackSpeed(spd, true);
+                    });
+                });
+            } else if (view === 'substyle') {
+                hudSettingsSubTitle.textContent = 'Subtitle style';
+                [
+                    { val: 'clean', label: 'Anime Clean' },
+                    { val: 'yellow', label: 'Classic Yellow' },
+                    { val: 'box', label: 'Soft Cinema Box' },
+                ].forEach(function (st) {
+                    addOption(st.label, subStylePref === st.val, function () {
+                        setSubStylePref(st.val);
+                    });
+                });
+                const divider = document.createElement('div');
+                divider.className = 'my-1.5 border-t border-white/10';
+                hudSettingsSubList.appendChild(divider);
+                const sizeRow = document.createElement('div');
+                sizeRow.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5';
+                const sizeLbl = document.createElement('span');
+                sizeLbl.className = 'text-xs font-medium text-white/70';
+                sizeLbl.textContent = 'Size';
+                const sizeBtns = document.createElement('div');
+                sizeBtns.className = 'flex items-center gap-1';
+                ['sm', 'md', 'lg'].forEach(function (sz) {
+                    const sb = document.createElement('button');
+                    sb.type = 'button';
+                    sb.className = 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors '
+                        + (subSizePref === sz ? 'bg-[#0f766e] text-white' : 'bg-white/10 text-white/80 hover:bg-white/20');
+                    sb.textContent = sz.toUpperCase();
+                    sb.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        setSubSizePref(sz);
+                        openHudSettingsSub('substyle');
+                    });
+                    sizeBtns.appendChild(sb);
+                });
+                sizeRow.appendChild(sizeLbl);
+                sizeRow.appendChild(sizeBtns);
+                hudSettingsSubList.appendChild(sizeRow);
+            }
+
+            hudSettingsMain.classList.add('hidden');
+            hudSettingsSub.classList.remove('hidden');
+            if (typeof window.renderLucideIcons === 'function') window.renderLucideIcons(hudSettingsSubList);
+        }
+
+        if (ctlSettingsBtn && ctlSettingsMenu) {
+            ctlSettingsBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (ctlSpeedMenu && !ctlSpeedMenu.classList.contains('hidden')) {
+                    ctlSpeedMenu.classList.add('hidden');
+                    if (ctlSpeedBtn) ctlSpeedBtn.setAttribute('aria-expanded', 'false');
+                }
+                const opening = ctlSettingsMenu.classList.contains('hidden');
+                if (opening) {
+                    syncHudSettingsSummary();
+                    if (hudSettingsMain) hudSettingsMain.classList.remove('hidden');
+                    if (hudSettingsSub) hudSettingsSub.classList.add('hidden');
+                    ctlSettingsMenu.classList.remove('hidden');
+                    ctlSettingsBtn.setAttribute('aria-expanded', 'true');
+                    showHud();
+                } else {
+                    closeHudSettings();
+                    armIdleHide();
+                }
+            });
+
+            ctlSettingsMenu.addEventListener('click', function (e) {
+                e.stopPropagation();
+                const row = e.target.closest('button[data-subview]');
+                if (row && !row.disabled) {
+                    openHudSettingsSub(row.dataset.subview);
+                }
+            });
+
+            if (hudSettingsBackBtn) {
+                hudSettingsBackBtn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (hudSettingsSub) hudSettingsSub.classList.add('hidden');
+                    if (hudSettingsMain) hudSettingsMain.classList.remove('hidden');
+                });
+            }
+
+            if (hudToggleAutoNext) {
+                hudToggleAutoNext.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    autoNextEnabled = !autoNextEnabled;
+                    try { localStorage.setItem('biblioanime_autonext', autoNextEnabled ? '1' : '0'); } catch (err) {}
+                    paintHudSwitch(hudToggleAutoNext, autoNextEnabled);
+                });
+            }
+
+            if (hudToggleAutoSkip) {
+                hudToggleAutoSkip.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    autoSkipEnabled = !autoSkipEnabled;
+                    try { localStorage.setItem('biblioanime_autoskip', autoSkipEnabled ? '1' : '0'); } catch (err) {}
+                    paintHudSwitch(hudToggleAutoSkip, autoSkipEnabled);
+                });
+            }
+
+            document.addEventListener('click', function (e) {
+                if (!ctlSettingsMenu.classList.contains('hidden') && !ctlSettingsMenu.contains(e.target) && !ctlSettingsBtn.contains(e.target)) {
+                    closeHudSettings();
+                }
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && !ctlSettingsMenu.classList.contains('hidden')) {
+                    closeHudSettings();
+                }
+            });
+
+            syncHudSettingsSummary();
+        }
+
+        // ===== Mobile Fullscreen Screen Lock =====
+        function setScreenLock(locked) {
+            isScreenLocked = !!locked;
+            if (playerWrap) playerWrap.classList.toggle('is-locked', isScreenLocked);
+            clearTimeout(unlockPillTimer);
+            unlockPillTimer = null;
+            if (playerUnlockPill) {
+                if (isScreenLocked) {
+                    playerUnlockPill.classList.remove('hidden');
+                    playerUnlockPill.classList.add('inline-flex');
+                    unlockPillTimer = setTimeout(function () {
+                        playerUnlockPill.classList.add('hidden');
+                        playerUnlockPill.classList.remove('inline-flex');
+                    }, 2200);
+                } else {
+                    playerUnlockPill.classList.add('hidden');
+                    playerUnlockPill.classList.remove('inline-flex');
+                }
+            }
+            if (!isScreenLocked) armIdleHide();
+        }
+
+        if (ctlLockBtn) {
+            ctlLockBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                closeHudSettings();
+                setScreenLock(true);
+            });
+        }
+        if (playerUnlockPill) {
+            playerUnlockPill.addEventListener('click', function (e) {
+                e.stopPropagation();
+                setScreenLock(false);
             });
         }
 
@@ -3598,7 +4491,7 @@
             }
         }
 
-        // Scrubber interaction (hover tooltip + smooth pointer drag)
+        // Scrubber interaction (smart OP/ED hover tooltip + pointer drag + keyboard slider)
         if (scrubberWrap) {
             function scrubFraction(clientX) {
                 const rect = scrubberWrap.getBoundingClientRect();
@@ -3609,15 +4502,19 @@
                 const dur = video.duration;
                 if (!dur || !isFinite(dur) || dur <= 0) return;
                 const frac = scrubFraction(clientX);
+                const tSec = frac * dur;
                 if (scrubberTooltip) {
-                    scrubberTooltip.textContent = fmtClock(frac * dur);
-                    scrubberTooltip.style.left = Math.max(6, Math.min(94, frac * 100)) + '%';
+                    let chapterTag = '';
+                    if (intro && tSec >= intro.start && tSec <= intro.end) chapterTag = 'Opening';
+                    else if (outro && tSec >= outro.start && tSec <= outro.end) chapterTag = 'Ending';
+                    scrubberTooltip.textContent = chapterTag ? (fmtClock(tSec) + ' · ' + chapterTag) : fmtClock(tSec);
+                    scrubberTooltip.style.left = Math.max(8, Math.min(92, frac * 100)) + '%';
                     scrubberTooltip.classList.remove('hidden');
                 }
                 if (isScrubbing) {
                     if (scrubPlayed) scrubPlayed.style.width = (frac * 100) + '%';
                     if (scrubThumb) scrubThumb.style.left = (frac * 100) + '%';
-                    if (ctlCurTime) ctlCurTime.textContent = fmtClock(frac * dur);
+                    if (ctlCurTime) ctlCurTime.textContent = fmtClock(tSec);
                 }
             }
             scrubberWrap.addEventListener('pointermove', function (e) { previewScrub(e.clientX); });
@@ -3625,7 +4522,7 @@
                 if (!isScrubbing && scrubberTooltip) scrubberTooltip.classList.add('hidden');
             });
             scrubberWrap.addEventListener('pointerdown', function (e) {
-                if (!video.duration || !isFinite(video.duration)) return;
+                if (isScreenLocked || !video.duration || !isFinite(video.duration)) return;
                 isScrubbing = true;
                 scrubberWrap.setPointerCapture(e.pointerId);
                 previewScrub(e.clientX);
@@ -3645,6 +4542,13 @@
             scrubberWrap.addEventListener('pointercancel', function () {
                 isScrubbing = false;
                 if (scrubberTooltip) scrubberTooltip.classList.add('hidden');
+            });
+            scrubberWrap.addEventListener('keydown', function (e) {
+                if (playMode === 'embed' || !video.duration || !isFinite(video.duration)) return;
+                if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); seekBy(5); armIdleHide(); }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); seekBy(-5); armIdleHide(); }
+                else if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); video.currentTime = 0; paintTimeline(); armIdleHide(); }
+                else if (e.key === 'End') { e.preventDefault(); e.stopPropagation(); video.currentTime = Math.max(0, video.duration - 0.5); paintTimeline(); armIdleHide(); }
             });
         }
 
@@ -3682,9 +4586,25 @@
             let wasHudHiddenAtStart = false;
             let isPullingFs = false;
             let pullDy = 0;
+            let hold2xTimer = null;
+            let isHolding2x = false;
+            let preHoldSpeed = 1;
+
+            function endHold2x() {
+                clearTimeout(hold2xTimer);
+                hold2xTimer = null;
+                if (!isHolding2x) return false;
+                isHolding2x = false;
+                video.playbackRate = preHoldSpeed;
+                if (holdSpeedPill) {
+                    holdSpeedPill.style.opacity = '0';
+                    holdSpeedPill.style.transform = 'translate(-50%, -4px)';
+                }
+                return true;
+            }
 
             playerHitLayer.addEventListener('click', function (e) {
-                if (playMode === 'embed') return;
+                if (playMode === 'embed' || isScreenLocked) return;
                 // Ignore synthetic click events fired right after touch on mobile
                 if (Date.now() - lastTouchTime < 750) return;
                 if (e.pointerType === 'touch') return;
@@ -3696,7 +4616,7 @@
             });
 
             playerHitLayer.addEventListener('dblclick', function (e) {
-                if (playMode === 'embed') return;
+                if (playMode === 'embed' || isScreenLocked) return;
                 if (Date.now() - lastTouchTime < 750) return;
                 clearTimeout(singleTapTimer);
                 toggleFullscreen();
@@ -3714,17 +4634,35 @@
                 isPullingFs = false;
                 pullDy = 0;
                 wasHudHiddenAtStart = playerWrap ? playerWrap.classList.contains('hide-ui') : false;
+
+                clearTimeout(hold2xTimer);
+                if (!isScreenLocked && !video.paused && !video.ended) {
+                    hold2xTimer = setTimeout(function () {
+                        if (touchMoved || isPullingFs || isScreenLocked || video.paused) return;
+                        clearTimeout(singleTapTimer);
+                        preHoldSpeed = video.playbackRate || 1;
+                        if (preHoldSpeed < 2) video.playbackRate = 2;
+                        isHolding2x = true;
+                        if (holdSpeedPill) {
+                            holdSpeedPill.style.opacity = '1';
+                            holdSpeedPill.style.transform = 'translate(-50%, 0)';
+                        }
+                    }, 400);
+                }
             }, { passive: true });
 
             playerHitLayer.addEventListener('touchmove', function (e) {
-                if (playMode === 'embed') return;
+                if (playMode === 'embed' || isScreenLocked) return;
                 if (!e.touches || e.touches.length !== 1) return;
                 const t = e.touches[0];
                 const dx = t.clientX - touchStartX;
                 const dy = t.clientY - touchStartY;
                 if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
                     touchMoved = true;
+                    clearTimeout(hold2xTimer);
+                    hold2xTimer = null;
                 }
+                if (isHolding2x) return;
                 const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
                 if (!inFs) return;
 
@@ -3762,6 +4700,25 @@
                 if (playMode === 'embed') return;
                 const now = Date.now();
                 lastTouchTime = now;
+
+                if (endHold2x()) {
+                    if (e.cancelable) e.preventDefault();
+                    return;
+                }
+
+                // When screen is locked in fullscreen, only reveal the unlock pill briefly
+                if (isScreenLocked) {
+                    if (playerUnlockPill) {
+                        playerUnlockPill.classList.remove('hidden');
+                        playerUnlockPill.classList.add('inline-flex');
+                        clearTimeout(unlockPillTimer);
+                        unlockPillTimer = setTimeout(function () {
+                            playerUnlockPill.classList.add('hidden');
+                            playerUnlockPill.classList.remove('inline-flex');
+                        }, 2500);
+                    }
+                    return;
+                }
 
                 // Finish swipe-down-to-exit fullscreen gesture
                 if (isPullingFs) {
@@ -3823,6 +4780,7 @@
             }, { passive: false });
 
             playerHitLayer.addEventListener('touchcancel', function () {
+                endHold2x();
                 if (isPullingFs) {
                     isPullingFs = false;
                     pullDy = 0;
@@ -3865,7 +4823,7 @@
             });
             playerWrap.addEventListener('mouseleave', function () {
                 if (Date.now() - lastTouchTime < 750) return;
-                if (!video.paused && !isScrubbing && (!ctlSpeedMenu || ctlSpeedMenu.classList.contains('hidden'))) {
+                if (!video.paused && !isScrubbing && !isAnyHudMenuOpen()) {
                     playerWrap.classList.add('hide-ui');
                 }
             });
@@ -3873,7 +4831,10 @@
         function handleFsChange() {
             const fs = document.fullscreenElement || document.webkitFullscreenElement;
             resetFsPullVisual(false);
-            if (!fs) unlockOrientationSafe();
+            if (!fs) {
+                unlockOrientationSafe();
+                if (isScreenLocked) setScreenLock(false);
+            }
             paintFsIcon();
             armIdleHide();
         }
@@ -3957,19 +4918,108 @@
                 const curIdx = steps.findIndex(function (s) { return Math.abs(s - video.playbackRate) < 0.05; });
                 const baseIdx = curIdx === -1 ? 2 : curIdx;
                 const nextIdx = Math.max(0, Math.min(steps.length - 1, baseIdx + (key === '>' ? 1 : -1)));
-                const spd = steps[nextIdx];
-                video.playbackRate = spd;
-                if (ctlSpeedLabel) ctlSpeedLabel.textContent = spd + 'x';
-                if (ctlSpeedMenu) {
-                    ctlSpeedMenu.querySelectorAll('.ctl-speed-opt').forEach(function (b) {
-                        b.classList.toggle('is-active', parseFloat(b.dataset.speed) === spd);
-                    });
-                }
-                try { localStorage.setItem('biblioanime_speed', String(spd)); } catch (err) {}
-                showHudFeedback('gauge', spd + 'x');
+                setPlaybackSpeed(steps[nextIdx], true);
                 armIdleHide();
+                return;
+            }
+            // Keyboard shortcuts cheat sheet (?)
+            if (key === '?') {
+                e.preventDefault();
+                toggleShortcutsModal();
             }
         });
+
+        // ===== Keyboard Shortcuts Modal =====
+        const shortcutsModal = document.getElementById('shortcutsModal');
+        const shortcutsBtn = document.getElementById('shortcutsBtn');
+        const shortcutsCloseBtn = document.getElementById('shortcutsCloseBtn');
+
+        function toggleShortcutsModal(forceOpen) {
+            if (!shortcutsModal) return;
+            const open = forceOpen !== undefined ? !!forceOpen : shortcutsModal.classList.contains('hidden');
+            shortcutsModal.classList.toggle('hidden', !open);
+            shortcutsModal.classList.toggle('flex', open);
+        }
+        if (shortcutsBtn) shortcutsBtn.addEventListener('click', function () { toggleShortcutsModal(true); });
+        if (shortcutsCloseBtn) shortcutsCloseBtn.addEventListener('click', function () { toggleShortcutsModal(false); });
+        if (shortcutsModal) {
+            shortcutsModal.addEventListener('click', function (e) {
+                if (e.target === shortcutsModal) toggleShortcutsModal(false);
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && !shortcutsModal.classList.contains('hidden')) {
+                    toggleShortcutsModal(false);
+                }
+            });
+        }
+
+        // ===== Quick Favorite Button (2-way synced with shell.js & Cloud Sync) =====
+        const FAVS_KEY = 'biblioanime_favs';
+        const watchFavBtn = document.getElementById('watchFavBtn');
+        const watchFavLabel = document.getElementById('watchFavLabel');
+
+        function readAnimeFavs() {
+            try {
+                const list = JSON.parse(localStorage.getItem(FAVS_KEY) || '[]');
+                return Array.isArray(list) ? list : [];
+            } catch (e) { return []; }
+        }
+
+        function paintFavoriteBtn() {
+            if (!watchFavBtn) return;
+            const faved = readAnimeFavs().some(function (f) { return f && String(f.id) === String(ANIME.id); });
+            watchFavBtn.setAttribute('aria-pressed', faved ? 'true' : 'false');
+            watchFavBtn.classList.toggle('is-faved', faved);
+            watchFavBtn.classList.toggle('border-[#0f766e]', faved);
+            watchFavBtn.classList.toggle('bg-[#0f766e]', faved);
+            watchFavBtn.classList.toggle('text-white', faved);
+            watchFavBtn.classList.toggle('border-[#dcd2bd]', !faved);
+            watchFavBtn.classList.toggle('bg-[#fbf9f4]', !faved);
+            watchFavBtn.classList.toggle('text-[#4c5b54]', !faved);
+            if (watchFavLabel) watchFavLabel.textContent = faved ? 'Favorited' : 'Favorite';
+        }
+
+        if (watchFavBtn) {
+            watchFavBtn.addEventListener('click', function () {
+                const list = readAnimeFavs();
+                const exists = list.some(function (f) { return f && String(f.id) === String(ANIME.id); });
+                let nextList;
+                if (exists) {
+                    nextList = list.filter(function (f) { return f && String(f.id) !== String(ANIME.id); });
+                } else {
+                    nextList = [{
+                        id: ANIME.id,
+                        title: ANIME.title,
+                        coverUrl: ANIME.coverUrl || '',
+                        status: ANIME.status || 'Ongoing',
+                        format: ANIME.format || 'TV',
+                    }].concat(list).slice(0, 200);
+                }
+                try { localStorage.setItem(FAVS_KEY, JSON.stringify(nextList)); } catch (e) {}
+                paintFavoriteBtn();
+                window.dispatchEvent(new CustomEvent('biblio:library-changed', {
+                    detail: { kind: 'anime_favorites', mode: exists ? 'replace' : 'merge', immediate: true }
+                }));
+            });
+            window.addEventListener('biblio:library-synced', paintFavoriteBtn);
+            window.addEventListener('biblio:library-changed', paintFavoriteBtn);
+            paintFavoriteBtn();
+        }
+
+        // ===== Expandable Synopsis =====
+        const synopsisText = document.getElementById('synopsisText');
+        const synopsisToggleBtn = document.getElementById('synopsisToggleBtn');
+        if (synopsisText && synopsisToggleBtn) {
+            requestAnimationFrame(function () {
+                if (synopsisText.scrollHeight > synopsisText.clientHeight + 2) {
+                    synopsisToggleBtn.classList.remove('hidden');
+                }
+            });
+            synopsisToggleBtn.addEventListener('click', function () {
+                const clamped = synopsisText.classList.toggle('line-clamp-3');
+                synopsisToggleBtn.textContent = clamped ? 'Read more' : 'Show less';
+            });
+        }
 
         // Theater Mode toggle (persisted in localStorage)
         const watchGrid = document.getElementById('watchGrid');

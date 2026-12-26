@@ -570,3 +570,65 @@ html.dark .rail-x,
 html.dark .pill-menu {
     scrollbar-color: #14b8a6 rgba(255, 255, 255, 0.05);
 }
+
+/* ===== Watch page keycaps, episode grid/range & favorite states ===== */
+.bc-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    padding: 0.125rem 0.4rem;
+    border-radius: 0.375rem;
+    border: 1px solid #dcd2bd;
+    border-bottom-width: 2px;
+    background-color: #fbf9f4;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #172a37;
+    font-variant-numeric: tabular-nums;
+}
+
+html.dark .bc-kbd {
+    background-color: var(--bc-dark-surface-2);
+    border-color: var(--bc-dark-border-strong);
+    color: var(--bc-dark-text);
+}
+
+html.dark .ep-item-watched {
+    background-color: rgba(255, 255, 255, 0.03) !important;
+    color: var(--bc-dark-text-muted) !important;
+}
+
+html.dark .ep-item-watched:hover {
+    background-color: var(--bc-dark-surface-3) !important;
+    color: var(--bc-dark-text) !important;
+}
+
+html.dark .ep-grid-tile:not(.bg-\[\#0f766e\]):not(.ep-item-watched) {
+    background-color: var(--bc-dark-surface-2) !important;
+    border-color: var(--bc-dark-border) !important;
+    color: var(--bc-dark-text) !important;
+}
+
+html.dark .ep-grid-tile:not(.bg-\[\#0f766e\]):hover {
+    border-color: rgba(45, 212, 191, 0.5) !important;
+    color: var(--bc-dark-teal) !important;
+}
+
+html.dark .ep-range-pill:not(.bg-\[\#0f766e\]) {
+    background-color: var(--bc-dark-surface-2) !important;
+    border-color: var(--bc-dark-border) !important;
+    color: var(--bc-dark-text-secondary) !important;
+}
+
+html.dark #watchFavBtn.is-faved {
+    background-color: var(--bc-dark-teal-solid) !important;
+    border-color: var(--bc-dark-teal-solid) !important;
+    color: #ffffff !important;
+}
+
+#watchFavBtn.is-faved [data-lucide="heart"] > svg {
+    fill: currentColor;
+}
