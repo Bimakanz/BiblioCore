@@ -1114,7 +1114,7 @@ $headers = ['Accept: application/json'];
         }
         $episodeNumber = max(1, $episodeNumber);
         $keyPart = $anilistId > 0 ? (string) $anilistId : md5((string) ($anime['id'] ?? $anime['title'] ?? ''));
-        $cacheKey = "anime_avail_modes_v2_{$keyPart}_{$episodeNumber}";
+        $cacheKey = "anime_avail_modes_v3_{$keyPart}_{$episodeNumber}";
 
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && ! empty($cached)) {
@@ -1134,16 +1134,12 @@ $headers = ['Accept: application/json'];
             return false;
         };
 
-        // Keep total probe time bounded and mirror the exact provider order
-        // used by hardsubFor() so availability matches playback resolution.
-        $deadline = microtime(true) + 8.0;
-
+        // Give each Burned-in language its own time budget so a slow/blocked EN
+        // scraper (e.g. AnimeGG) can never starve Indonesian burned-in lookup.
         foreach (array_slice($all, 1) as $mode) {
-            if (microtime(true) >= $deadline) {
-                break;
-            }
             $modeId = $mode['id'] ?? '';
             if ($modeId === 'animeheaven') {
+                $enDeadline = microtime(true) + 6.0;
                 $foundEn = false;
                 try {
                     if ($hasEpisode($this->extra->animeGGEpisodes($anime), $episodeNumber)) {
@@ -1151,7 +1147,7 @@ $headers = ['Accept: application/json'];
                     }
                 } catch (\Throwable $e) {
                 }
-                if (! $foundEn && microtime(true) < $deadline) {
+                if (! $foundEn && microtime(true) < $enDeadline) {
                     try {
                         if ($hasEpisode($this->extra->animeHeavenEpisodes($anime, $anilistId), $episodeNumber)) {
                             $foundEn = true;
@@ -1163,9 +1159,10 @@ $headers = ['Accept: application/json'];
                     $available[] = $mode;
                 }
             } elseif ($modeId === 'id') {
+                $idDeadline = microtime(true) + 8.0;
                 $foundId = false;
-                foreach (['sankavollerei', 'anoboy', 'oploverz', 'nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu'] as $idSource) {
-                    if (microtime(true) >= $deadline) {
+                foreach (['sankavollerei', 'anoboy', 'oploverz', 'nimegami', 'animasu', 'kuramanime', 'samehadaku', 'otakudesu'] as $idx => $idSource) {
+                    if ($idx > 0 && microtime(true) >= $idDeadline) {
                         break;
                     }
                     try {
@@ -1208,7 +1205,7 @@ $headers = ['Accept: application/json'];
         if ($anilistId <= 0 || $episodeNumber < 1 || $failedModeId === '') {
             return;
         }
-        $cacheKey = "anime_avail_modes_v2_{$anilistId}_{$episodeNumber}";
+        $cacheKey = "anime_avail_modes_v3_{$anilistId}_{$episodeNumber}";
         $cached = Cache::get($cacheKey);
         if (! is_array($cached) || empty($cached)) {
             return;

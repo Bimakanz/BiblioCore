@@ -152,7 +152,8 @@ class AnimeGGSource
         foreach ($titles as $query) {
             $html = $this->fetch($this->base.'/search/?q='.rawurlencode($query));
             if ($html === null) {
-                continue;
+                // Host timed out or blocked; don't burn 10+ more seconds retrying it.
+                break;
             }
 
             if (! preg_match_all('#<a[^>]+href="(/series/([a-z0-9-]+))"[^>]*>(.*?)</a>#is', $html, $matches, PREG_SET_ORDER)) {

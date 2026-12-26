@@ -48,7 +48,25 @@ trait MatchesTitles
         $out = [];
         foreach ($titles as $title) {
             $title = trim($title);
-            if ($title !== '' && ! in_array($title, $out, true)) {
+            if ($title === '') {
+                continue;
+            }
+
+            // When a Latin title contains decorative Unicode symbols such as
+            // "Lucky☆Star", "Hunter × Hunter", or "Love♥Live", catalogue search
+            // engines almost always index the plain-text form ("Lucky Star").
+            // Put the symbol-cleaned form first so single-query sources hit on
+            // the first request instead of burning their budget on 0-hit queries.
+            if (preg_match('/[A-Za-z]/', $title) && preg_match('/[\p{S}・·]/u', $title)) {
+                $cleaned = str_replace(['×', '✕'], ' x ', $title);
+                $cleaned = (string) preg_replace('/[\p{S}・·]+/u', ' ', $cleaned);
+                $cleaned = trim((string) preg_replace('/\s+/', ' ', $cleaned));
+                if ($cleaned !== '' && $cleaned !== $title && ! in_array($cleaned, $out, true)) {
+                    $out[] = $cleaned;
+                }
+            }
+
+            if (! in_array($title, $out, true)) {
                 $out[] = $title;
             }
         }
