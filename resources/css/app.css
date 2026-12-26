@@ -632,3 +632,20 @@ html.dark #watchFavBtn.is-faved {
 #watchFavBtn.is-faved [data-lucide="heart"] > svg {
     fill: currentColor;
 }
+
+html.dark #sharpFsToggleBtn {
+    color: var(--bc-dark-text-secondary) !important;
+}
+
+html.dark #sharpFsToggleBtn:hover {
+    background-color: var(--bc-dark-surface-3) !important;
+    color: var(--bc-dark-text) !important;
+}
+
+html.dark .sharp-fs-switch {
+    background-color: #3f3f46;
+}
+
+html.dark .sharp-fs-switch.is-on {
+    background-color: #14b8a6;
+}

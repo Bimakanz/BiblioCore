@@ -17,6 +17,16 @@
             {{-- ===== PLAYER COLUMN ===== --}}
             <div class="min-w-0 space-y-4">
                 <div id="playerWrap" class="relative -mx-4 overflow-hidden rounded-none bg-black shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] select-none group sm:mx-0 sm:rounded-[1.75rem]">
+                    <svg class="pointer-events-none absolute h-0 w-0 overflow-hidden" aria-hidden="true" focusable="false">
+                        <defs>
+                            <filter id="animeSharpenSoft" color-interpolation-filters="sRGB">
+                                <feConvolveMatrix order="3" kernelMatrix="0 -0.25 0 -0.25 2 -0.25 0 -0.25 0" edgeMode="duplicate" preserveAlpha="true" />
+                            </filter>
+                            <filter id="animeSharpenCrisp" color-interpolation-filters="sRGB">
+                                <feConvolveMatrix order="3" kernelMatrix="0 -0.45 0 -0.45 2.8 -0.45 0 -0.45 0" edgeMode="duplicate" preserveAlpha="true" />
+                            </filter>
+                        </defs>
+                    </svg>
                     <video id="player" class="aspect-video w-full bg-black block" crossorigin="anonymous" playsinline
                            poster="{{ $anime['bannerUrl'] ?: $anime['coverUrl'] }}"></video>
 
@@ -269,6 +279,13 @@
                                                         <span class="text-sm text-white/50" data-lucide="chevron-right" aria-hidden="true"></span>
                                                     </span>
                                                 </button>
+                                                <button type="button" id="hudSetSharpRow" class="hud-set-row" data-subview="sharpness">
+                                                    <span class="text-xs font-medium text-white/80">Sharpness</span>
+                                                    <span class="flex items-center gap-1 text-xs font-semibold text-white">
+                                                        <span id="hudSetSharpVal" class="max-w-[120px] truncate">Off</span>
+                                                        <span class="text-sm text-white/50" data-lucide="chevron-right" aria-hidden="true"></span>
+                                                    </span>
+                                                </button>
                                                 <button type="button" id="hudSetSubRow" class="hud-set-row" data-subview="subtitles">
                                                     <span class="text-xs font-medium text-white/80">Subtitles</span>
                                                     <span class="flex items-center gap-1 text-xs font-semibold text-white">
@@ -505,6 +522,29 @@
                             </div>
                         </div>
 
+                        <div id="sharpWrap"
+                             :class="tab === 'stream' ? 'max-sm:flex' : 'max-sm:hidden'"
+                             class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2">
+                            <span class="text-xs font-medium text-[#6f7e75]">Sharpness</span>
+                            <div class="relative">
+                                <button type="button" id="sharpBtn" class="pill-btn" aria-haspopup="listbox" aria-expanded="false" title="Real-time anime line sharpening and clarity">
+                                    <span id="sharpBtnLabel">Off</span>
+                                    <span class="text-[14px] opacity-60" data-lucide="chevron-down" aria-hidden="true"></span>
+                                </button>
+                                <div id="sharpMenu" class="pill-menu pill-menu-right hidden" role="listbox">
+                                    <button type="button" class="pill-option is-active" data-value="off">Off</button>
+                                    <button type="button" class="pill-option" data-value="soft">Soft</button>
+                                    <button type="button" class="pill-option" data-value="crisp">Crisp</button>
+                                    <div class="my-1.5 border-t border-[#efe7d6]"></div>
+                                    <button type="button" id="sharpFsToggleBtn" role="switch" aria-checked="false"
+                                            class="flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2 text-left text-xs font-medium text-[#4c5b54] transition-colors hover:bg-[#f6f1e8] hover:text-[#172a37]">
+                                        <span>Fullscreen only</span>
+                                        <span class="sharp-fs-switch" aria-hidden="true"><span class="sharp-fs-knob"></span></span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
                         <div :class="tab === 'subtitles' ? 'max-sm:flex' : 'max-sm:hidden'"
                              class="flex items-center justify-between gap-2 max-sm:rounded-xl max-sm:bg-[#fbf9f4] max-sm:px-3.5 max-sm:py-2.5 sm:justify-start sm:gap-2">
                             <span class="text-xs font-medium text-[#6f7e75]">Subtitles</span>
@@ -696,6 +736,35 @@
     </div>
 
     <style>
+        /* Real-time GPU anime line sharpening (video only, never affects HTML subtitles) */
+        #player.video-sharp-soft { filter: url(#animeSharpenSoft) contrast(1.03) saturate(1.04); }
+        #player.video-sharp-crisp { filter: url(#animeSharpenCrisp) contrast(1.06) saturate(1.06); }
+        #player.video-sharp-soft-lite { filter: contrast(1.04) saturate(1.05); }
+        #player.video-sharp-crisp-lite { filter: contrast(1.08) saturate(1.08) brightness(1.01); }
+
+        .sharp-fs-switch {
+            position: relative;
+            display: inline-flex;
+            width: 30px;
+            height: 16px;
+            flex-shrink: 0;
+            align-items: center;
+            border-radius: 9999px;
+            background: #dcd2bd;
+            transition: background-color 0.16s;
+        }
+        .sharp-fs-switch.is-on { background: #0f766e; }
+        .sharp-fs-knob {
+            position: absolute;
+            left: 2px;
+            width: 12px;
+            height: 12px;
+            border-radius: 9999px;
+            background: #ffffff;
+            transition: transform 0.16s;
+        }
+        .sharp-fs-switch.is-on .sharp-fs-knob { transform: translateX(14px); }
+
         /* Zero browser focus border on player / video / iframe */
         #player,
         #player:focus,
@@ -1156,6 +1225,12 @@
         let modeDropdown = null;
         let autoNextEnabled = true;
         let autoSkipEnabled = false;
+        const SHARP_LABELS = { off: 'Off', soft: 'Soft', crisp: 'Crisp' };
+        let sharpPref = 'off';
+        let sharpFsOnly = false;
+        let sharpDropdownRef = null;
+        let playMode = 'hls';
+        const isSafariOnly = /AppleWebKit/i.test(navigator.userAgent || '') && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS/i.test(navigator.userAgent || '');
         try {
             const rawQ = parseInt(localStorage.getItem('biblioanime_quality_h') || '-1', 10);
             if (!isNaN(rawQ) && (rawQ === -1 || rawQ >= 144)) qualityPref = rawQ;
@@ -1455,6 +1530,73 @@
             applySubtitle(parseInt(v, 10));
         });
 
+        // Real-time anime sharpness & clarity (GPU SVG unsharp mask, video only)
+        function sharpDisplayText() {
+            const base = SHARP_LABELS[sharpPref] || 'Off';
+            return (sharpPref !== 'off' && sharpFsOnly) ? (base + ' · FS') : base;
+        }
+
+        function applyVideoSharpness() {
+            if (!video) return;
+            const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            const effective = (playMode !== 'embed' && sharpPref !== 'off' && (!sharpFsOnly || inFs)) ? sharpPref : 'off';
+
+            video.classList.remove('video-sharp-soft', 'video-sharp-crisp', 'video-sharp-soft-lite', 'video-sharp-crisp-lite');
+            if (effective !== 'off') {
+                video.classList.add('video-sharp-' + effective + (isSafariOnly ? '-lite' : ''));
+            }
+
+            const lbl = document.getElementById('sharpBtnLabel');
+            if (lbl) lbl.textContent = sharpDisplayText();
+            const fsBtn = document.getElementById('sharpFsToggleBtn');
+            if (fsBtn) {
+                fsBtn.setAttribute('aria-checked', sharpFsOnly ? 'true' : 'false');
+                const sw = fsBtn.querySelector('.sharp-fs-switch');
+                if (sw) sw.classList.toggle('is-on', sharpFsOnly);
+            }
+            if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
+        }
+
+        function setSharpPref(next, announce) {
+            if (next !== 'off' && next !== 'soft' && next !== 'crisp') return;
+            sharpPref = next;
+            try { localStorage.setItem('biblioanime_sharp', sharpPref); } catch (e) {}
+            if (sharpDropdownRef) sharpDropdownRef.setActive(sharpPref);
+            applyVideoSharpness();
+            if (announce && typeof showHudFeedback === 'function') {
+                showHudFeedback('sliders-horizontal', 'Sharpness: ' + sharpDisplayText());
+            }
+        }
+
+        function setSharpFsOnly(on) {
+            sharpFsOnly = !!on;
+            try { localStorage.setItem('biblioanime_sharp_fs', sharpFsOnly ? '1' : '0'); } catch (e) {}
+            applyVideoSharpness();
+        }
+
+        (function () {
+            try {
+                const sp = localStorage.getItem('biblioanime_sharp');
+                if (sp === 'off' || sp === 'soft' || sp === 'crisp') sharpPref = sp;
+                if (localStorage.getItem('biblioanime_sharp_fs') === '1') sharpFsOnly = true;
+            } catch (e) {}
+
+            if (document.getElementById('sharpBtn')) {
+                sharpDropdownRef = setupDropdown('sharpBtn', 'sharpMenu', 'sharpBtnLabel', function (v) {
+                    setSharpPref(v, false);
+                });
+                sharpDropdownRef.setActive(sharpPref);
+            }
+            const sharpFsBtn = document.getElementById('sharpFsToggleBtn');
+            if (sharpFsBtn) {
+                sharpFsBtn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    setSharpFsOnly(!sharpFsOnly);
+                });
+            }
+            applyVideoSharpness();
+        })();
+
         // Subtitle visual style & size preferences (persisted in localStorage)
         const SUB_STYLE_LABELS = { clean: 'Clean', yellow: 'Yellow', box: 'Box' };
         let subStylePref = 'clean';
@@ -1750,7 +1892,6 @@
         // iframe, timeline not readable from JS). For embeds the elapsed
         // watch time is counted locally so history still gets seconds,
         // minutes and hours instead of being skipped entirely.
-        let playMode = 'hls';
         let embedWatchSeconds = 0;
         let embedClock = null;
         // Guards the MP4 error fallback so one dead file never reloads twice.
@@ -3485,6 +3626,7 @@
             try { video.pause(); } catch (e) {}
             video.style.visibility = 'hidden';
             playMode = 'embed';
+            applyVideoSharpness();
             wrap.classList.add('is-embed');
             setEmbedWarning(true);
             startEmbedClock();
@@ -4224,6 +4366,7 @@
             const modeRow = document.getElementById('hudSetModeRow');
             const modeVal = document.getElementById('hudSetModeVal');
             const qualVal = document.getElementById('hudSetQualityVal');
+            const sharpVal = document.getElementById('hudSetSharpVal');
             const subRow = document.getElementById('hudSetSubRow');
             const subVal = document.getElementById('hudSetSubVal');
             const styleRow = document.getElementById('hudSetSubStyleRow');
@@ -4237,6 +4380,8 @@
 
             const qLbl = document.getElementById('qualityBtnLabel');
             if (qualVal && qLbl) qualVal.textContent = qLbl.textContent.trim() || 'Auto';
+
+            if (sharpVal) sharpVal.textContent = sharpDisplayText();
 
             const sLbl = document.getElementById('subtitleBtnLabel');
             if (subVal && sLbl) subVal.textContent = sLbl.textContent.trim() || 'Off';
@@ -4313,6 +4458,43 @@
                         });
                     });
                 }
+            } else if (view === 'sharpness') {
+                hudSettingsSubTitle.textContent = 'Sharpness';
+                [
+                    { val: 'off', label: 'Off — Original' },
+                    { val: 'soft', label: 'Soft — Subtle lines' },
+                    { val: 'crisp', label: 'Crisp — Strong clarity' },
+                ].forEach(function (preset) {
+                    addOption(preset.label, sharpPref === preset.val, function () {
+                        setSharpPref(preset.val, true);
+                    });
+                });
+                const divider = document.createElement('div');
+                divider.className = 'my-1.5 border-t border-white/10';
+                hudSettingsSubList.appendChild(divider);
+                const fsRow = document.createElement('button');
+                fsRow.type = 'button';
+                fsRow.id = 'hudSharpFsToggle';
+                fsRow.setAttribute('role', 'switch');
+                fsRow.setAttribute('aria-checked', sharpFsOnly ? 'true' : 'false');
+                fsRow.className = 'hud-set-row';
+                const fsLbl = document.createElement('span');
+                fsLbl.className = 'text-xs font-medium text-white/80';
+                fsLbl.textContent = 'Fullscreen only';
+                const fsSwitch = document.createElement('span');
+                fsSwitch.className = 'hud-switch' + (sharpFsOnly ? ' is-on' : '');
+                fsSwitch.setAttribute('aria-hidden', 'true');
+                const fsKnob = document.createElement('span');
+                fsKnob.className = 'hud-switch-knob';
+                fsSwitch.appendChild(fsKnob);
+                fsRow.appendChild(fsLbl);
+                fsRow.appendChild(fsSwitch);
+                fsRow.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    setSharpFsOnly(!sharpFsOnly);
+                    openHudSettingsSub('sharpness');
+                });
+                hudSettingsSubList.appendChild(fsRow);
             } else if (view === 'subtitles' && subtitleDropdown && subtitleDropdown.menu) {
                 hudSettingsSubTitle.textContent = 'Subtitles';
                 subtitleDropdown.menu.querySelectorAll('.pill-option').forEach(function (opt) {
@@ -4839,6 +5021,7 @@
                 unlockOrientationSafe();
                 if (isScreenLocked) setScreenLock(false);
             }
+            applyVideoSharpness();
             paintFsIcon();
             armIdleHide();
         }

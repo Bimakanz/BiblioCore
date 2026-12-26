@@ -694,6 +694,11 @@ class AnimeTest extends TestCase
             ->assertSee('id="epViewGridBtn"', false)
             ->assertSee('id="autoSkipToast"', false)
             ->assertSee('id="ctlLockBtn"', false)
-            ->assertSee('id="holdSpeedPill"', false);
+            ->assertSee('id="holdSpeedPill"', false)
+            ->assertSee('id="animeSharpenSoft"', false)
+            ->assertSee('id="animeSharpenCrisp"', false)
+            ->assertSee('id="hudSetSharpRow"', false)
+            ->assertSee('id="sharpBtn"', false)
+            ->assertSee('id="sharpFsToggleBtn"', false);
     }
 }
