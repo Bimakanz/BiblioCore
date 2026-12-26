@@ -824,6 +824,7 @@
             cursor: pointer;
             transition: background-color 0.14s;
         }
+        .hud-set-row.hidden { display: none !important; }
         .hud-set-row:hover { background-color: rgba(255, 255, 255, 0.1); }
         .hud-set-row:disabled { opacity: 0.45; cursor: not-allowed; }
         .hud-sub-opt {
