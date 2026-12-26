@@ -1152,6 +1152,10 @@
         // or -1 for Auto, rather than raw hls.levels array index which varies
         // between providers.
         let qualityPref = -1;
+        let hudSettingsReady = false;
+        let modeDropdown = null;
+        let autoNextEnabled = true;
+        let autoSkipEnabled = false;
         try {
             const rawQ = parseInt(localStorage.getItem('biblioanime_quality_h') || '-1', 10);
             if (!isNaN(rawQ) && (rawQ === -1 || rawQ >= 144)) qualityPref = rawQ;
@@ -1596,7 +1600,6 @@
             return 'Burned-in';
         }
 
-        let modeDropdown = null;
         if (document.getElementById('modeBtn')) {
             modeDropdown = setupDropdown('modeBtn', 'modeMenu', 'modeBtnLabel', function (v) {
                 const next = MODE_IDS.indexOf(v) !== -1 ? v : '';
@@ -2992,8 +2995,6 @@
             if (video.hasAttribute('poster')) video.removeAttribute('poster');
         });
         // Auto-next & Auto-skip OP/ED preferences (persisted in localStorage)
-        let autoNextEnabled = true;
-        let autoSkipEnabled = false;
         try {
             if (localStorage.getItem('biblioanime_autonext') === '0') autoNextEnabled = false;
             if (localStorage.getItem('biblioanime_autoskip') === '1') autoSkipEnabled = true;
@@ -4219,6 +4220,7 @@
         }
 
         function syncHudSettingsSummary() {
+            if (!hudSettingsReady) return;
             const modeRow = document.getElementById('hudSetModeRow');
             const modeVal = document.getElementById('hudSetModeVal');
             const qualVal = document.getElementById('hudSetQualityVal');
@@ -4438,6 +4440,7 @@
                 }
             });
 
+            hudSettingsReady = true;
             syncHudSettingsSummary();
         }
 
