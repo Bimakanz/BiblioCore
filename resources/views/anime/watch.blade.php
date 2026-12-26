@@ -17,13 +17,22 @@
             {{-- ===== PLAYER COLUMN ===== --}}
             <div class="min-w-0 space-y-4">
                 <div id="playerWrap" class="relative -mx-4 overflow-hidden rounded-none bg-black shadow-[0_20px_50px_-24px_rgba(0,0,0,0.65)] select-none group sm:mx-0 sm:rounded-[1.75rem]">
-                    <svg class="pointer-events-none absolute h-0 w-0 overflow-hidden" aria-hidden="true" focusable="false">
+                    <svg width="0" height="0" class="pointer-events-none absolute" aria-hidden="true" focusable="false">
                         <defs>
-                            <filter id="animeSharpenSoft" color-interpolation-filters="sRGB">
-                                <feConvolveMatrix order="3" kernelMatrix="0 -0.25 0 -0.25 2 -0.25 0 -0.25 0" edgeMode="duplicate" preserveAlpha="true" />
+                            <filter id="animeSharpenSoft" filterUnits="objectBoundingBox" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+                                <feGaussianBlur in="SourceGraphic" stdDeviation="1.1" edgeMode="duplicate" result="blur" />
+                                <feComposite in="SourceGraphic" in2="blur" operator="arithmetic" k1="0" k2="1.85" k3="-0.85" k4="0" result="usm" />
+                                <feComponentTransfer in="usm"><feFuncA type="discrete" tableValues="1" /></feComponentTransfer>
                             </filter>
-                            <filter id="animeSharpenCrisp" color-interpolation-filters="sRGB">
-                                <feConvolveMatrix order="3" kernelMatrix="0 -0.45 0 -0.45 2.8 -0.45 0 -0.45 0" edgeMode="duplicate" preserveAlpha="true" />
+                            <filter id="animeSharpenCrisp" filterUnits="objectBoundingBox" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+                                <feGaussianBlur in="SourceGraphic" stdDeviation="1.6" edgeMode="duplicate" result="blur" />
+                                <feComposite in="SourceGraphic" in2="blur" operator="arithmetic" k1="0" k2="2.65" k3="-1.65" k4="0" result="usm" />
+                                <feComponentTransfer in="usm"><feFuncA type="discrete" tableValues="1" /></feComponentTransfer>
+                            </filter>
+                            <filter id="animeSharpenVivid" filterUnits="objectBoundingBox" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+                                <feGaussianBlur in="SourceGraphic" stdDeviation="1.8" edgeMode="duplicate" result="blur" />
+                                <feComposite in="SourceGraphic" in2="blur" operator="arithmetic" k1="0" k2="3.2" k3="-2.2" k4="0" result="usm" />
+                                <feComponentTransfer in="usm"><feFuncA type="discrete" tableValues="1" /></feComponentTransfer>
                             </filter>
                         </defs>
                     </svg>
@@ -535,6 +544,7 @@
                                     <button type="button" class="pill-option is-active" data-value="off">Off</button>
                                     <button type="button" class="pill-option" data-value="soft">Soft</button>
                                     <button type="button" class="pill-option" data-value="crisp">Crisp</button>
+                                    <button type="button" class="pill-option" data-value="vivid">Vivid</button>
                                     <div class="my-1.5 border-t border-[#efe7d6]"></div>
                                     <button type="button" id="sharpFsToggleBtn" role="switch" aria-checked="false"
                                             class="flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2 text-left text-xs font-medium text-[#4c5b54] transition-colors hover:bg-[#f6f1e8] hover:text-[#172a37]">
@@ -737,10 +747,12 @@
 
     <style>
         /* Real-time GPU anime line sharpening (video only, never affects HTML subtitles) */
-        #player.video-sharp-soft { filter: url(#animeSharpenSoft) contrast(1.03) saturate(1.04); }
-        #player.video-sharp-crisp { filter: url(#animeSharpenCrisp) contrast(1.06) saturate(1.06); }
-        #player.video-sharp-soft-lite { filter: contrast(1.04) saturate(1.05); }
-        #player.video-sharp-crisp-lite { filter: contrast(1.08) saturate(1.08) brightness(1.01); }
+        #player.video-sharp-soft { filter: url(#animeSharpenSoft) contrast(1.03) saturate(1.05); }
+        #player.video-sharp-crisp { filter: url(#animeSharpenCrisp) contrast(1.06) saturate(1.08); }
+        #player.video-sharp-vivid { filter: url(#animeSharpenVivid) contrast(1.08) saturate(1.12); }
+        #player.video-sharp-soft-lite { filter: contrast(1.06) saturate(1.07); }
+        #player.video-sharp-crisp-lite { filter: contrast(1.12) saturate(1.12) brightness(1.01); }
+        #player.video-sharp-vivid-lite { filter: contrast(1.18) saturate(1.18) brightness(1.02); }
 
         .sharp-fs-switch {
             position: relative;
@@ -1226,7 +1238,7 @@
         let modeDropdown = null;
         let autoNextEnabled = true;
         let autoSkipEnabled = false;
-        const SHARP_LABELS = { off: 'Off', soft: 'Soft', crisp: 'Crisp' };
+        const SHARP_LABELS = { off: 'Off', soft: 'Soft', crisp: 'Crisp', vivid: 'Vivid' };
         let sharpPref = 'off';
         let sharpFsOnly = false;
         let sharpDropdownRef = null;
@@ -1542,7 +1554,10 @@
             const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
             const effective = (playMode !== 'embed' && sharpPref !== 'off' && (!sharpFsOnly || inFs)) ? sharpPref : 'off';
 
-            video.classList.remove('video-sharp-soft', 'video-sharp-crisp', 'video-sharp-soft-lite', 'video-sharp-crisp-lite');
+            video.classList.remove(
+                'video-sharp-soft', 'video-sharp-crisp', 'video-sharp-vivid',
+                'video-sharp-soft-lite', 'video-sharp-crisp-lite', 'video-sharp-vivid-lite'
+            );
             if (effective !== 'off') {
                 video.classList.add('video-sharp-' + effective + (isSafariOnly ? '-lite' : ''));
             }
@@ -1559,7 +1574,7 @@
         }
 
         function setSharpPref(next, announce) {
-            if (next !== 'off' && next !== 'soft' && next !== 'crisp') return;
+            if (next !== 'off' && next !== 'soft' && next !== 'crisp' && next !== 'vivid') return;
             sharpPref = next;
             try { localStorage.setItem('biblioanime_sharp', sharpPref); } catch (e) {}
             if (sharpDropdownRef) sharpDropdownRef.setActive(sharpPref);
@@ -1578,7 +1593,7 @@
         (function () {
             try {
                 const sp = localStorage.getItem('biblioanime_sharp');
-                if (sp === 'off' || sp === 'soft' || sp === 'crisp') sharpPref = sp;
+                if (sp === 'off' || sp === 'soft' || sp === 'crisp' || sp === 'vivid') sharpPref = sp;
                 if (localStorage.getItem('biblioanime_sharp_fs') === '1') sharpFsOnly = true;
             } catch (e) {}
 
@@ -4463,8 +4478,9 @@
                 hudSettingsSubTitle.textContent = 'Sharpness';
                 [
                     { val: 'off', label: 'Off — Original' },
-                    { val: 'soft', label: 'Soft — Subtle lines' },
-                    { val: 'crisp', label: 'Crisp — Strong clarity' },
+                    { val: 'soft', label: 'Soft — Subtle (720p–1080p)' },
+                    { val: 'crisp', label: 'Crisp — Clear lines (480p–720p)' },
+                    { val: 'vivid', label: 'Vivid — Strong HD boost' },
                 ].forEach(function (preset) {
                     addOption(preset.label, sharpPref === preset.val, function () {
                         setSharpPref(preset.val, true);
