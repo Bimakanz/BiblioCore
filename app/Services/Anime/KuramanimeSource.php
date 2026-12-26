@@ -487,8 +487,8 @@ class KuramanimeSource
             return null;
         }
 
-        // Circuit breaker: if the Kuramanime worker is down or erroring,
-        // skip it for 5 minutes instead of stalling every fallback request.
+        // Circuit breaker: if the Kuramanime worker is down, quota-blocked (402),
+        // or erroring, skip it for 30 minutes instead of stalling fallback requests.
         $downKey = 'kuramanime_worker_down_v1_'.md5($this->workerUrl);
         if (Cache::get($downKey)) {
             return null;
@@ -509,7 +509,7 @@ class KuramanimeSource
             CURLOPT_POSTFIELDS => $payload,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT => 12,
+            CURLOPT_TIMEOUT => 6,
             CURLOPT_NOSIGNAL => 1,
             CURLOPT_HTTPHEADER => $headers,
         ]);
@@ -520,8 +520,8 @@ class KuramanimeSource
         curl_close($ch);
 
         if ($body === false || $code < 200 || $code >= 400) {
-            if ($code === 0 || $code >= 500 || $code === 404) {
-                Cache::put($downKey, true, 300);
+            if ($code === 0 || $code >= 500 || in_array($code, [402, 403, 404], true)) {
+                Cache::put($downKey, true, 1800);
             }
             Log::debug('Kuramanime worker request failed', [
                 'url' => $episodeUrl,
@@ -540,14 +540,14 @@ class KuramanimeSource
     /**
      * @param  array<int, string>  $headers
      */
-    protected function fetch(string $url, array $headers = [], int $timeout = 6): ?string
+    protected function fetch(string $url, array $headers = [], int $timeout = 4): ?string
     {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
-            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_CONNECTTIMEOUT => 2,
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_NOSIGNAL => 1,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,

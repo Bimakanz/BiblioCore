@@ -156,7 +156,7 @@ class OploverzSource
      */
     protected function resolveSlug(array $anime): ?string
     {
-        $titles = $this->titleCandidates($anime, 4);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return null;
         }
@@ -170,8 +170,12 @@ class OploverzSource
         $bestSlug = null;
         $bestScore = 0.0;
 
-        foreach (array_slice($titles, 0, 3) as $title) {
+        foreach (array_slice($titles, 0, 2) as $title) {
+            $this->lastError = null;
             $candidates = $this->searchSeries($title);
+            if (empty($candidates) && $this->lastError !== null) {
+                break;
+            }
             foreach ($candidates as $cand) {
                 $score = 0.0;
                 foreach ($titles as $t) {
@@ -438,8 +442,8 @@ class OploverzSource
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_FOLLOWLOCATION => true,
                 CURLOPT_MAXREDIRS => 4,
-                CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => 6,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT => 4,
                 CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
                 CURLOPT_ENCODING => '',
                 CURLOPT_USERAGENT => self::UA,
@@ -450,6 +454,8 @@ class OploverzSource
             curl_close($ch);
 
             if (! is_string($body) || $body === '' || $code >= 400) {
+                $this->lastError = $code > 0 ? 'http_'.$code : 'curl_err';
+
                 return null;
             }
 

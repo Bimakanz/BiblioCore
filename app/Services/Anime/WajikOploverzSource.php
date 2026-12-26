@@ -57,7 +57,7 @@ class WajikOploverzSource
             return [];
         }
 
-        $titles = $this->titleCandidates($anime, 3);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return [];
         }
@@ -344,7 +344,7 @@ class WajikOploverzSource
             CURLOPT_MAXREDIRS => 4,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT => 5,
+            CURLOPT_TIMEOUT => 3,
             CURLOPT_USERAGENT => self::UA,
             CURLOPT_HTTPHEADER => $headers,
         ]);

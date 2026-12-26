@@ -20,7 +20,11 @@ trait MatchesTitles
      */
     protected function titleCandidates(array $anime, int $limit = 4): array
     {
-        return array_slice($this->allTitles($anime), 0, $limit);
+        $all = $this->allTitles($anime);
+        $latin = array_values(array_filter($all, static fn (string $t): bool => preg_match('/[A-Za-z]/', $t) === 1));
+        $pool = ! empty($latin) ? $latin : $all;
+
+        return array_slice($pool, 0, $limit);
     }
 
     /**
@@ -46,6 +50,16 @@ trait MatchesTitles
         }
 
         $out = [];
+        $seenLower = [];
+        $push = static function (string $value) use (&$out, &$seenLower): void {
+            $key = mb_strtolower($value, 'UTF-8');
+            if ($key === '' || isset($seenLower[$key])) {
+                return;
+            }
+            $seenLower[$key] = true;
+            $out[] = $value;
+        };
+
         foreach ($titles as $title) {
             $title = trim($title);
             if ($title === '') {
@@ -61,14 +75,12 @@ trait MatchesTitles
                 $cleaned = str_replace(['×', '✕'], ' x ', $title);
                 $cleaned = (string) preg_replace('/[\p{S}・·]+/u', ' ', $cleaned);
                 $cleaned = trim((string) preg_replace('/\s+/', ' ', $cleaned));
-                if ($cleaned !== '' && $cleaned !== $title && ! in_array($cleaned, $out, true)) {
-                    $out[] = $cleaned;
+                if ($cleaned !== '' && $cleaned !== $title) {
+                    $push($cleaned);
                 }
             }
 
-            if (! in_array($title, $out, true)) {
-                $out[] = $title;
-            }
+            $push($title);
         }
 
         return $out;
@@ -295,9 +307,12 @@ trait MatchesTitles
         }
 
         $out = [];
+        $seenLower = [];
         foreach ($queries as $query) {
             $query = trim($query);
-            if ($query !== '' && ! in_array($query, $out, true)) {
+            $key = mb_strtolower($query, 'UTF-8');
+            if ($query !== '' && ! isset($seenLower[$key])) {
+                $seenLower[$key] = true;
                 $out[] = $query;
             }
         }

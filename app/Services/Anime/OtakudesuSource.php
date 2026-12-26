@@ -157,7 +157,7 @@ class OtakudesuSource
      */
     protected function resolveSlug(array $anime): ?string
     {
-        $titles = $this->titleCandidates($anime, 3);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return null;
         }
@@ -170,12 +170,21 @@ class OtakudesuSource
 
         $bestSlug = null;
         $bestScore = 0.0;
+        $seenQueries = [];
 
         foreach ($titles as $title) {
             $queries = $this->searchQueries($title);
             foreach (array_slice($queries, 0, 2) as $query) {
+                $qKey = mb_strtolower($query, 'UTF-8');
+                if (isset($seenQueries[$qKey])) {
+                    continue;
+                }
+                $seenQueries[$qKey] = true;
                 $html = $this->fetch($this->base . '/?s=' . rawurlencode($query) . '&post_type=anime');
-                if ($html === null || $html === '') {
+                if ($html === null) {
+                    break 2;
+                }
+                if ($html === '') {
                     continue;
                 }
 
@@ -582,8 +591,8 @@ class OtakudesuSource
             $ch = curl_init($url);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 4);
             curl_setopt($ch, CURLOPT_USERAGENT, self::UA);
             if (! empty($headers)) {
                 curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
@@ -615,8 +624,8 @@ class OtakudesuSource
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($fields));
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 4);
             curl_setopt($ch, CURLOPT_USERAGENT, self::UA);
             if (! empty($headers)) {
                 curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);

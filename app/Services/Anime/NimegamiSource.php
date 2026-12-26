@@ -169,7 +169,7 @@ class NimegamiSource
      */
     protected function resolveSlug(array $anime): ?string
     {
-        $titles = $this->titleCandidates($anime, 3);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return null;
         }
@@ -183,9 +183,20 @@ class NimegamiSource
         $best = null;
         $bestScore = 0.0;
         $anchor = $this->anchorToken((string) ($titles[0] ?? ''));
+        $seenQueries = [];
         foreach ($titles as $title) {
             foreach (array_slice($this->searchQueries($title), 0, 2) as $query) {
-                foreach ($this->search($query) as $rank => $row) {
+                $qKey = mb_strtolower($query, 'UTF-8');
+                if (isset($seenQueries[$qKey])) {
+                    continue;
+                }
+                $seenQueries[$qKey] = true;
+                $this->lastError = null;
+                $hits = $this->search($query);
+                if (empty($hits) && $this->lastError !== null) {
+                    break 2;
+                }
+                foreach ($hits as $rank => $row) {
                     $hitTokens = $this->tokens($this->normaliseTitle($row['title']));
                     $firstHitSharesAnchor = $rank === 0 && $this->sharesStrongAnchor($anchor, $hitTokens);
                     foreach ($titles as $candidate) {
@@ -201,11 +212,8 @@ class NimegamiSource
                     }
                 }
                 if ($bestScore >= 0.9) {
-                    break;
+                    break 2;
                 }
-            }
-            if ($bestScore >= 0.9) {
-                break;
             }
         }
 
@@ -659,49 +667,40 @@ class NimegamiSource
     /**
      * @param  array<int, string>  $headers
      */
-    protected function fetch(string $url, array $headers = [], int $timeout = 7): ?string
+    protected function fetch(string $url, array $headers = [], int $timeout = 4): ?string
     {
-        for ($attempt = 0; $attempt < 2; $attempt++) {
-            $ch = curl_init($url);
-            $opts = [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS => 3,
-                CURLOPT_CONNECTTIMEOUT => 3,
-                CURLOPT_TIMEOUT => $timeout,
-                CURLOPT_NOSIGNAL => 1,
-                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-                CURLOPT_ENCODING => '',
-                CURLOPT_USERAGENT => self::UA,
-                CURLOPT_HTTPHEADER => array_merge([
-                    'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                    'Accept-Language: id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
-                ], $headers),
-            ];
-            if (defined('CURL_HTTP_VERSION_2TLS')) {
-                $opts[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_2TLS;
-            }
-            curl_setopt_array($ch, $opts);
-
-            $body = curl_exec($ch);
-            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $errno = curl_errno($ch);
-            curl_close($ch);
-
-            if ($body !== false && $code >= 200 && $code < 400) {
-                return (string) $body;
-            }
-
-            $this->lastError = $code > 0 ? 'http_'.$code : 'curl_'.$errno;
-            Log::debug('Nimegami request failed', ['url' => $url, 'status' => $code, 'errno' => $errno, 'attempt' => $attempt]);
-
-            if ($attempt === 0 && in_array($code, [502, 503, 504], true)) {
-                usleep(200_000);
-                continue;
-            }
-
-            break;
+        $ch = curl_init($url);
+        $opts = [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS => 3,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_NOSIGNAL => 1,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_ENCODING => '',
+            CURLOPT_USERAGENT => self::UA,
+            CURLOPT_HTTPHEADER => array_merge([
+                'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language: id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+            ], $headers),
+        ];
+        if (defined('CURL_HTTP_VERSION_2TLS')) {
+            $opts[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_2TLS;
         }
+        curl_setopt_array($ch, $opts);
+
+        $body = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $errno = curl_errno($ch);
+        curl_close($ch);
+
+        if ($body !== false && $code >= 200 && $code < 400) {
+            return (string) $body;
+        }
+
+        $this->lastError = $code > 0 ? 'http_'.$code : 'curl_'.$errno;
+        Log::debug('Nimegami request failed', ['url' => $url, 'status' => $code, 'errno' => $errno]);
 
         return null;
     }

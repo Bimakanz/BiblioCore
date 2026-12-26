@@ -1702,7 +1702,8 @@
             let url = STREAM_BASE_URL
                 + '?ep=' + encodeURIComponent(epId)
                 + '&n=' + encodeURIComponent(epNumber)
-                + '&v=2';
+                + '&v=2'
+                + (ANIME.title ? '&title=' + encodeURIComponent(ANIME.title) : '');
             if (hardsubServer) {
                 url += '&server=' + encodeURIComponent(hardsubServer);
             }

@@ -162,7 +162,7 @@ class SamehadakuSource
      */
     protected function resolveSlug(array $anime): ?string
     {
-        $titles = $this->titleCandidates($anime, 3);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return null;
         }
@@ -178,9 +178,20 @@ class SamehadakuSource
         $best = null;
         $bestScore = 0.0;
         $anchor = $this->anchorToken((string) ($titles[0] ?? ''));
+        $seenQueries = [];
         foreach ($titles as $title) {
             foreach (array_slice($this->searchQueries($title), 0, 2) as $query) {
-                foreach ($this->slugsFromSearch($query) as $rank => $slug) {
+                $qKey = mb_strtolower($query, 'UTF-8');
+                if (isset($seenQueries[$qKey])) {
+                    continue;
+                }
+                $seenQueries[$qKey] = true;
+                $this->lastError = null;
+                $hits = $this->slugsFromSearch($query);
+                if (empty($hits) && $this->lastError !== null) {
+                    break 2;
+                }
+                foreach ($hits as $rank => $slug) {
                     $name = str_replace('-', ' ', $slug);
                     $slugTokens = $this->tokens($this->normaliseTitle($name));
                     $sharesAnchor = $rank === 0 && $this->sharesStrongAnchor($anchor, $slugTokens);
@@ -197,11 +208,8 @@ class SamehadakuSource
                     }
                 }
                 if ($bestScore >= 0.9) {
-                    break;
+                    break 2;
                 }
-            }
-            if ($bestScore >= 0.9) {
-                break;
             }
         }
 
@@ -503,14 +511,14 @@ class SamehadakuSource
     /**
      * @param  array<int, string>  $headers
      */
-    protected function fetch(string $url, array $headers = [], int $timeout = 6): ?string
+    protected function fetch(string $url, array $headers = [], int $timeout = 4): ?string
     {
         $ch = curl_init($url);
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
-            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_CONNECTTIMEOUT => 2,
             CURLOPT_TIMEOUT => $timeout,
             CURLOPT_NOSIGNAL => 1,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,

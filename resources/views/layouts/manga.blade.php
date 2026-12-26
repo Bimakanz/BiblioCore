@@ -55,6 +55,7 @@
         <link rel="dns-prefetch" href="https://i.ytimg.com">
     @elseif(request()->is('anime/*/watch'))
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+        <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js">
     @endif
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 

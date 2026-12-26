@@ -331,7 +331,7 @@ class AnimeGGSource
             CURLOPT_MAXREDIRS => 4,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT => 5,
+            CURLOPT_TIMEOUT => 3,
             CURLOPT_USERAGENT => self::UA,
             CURLOPT_HTTPHEADER => array_merge([
                 'Accept: text/html,application/xhtml+xml,*/*;q=0.8',

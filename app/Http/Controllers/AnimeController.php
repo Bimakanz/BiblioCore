@@ -388,9 +388,10 @@ class AnimeController extends Controller
         $episodeNumber = max(0, (int) $request->query('n', 0));
 
         // Watch pages are edge-cached and serverless containers may not share
-        // /tmp cache, so re-seed the title cache on demand whenever a burned-in
-        // mode is requested and the cache is cold.
-        if ($server !== null && $numericId > 0 && (! Cache::has("anime_titles_{$numericId}") || ! Cache::has("anime_ep_count_{$numericId}"))) {
+        // /tmp cache, so re-seed the title cache on demand whenever a title-based
+        // burned-in mode (e.g. server=id) is requested and the cache is cold.
+        // Skip for server=animeheaven because Ani.pm is keyed directly by AniList ID.
+        if ($server !== null && $server !== 'animeheaven' && $numericId > 0 && (! Cache::has("anime_titles_{$numericId}") || ! Cache::has("anime_ep_count_{$numericId}"))) {
             try {
                 $anime = $this->animeService->getDetail($id);
                 if (is_array($anime) && ! empty($anime)) {
@@ -429,6 +430,45 @@ class AnimeController extends Controller
             $chosenSource = null;
             $verifiedUrls = [];
             $failedUrls = [];
+
+            // Pre-verify up to 4 uncached MP4 quality candidates in ONE parallel wave
+            // instead of sequential HEAD + GET round trips per resolution.
+            if (! app()->runningUnitTests()) {
+                $batchToProbe = [];
+                foreach (array_slice((array) ($stream['sources'] ?? []), 0, 4) as $candidateSource) {
+                    $candUrl = trim((string) ($candidateSource['url'] ?? ''));
+                    if ($candUrl === '') {
+                        continue;
+                    }
+                    $candReferer = array_key_exists('referer', $candidateSource)
+                        ? $candidateSource['referer']
+                        : ($stream['referer'] ?? null);
+                    $sig = md5($candUrl . '|' . ($candReferer ?? ''));
+                    if (isset($verifiedUrls[$sig]) || isset($failedUrls[$sig]) || isset($batchToProbe[$sig])) {
+                        continue;
+                    }
+                    if (Cache::get('anime_mp4_ok_' . $sig)) {
+                        $verifiedUrls[$sig] = true;
+                        continue;
+                    }
+                    if (Cache::get('anime_mp4_bad_' . $sig)) {
+                        $failedUrls[$sig] = true;
+                        continue;
+                    }
+                    $batchToProbe[$sig] = ['url' => $candUrl, 'referer' => $candReferer];
+                }
+                if (! empty($batchToProbe)) {
+                    foreach ($this->proxyService->mp4ReachableBatch($batchToProbe) as $sig => $ok) {
+                        if ($ok) {
+                            Cache::put('anime_mp4_ok_' . $sig, 1, 3600);
+                            $verifiedUrls[$sig] = true;
+                        } else {
+                            Cache::put('anime_mp4_bad_' . $sig, 1, 600);
+                            $failedUrls[$sig] = true;
+                        }
+                    }
+                }
+            }
 
             $checkMp4 = function (string $candUrl, ?string $candReferer) use (&$verifiedUrls, &$failedUrls): bool {
                 $sig = md5($candUrl . '|' . ($candReferer ?? ''));
@@ -635,7 +675,7 @@ class AnimeController extends Controller
                     'audioFallback' => $stream['audio_fallback'] ?? null,
                     'intro' => $stream['intro'] ?? null,
                     'outro' => $stream['outro'] ?? null,
-                ])->header('Cache-Control', 'public, max-age=300');
+                ])->header('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
             }
         }
 
@@ -650,10 +690,11 @@ class AnimeController extends Controller
 
         // HLS: a provider returning a URL does not prove the CDN serves it.
         // Verify the playlist once per hour; a dead manifest falls back to the
-        // embed page if the resolver listed one.
+        // embed page if the resolver listed one. Also pre-warm the playlist
+        // proxy cache with the verified manifest body to avoid a duplicate fetch.
         $vKey = 'anime_verified_' . md5($episodeId . '|' . ($stream['provider'] ?? $server ?? 'default'));
         if (!Cache::get($vKey)) {
-            $check = $this->fetchRemote($stream['sources'][0]['url'], $stream['referer'] ?? null);
+            $check = $this->fetchRemote($stream['sources'][0]['url'], $stream['referer'] ?? null, 6);
             if ($check === null || !str_contains($check, '#EXTM3U')) {
                 if (!empty($stream['embed'])) {
                     if ($numericId > 0) {
@@ -669,6 +710,8 @@ class AnimeController extends Controller
                 ], 404)->header('Cache-Control', 'no-store');
             }
             Cache::put($vKey, 1, 3600);
+            $plKey = 'anime_playlist_' . md5($stream['sources'][0]['url'] . '|' . ($stream['referer'] ?? ''));
+            Cache::put($plKey, $check, 60);
         }
 
         $this->animeService->markAvailable((int) preg_replace('/[^0-9]/', '', $id));
@@ -712,14 +755,14 @@ class AnimeController extends Controller
                 $imdbId = (string) ($crossIds['imdbId'] ?? '');
                 if ($imdbId !== '') {
                     $cachedTitles = Cache::get("anime_titles_{$numericId}");
-                    if (! is_array($cachedTitles) || empty($cachedTitles)) {
-                        $anime = $this->animeService->getDetail($id);
-                        if (is_array($anime) && ! empty($anime)) {
-                            $this->streamProvider->rememberTitles($anime);
-                            $cachedTitles = Cache::get("anime_titles_{$numericId}");
-                        }
+                    $titleParam = trim((string) $request->query('title', ''));
+                    if (is_array($cachedTitles) && ! empty($cachedTitles)) {
+                        $titles = $cachedTitles;
+                    } elseif ($titleParam !== '') {
+                        $titles = [$titleParam];
+                    } else {
+                        $titles = [];
                     }
-                    $titles = is_array($cachedTitles) ? $cachedTitles : [];
                     $expectedEps = (int) Cache::get("anime_ep_count_{$numericId}", 0);
                     $idTrack = $this->openSubtitles->indonesianTrackFor(
                         $imdbId,
@@ -785,8 +828,11 @@ class AnimeController extends Controller
             // Forced/Signs-only tracks do not count as a full English track.
             $hasEnglish = !empty($englishLabelIndexes);
         } else {
-            foreach (array_slice($englishLabelIndexes, 0, 3) as $i) {
-                $detected = $this->subtitleLanguageDetector->detect($stream['subtitles'][$i]['url']);
+            $probeIndexes = array_slice($englishLabelIndexes, 0, 3);
+            $probeUrls = array_map(fn ($idx) => (string) $stream['subtitles'][$idx]['url'], $probeIndexes);
+            $detectedMap = ! empty($probeUrls) ? $this->subtitleLanguageDetector->detectMany($probeUrls) : [];
+            foreach ($probeIndexes as $i) {
+                $detected = $detectedMap[$stream['subtitles'][$i]['url']] ?? null;
                 if ($detected === 'sprite') {
                     unset($subtitles[$i]);
                     continue;
@@ -848,7 +894,7 @@ class AnimeController extends Controller
             'audioFallback' => $stream['audio_fallback'] ?? null,
             'intro' => $stream['intro'],
             'outro' => $stream['outro'],
-        ])->header('Cache-Control', ! empty($stream['hardsub_fallback']) ? 'no-store' : 'public, max-age=300');
+        ])->header('Cache-Control', ! empty($stream['hardsub_fallback']) ? 'no-store' : 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
     }
 
     /**
@@ -894,7 +940,7 @@ class AnimeController extends Controller
             'audioFallback' => $stream['audio_fallback'] ?? null,
             'intro' => $stream['intro'],
             'outro' => $stream['outro'],
-        ])->header('Cache-Control', ! empty($stream['hardsub_fallback']) ? 'no-store' : 'public, max-age=300');
+        ])->header('Cache-Control', ! empty($stream['hardsub_fallback']) ? 'no-store' : 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
     }
 
     /**
@@ -1352,8 +1398,8 @@ class AnimeController extends Controller
         return $this->proxyService->mp4Reachable($url, $referer);
     }
 
-    protected function fetchRemote(string $url, ?string $referer = null): ?string
+    protected function fetchRemote(string $url, ?string $referer = null, int $timeout = 20): ?string
     {
-        return $this->proxyService->fetchRemote($url, $referer);
+        return $this->proxyService->fetchRemote($url, $referer, $timeout);
     }
 }

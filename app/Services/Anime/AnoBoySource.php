@@ -101,8 +101,9 @@ class AnoBoySource
             return null;
         }
 
+        $this->lastError = null;
         $epMap = $this->searchEpisodeMap($anime);
-        $url = $epMap[$number] ?? $this->searchSpecificEpisode($anime, $number);
+        $url = $epMap[$number] ?? ($this->lastError === null ? $this->searchSpecificEpisode($anime, $number) : null);
         if ($url === null) {
             return null;
         }
@@ -184,7 +185,7 @@ class AnoBoySource
         foreach ($titles as $query) {
             $html = $this->fetch($this->base.'/?s='.rawurlencode($query));
             if ($html === null) {
-                continue;
+                break;
             }
 
             if (! preg_match_all('#<a[^>]+href="(https?://[^"]*anoboy\.[^/]+/[^"]+)"[^>]*title="([^"]+)"#i', $html, $matches, PREG_SET_ORDER)) {
@@ -330,7 +331,7 @@ class AnoBoySource
             CURLOPT_MAXREDIRS => 4,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT => 5,
+            CURLOPT_TIMEOUT => 3,
             CURLOPT_USERAGENT => self::UA,
             CURLOPT_HTTPHEADER => array_merge([
                 'Accept: text/html,application/xhtml+xml,*/*;q=0.8',

@@ -476,7 +476,88 @@ class AnimeProxyService
         return false;
     }
 
-    public function fetchRemote(string $url, ?string $referer = null): ?string
+    /**
+     * Parallel liveness check for multiple MP4 quality candidates using one
+     * ranged GET wave (bytes=0-1024) instead of sequential HEAD + GET loops.
+     *
+     * @param  array<string, array{url: string, referer: ?string}>  $candidates
+     * @return array<string, bool>
+     */
+    public function mp4ReachableBatch(array $candidates): array
+    {
+        if (empty($candidates)) {
+            return [];
+        }
+
+        $results = [];
+        $multi = curl_multi_init();
+        $handles = [];
+
+        foreach ($candidates as $sig => $entry) {
+            $url = (string) ($entry['url'] ?? '');
+            $referer = $entry['referer'] ?? null;
+            if ($url === '' || ! SafeUrlGuard::isSafe($url)) {
+                $results[$sig] = false;
+                continue;
+            }
+
+            $ch = curl_init($url);
+            SafeUrlGuard::applySafeCurlOptions($ch);
+            $headers = ['Accept: video/*,*/*'];
+            if (is_string($referer) && $referer !== '') {
+                $headers[] = 'Referer: ' . $referer;
+            }
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT => 4,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS => 3,
+                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                CURLOPT_RANGE => '0-1024',
+                CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                CURLOPT_HTTPHEADER => $headers,
+            ]);
+            curl_multi_add_handle($multi, $ch);
+            $handles[$sig] = $ch;
+        }
+
+        if (! empty($handles)) {
+            $running = null;
+            $deadline = microtime(true) + 4.2;
+            do {
+                $status = curl_multi_exec($multi, $running);
+                if ($running && microtime(true) < $deadline) {
+                    curl_multi_select($multi, 0.15);
+                }
+            } while ($running && microtime(true) < $deadline && $status === CURLM_OK);
+
+            foreach ($handles as $sig => $ch) {
+                $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $contentType = strtolower((string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
+                curl_multi_remove_handle($multi, $ch);
+                curl_close($ch);
+
+                if (in_array($code, [200, 206], true)) {
+                    $isFakeErrorPage = $contentType !== '' && (
+                        str_contains($contentType, 'text/html')
+                        || str_contains($contentType, 'application/xhtml')
+                        || str_contains($contentType, 'application/json')
+                        || str_contains($contentType, 'text/plain')
+                    );
+                    $results[$sig] = ! $isFakeErrorPage;
+                } else {
+                    $results[$sig] = false;
+                }
+            }
+        }
+
+        curl_multi_close($multi);
+
+        return $results;
+    }
+
+    public function fetchRemote(string $url, ?string $referer = null, int $timeout = 20): ?string
     {
         if (! SafeUrlGuard::isSafe($url)) {
             return null;
@@ -494,8 +575,8 @@ class AnimeProxyService
         $ch = curl_init($url);
         SafeUrlGuard::applySafeCurlOptions($ch);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(5, max(2, $timeout)));
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
         curl_setopt($ch, CURLOPT_ENCODING, '');
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_MAXREDIRS, 3);

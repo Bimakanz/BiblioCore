@@ -8,7 +8,9 @@ use App\Services\Anime\AnoBoySource;
 use App\Services\Anime\Concerns\MatchesTitles;
 use App\Services\Anime\Concerns\ResolvesVideoEmbeds;
 use App\Services\Anime\NontonAnimeSource;
+use App\Services\Anime\SankavollereiSource;
 use App\Services\Anime\ZokoAnimeSource;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class NewAnimeSourcesTest extends TestCase
@@ -179,13 +181,54 @@ HTML;
             {
                 return $this->titleCandidates($anime, 4);
             }
+
+            public function queries(string $title): array
+            {
+                return $this->searchQueries($title);
+            }
         };
 
         $lucky = $harness->candidates(['title' => 'Lucky☆Star', 'altTitles' => ['らき☆すた']]);
-        $this->assertSame('Lucky Star', $lucky[0]);
-        $this->assertSame('Lucky☆Star', $lucky[1]);
+        $this->assertSame(['Lucky Star', 'Lucky☆Star'], $lucky);
+
+        $jjk = $harness->candidates([
+            'title' => 'JUJUTSU KAISEN',
+            'altTitles' => ['Jujutsu Kaisen', '呪術廻戦'],
+        ]);
+        $this->assertSame(['JUJUTSU KAISEN'], $jjk);
 
         $hxh = $harness->candidates(['title' => 'Hunter × Hunter']);
         $this->assertSame('Hunter x Hunter', $hxh[0]);
+
+        $queries = $harness->queries('Lucky Star');
+        $this->assertSame(['Lucky Star', 'lucky', 'star'], $queries);
+    }
+
+    public function test_sankavollerei_respects_rate_limit_cooldown_circuit_breaker(): void
+    {
+        Cache::put('sankavollerei_rl_v1', 1, 15);
+
+        $called = 0;
+        $source = new class($called) extends SankavollereiSource
+        {
+            public function __construct(public int &$called)
+            {
+                parent::__construct();
+            }
+
+            protected function fetchRaw(string $url, array $headers = []): ?string
+            {
+                $this->called++;
+
+                return parent::fetchRaw($url, $headers);
+            }
+        };
+
+        $this->assertSame([], $source->episodesFor(['title' => 'Lucky Star']));
+        $this->assertNull($source->streamForEpisode(['title' => 'Lucky Star'], 1));
+        $this->assertSame(0, $called);
+        $this->assertSame('http_429', $source->lastError());
+
+        Cache::forget('sankavollerei_rl_v1');
     }
 }

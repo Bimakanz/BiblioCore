@@ -220,19 +220,28 @@
                                         // source now instead of at click time.
                                         if (this.episodes.length) {
                                             const streamBase = '{{ url('/anime/' . $anime['id'] . '/stream.json') }}';
-                                            const warm = (epId, epNum) => {
-                                                let u = streamBase + '?ep=' + encodeURIComponent(epId);
-                                                if (epNum) u += '&n=' + encodeURIComponent(epNum);
+                                            const animeTitleParam = @js($anime['title'] ? '&title=' . rawurlencode($anime['title']) : '');
+                                            const warm = (epId, epNum, server) => {
+                                                let u = streamBase + '?ep=' + encodeURIComponent(epId)
+                                                    + '&n=' + encodeURIComponent(epNum || 1)
+                                                    + '&v=2'
+                                                    + animeTitleParam;
+                                                if (server) u += '&server=' + encodeURIComponent(server);
                                                 fetch(u).catch(() => {});
                                             };
-                                            warm(this.episodes[0].id, this.episodes[0].number);
+                                            let warmed = false;
                                             try {
                                                 const hist = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
                                                 const mine = hist.find(h => h.id === '{{ $anime['id'] }}');
-                                                if (mine && mine.episodeId && mine.episodeId !== this.episodes[0].id) {
-                                                    warm(mine.episodeId, mine.episodeNumber || mine.number || 0);
+                                                if (mine && mine.episodeId) {
+                                                    const srv = (mine.server === 'samehadaku' || mine.server === 'nimegami') ? 'id' : (mine.server || '');
+                                                    warm(mine.episodeId, mine.episodeNumber || mine.number || 1, mine.audio === 'dub' ? '' : srv);
+                                                    warmed = true;
                                                 }
                                             } catch (e) {}
+                                            if (!warmed) {
+                                                warm(this.episodes[0].id, this.episodes[0].number, '');
+                                            }
                                         }
                                     } catch (e) {
                                         this.failed = true;

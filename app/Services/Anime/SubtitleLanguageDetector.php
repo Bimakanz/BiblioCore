@@ -137,6 +137,92 @@ class SubtitleLanguageDetector
         return null;
     }
 
+    /**
+     * Detect languages for multiple remote VTT tracks in parallel using curl_multi.
+     *
+     * @param  array<int, string>  $urls
+     * @return array<string, string|null>
+     */
+    public function detectMany(array $urls): array
+    {
+        $results = [];
+        $toFetch = [];
+
+        foreach (array_values(array_unique($urls)) as $url) {
+            if ($url === '') {
+                continue;
+            }
+            $cacheKey = 'anime_sublang_' . md5($url);
+            $cached = Cache::get($cacheKey);
+            if (is_string($cached)) {
+                $results[$url] = $cached === 'unknown' ? null : $cached;
+                continue;
+            }
+            if (! SafeUrlGuard::isSafe($url)) {
+                $results[$url] = null;
+                continue;
+            }
+            $toFetch[] = $url;
+        }
+
+        if (empty($toFetch)) {
+            return $results;
+        }
+
+        if (count($toFetch) === 1) {
+            $u = $toFetch[0];
+            $results[$u] = $this->detect($u);
+
+            return $results;
+        }
+
+        $multi = curl_multi_init();
+        $handles = [];
+        foreach ($toFetch as $url) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 2,
+                CURLOPT_TIMEOUT => 3,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                CURLOPT_RANGE => '0-16384',
+                CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            ]);
+            SafeUrlGuard::applySafeCurlOptions($ch);
+            curl_multi_add_handle($multi, $ch);
+            $handles[$url] = $ch;
+        }
+
+        $running = null;
+        $deadline = microtime(true) + 3.2;
+        do {
+            $status = curl_multi_exec($multi, $running);
+            if ($running && microtime(true) < $deadline) {
+                curl_multi_select($multi, 0.15);
+            }
+        } while ($running && microtime(true) < $deadline && $status === CURLM_OK);
+
+        foreach ($handles as $url => $ch) {
+            $res = curl_multi_getcontent($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_multi_remove_handle($multi, $ch);
+            curl_close($ch);
+
+            if (! is_string($res) || $res === '' || $code < 200 || $code >= 400) {
+                $results[$url] = null;
+                continue;
+            }
+            $lang = $this->classify(substr($res, 0, 20000));
+            Cache::put('anime_sublang_' . md5($url), $lang ?? 'unknown', 21600);
+            $results[$url] = $lang;
+        }
+
+        curl_multi_close($multi);
+
+        return $results;
+    }
+
     /** Fetch only the head of a VTT file (enough for classification). */
     protected function fetchSample(string $url): ?string
     {
@@ -147,9 +233,11 @@ class SubtitleLanguageDetector
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_TIMEOUT => 8,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT => 3,
             CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_RANGE => '0-16384',
             CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         ]);
         SafeUrlGuard::applySafeCurlOptions($ch);

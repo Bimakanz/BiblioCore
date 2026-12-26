@@ -34,6 +34,10 @@ class SankavollereiSource
 
     protected ?string $lastError = null;
 
+    protected bool $rateLimited = false;
+
+    protected const RATE_LIMIT_CACHE_KEY = 'sankavollerei_rl_v1';
+
     public function __construct()
     {
         $base = trim((string) env('SANKAVOLLEREI_URL', 'https://www.sankavollerei.web.id'));
@@ -50,23 +54,43 @@ class SankavollereiSource
         return $this->lastError;
     }
 
+    protected function isRateLimited(): bool
+    {
+        if ($this->rateLimited) {
+            return true;
+        }
+        if (Cache::get(self::RATE_LIMIT_CACHE_KEY)) {
+            $this->rateLimited = true;
+            $this->lastError = 'http_429';
+
+            return true;
+        }
+
+        return false;
+    }
+
     /**
      * @param  array<string, mixed>  $anime
      * @return array<int, array<string, mixed>>
      */
     public function episodesFor(array $anime): array
     {
-        if (! $this->enabled()) {
+        if (! $this->enabled() || $this->isRateLimited()) {
             return [];
         }
 
+        $deadline = microtime(true) + 3.5;
+
         foreach ([
-            fn () => $this->winbuEpisodes($anime),
             fn () => $this->otakudesuEpisodes($anime),
+            fn () => $this->winbuEpisodes($anime),
+            fn () => $this->streamApiEpisodes($anime),
             fn () => $this->samehadakuEpisodes($anime),
             fn () => $this->animeKompiEpisodes($anime),
-            fn () => $this->streamApiEpisodes($anime),
-        ] as $provider) {
+        ] as $idx => $provider) {
+            if ($this->isRateLimited() || ($idx > 0 && microtime(true) >= $deadline)) {
+                break;
+            }
             $eps = $provider();
             if (! empty($eps)) {
                 return $eps;
@@ -109,25 +133,27 @@ class SankavollereiSource
      */
     public function streamForEpisode(array $anime, int $number): ?array
     {
-        if (! $this->enabled() || $number < 1) {
+        if (! $this->enabled() || $number < 1 || $this->isRateLimited()) {
             return null;
         }
 
         $bestStream = null;
         $bestRank = -1;
-        $deadline = microtime(true) + 9.0;
+        $deadline = microtime(true) + 5.0;
 
+        // Order: Otakudesu (broad HD catalog) -> Winbu (1080p/720p Pixeldrain) ->
+        // Stream (AnimeIndo HLS, fast for classics like Lucky Star) -> Samehadaku -> AnimeKompi.
         foreach ([
-            fn () => $this->winbuEpisodes($anime),
-            fn () => $this->otakudesuEpisodes($anime),
-            fn () => $this->samehadakuEpisodes($anime),
-            fn () => $this->animeKompiEpisodes($anime),
-            fn () => $this->streamApiEpisodes($anime),
-        ] as $idx => $listFn) {
-            if ($idx > 0 && microtime(true) >= $deadline && $bestStream !== null) {
+            ['name' => 'otaku', 'fn' => fn () => $this->otakudesuEpisodes($anime)],
+            ['name' => 'winbu', 'fn' => fn () => $this->winbuEpisodes($anime)],
+            ['name' => 'stream', 'fn' => fn () => $this->streamApiEpisodes($anime)],
+            ['name' => 'samehadaku', 'fn' => fn () => $this->samehadakuEpisodes($anime)],
+            ['name' => 'animekompi', 'fn' => fn () => $this->animeKompiEpisodes($anime)],
+        ] as $idx => $entry) {
+            if ($this->isRateLimited() || ($idx > 0 && microtime(true) >= $deadline)) {
                 break;
             }
-            $eps = $listFn();
+            $eps = ($entry['fn'])();
             foreach ($eps as $ep) {
                 if ((int) ($ep['number'] ?? 0) !== $number) {
                     continue;
@@ -143,6 +169,11 @@ class SankavollereiSource
                 if ($bestStream === null || $rank > $bestRank) {
                     $bestStream = $stream;
                     $bestRank = $rank;
+                }
+                // Once Otakudesu & Winbu already missed and Stream returned a playable
+                // HLS/MP4 copy, return it immediately instead of probing slow Samehadaku/Kompi.
+                if ($entry['name'] === 'stream') {
+                    return $bestStream;
                 }
                 break;
             }
@@ -196,7 +227,13 @@ class SankavollereiSource
         $bestScore = 0.0;
 
         foreach ($titles as $query) {
+            if ($this->isRateLimited()) {
+                break;
+            }
             $res = $this->fetchJson("{$this->base}/anime/winbu/search?q=".rawurlencode($query));
+            if ($res === null) {
+                break;
+            }
             $items = $res['results'] ?? $res['data'] ?? [];
             if (! is_array($items)) {
                 continue;
@@ -396,7 +433,13 @@ class SankavollereiSource
         $bestScore = 0.0;
 
         foreach ($titles as $query) {
+            if ($this->isRateLimited()) {
+                break;
+            }
             $res = $this->fetchJson("{$this->base}/anime/search/".rawurlencode($query));
+            if ($res === null) {
+                break;
+            }
             $items = $res['data']['animeList'] ?? $res['animeList'] ?? [];
             if (! is_array($items)) {
                 continue;
@@ -544,17 +587,25 @@ class SankavollereiSource
 
         // 2. Server qualities: 720p OndesuHD (GoogleVideo itag=22) & Filedon R2
         $srvQualities = $data['server']['qualities'] ?? [];
-        if (is_array($srvQualities) && count($sources) < 2) {
+        $hasHd = false;
+        foreach ($sources as $sItem) {
+            if ($this->embedQualityRank((string) ($sItem['quality'] ?? '')) >= 720) {
+                $hasHd = true;
+                break;
+            }
+        }
+        if (is_array($srvQualities) && ! $hasHd) {
             usort($srvQualities, fn ($a, $b) => $this->embedQualityRank((string) ($b['title'] ?? '')) <=> $this->embedQualityRank((string) ($a['title'] ?? '')));
 
             $probes = 0;
+            $seenEmbeds = [];
             foreach ($srvQualities as $group) {
-                if (! is_array($group) || $probes >= 3) {
+                if (! is_array($group) || $probes >= 2 || $this->isRateLimited()) {
                     break;
                 }
                 $qLabel = strtolower(trim((string) ($group['title'] ?? '720p')));
                 foreach ((array) ($group['serverList'] ?? []) as $srv) {
-                    if (! is_array($srv) || $probes >= 3) {
+                    if (! is_array($srv) || $probes >= 2 || $this->isRateLimited()) {
                         break;
                     }
                     $srvTitle = strtolower(trim((string) ($srv['title'] ?? '')));
@@ -565,8 +616,14 @@ class SankavollereiSource
                     $probes++;
                     $srvRes = $this->fetchJson("{$this->base}/anime/server/".rawurlencode($srvId));
                     $embedUrl = trim((string) ($srvRes['data']['url'] ?? $srvRes['url'] ?? ''));
-                    if ($embedUrl !== '') {
+                    if ($embedUrl !== '' && ! isset($seenEmbeds[$embedUrl])) {
+                        $seenEmbeds[$embedUrl] = true;
                         $this->extractFromEmbedUrl($embedUrl, $qLabel, $fetcher, $addSource, 'https://otakudesu.show/');
+                        foreach ($sources as $sItem) {
+                            if ($this->embedQualityRank((string) ($sItem['quality'] ?? '')) >= 720) {
+                                break 2;
+                            }
+                        }
                     }
                 }
             }
@@ -608,7 +665,7 @@ class SankavollereiSource
      */
     protected function samehadakuEpisodes(array $anime): array
     {
-        $titles = $this->titleCandidates($anime, 3);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return [];
         }
@@ -672,7 +729,13 @@ class SankavollereiSource
         $bestScore = 0.0;
 
         foreach ($titles as $query) {
+            if ($this->isRateLimited()) {
+                break;
+            }
             $res = $this->fetchJson("{$this->base}/anime/samehadaku/search?q=".rawurlencode($query));
+            if ($res === null) {
+                break;
+            }
             $items = $res['data']['animeList'] ?? $res['animeList'] ?? [];
             if (! is_array($items)) {
                 continue;
@@ -748,17 +811,28 @@ class SankavollereiSource
 
         // 2. Walk quality server groups (preferring 1080p, 720p, 480p, skipping Mega/iframe-only)
         $qualities = $data['server']['qualities'] ?? [];
-        if (is_array($qualities)) {
+        $hasHd = false;
+        foreach ($sources as $sItem) {
+            if ($this->embedQualityRank((string) ($sItem['quality'] ?? '')) >= 720) {
+                $hasHd = true;
+                break;
+            }
+        }
+        if (is_array($qualities) && ! $hasHd) {
             usort($qualities, fn ($a, $b) => $this->embedQualityRank((string) ($b['title'] ?? '')) <=> $this->embedQualityRank((string) ($a['title'] ?? '')));
 
             $probes = 0;
+            $seenEmbeds = [];
+            if ($defaultUrl !== '') {
+                $seenEmbeds[$defaultUrl] = true;
+            }
             foreach ($qualities as $group) {
-                if (! is_array($group) || $probes >= 5) {
+                if (! is_array($group) || $probes >= 2 || $this->isRateLimited()) {
                     break;
                 }
                 $qLabel = strtolower(trim((string) ($group['title'] ?? '720p')));
                 foreach ((array) ($group['serverList'] ?? []) as $srv) {
-                    if (! is_array($srv) || $probes >= 5) {
+                    if (! is_array($srv) || $probes >= 2 || $this->isRateLimited()) {
                         break;
                     }
                     $srvTitle = strtolower((string) ($srv['title'] ?? ''));
@@ -772,8 +846,14 @@ class SankavollereiSource
                     $probes++;
                     $srvRes = $this->fetchJson("{$this->base}/anime/samehadaku/server/".rawurlencode($srvId));
                     $embedUrl = trim((string) ($srvRes['data']['url'] ?? $srvRes['url'] ?? ''));
-                    if ($embedUrl !== '') {
+                    if ($embedUrl !== '' && ! isset($seenEmbeds[$embedUrl])) {
+                        $seenEmbeds[$embedUrl] = true;
                         $this->extractFromEmbedUrl($embedUrl, $qLabel, $fetcher, $addSource);
+                        foreach ($sources as $sItem) {
+                            if ($this->embedQualityRank((string) ($sItem['quality'] ?? '')) >= 720) {
+                                break 2;
+                            }
+                        }
                     }
                 }
             }
@@ -816,7 +896,7 @@ class SankavollereiSource
      */
     protected function animeKompiEpisodes(array $anime): array
     {
-        $titles = $this->titleCandidates($anime, 3);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return [];
         }
@@ -827,19 +907,18 @@ class SankavollereiSource
             return $cached;
         }
 
-        // AnimeKompi stores symbol titles like "Lucky☆Star", so try cleaned
-        // titles first and fall back to the distinctive anchor word ("lucky").
         $queries = $titles;
-        $anchor = $this->anchorToken($titles[0]);
-        if ($anchor !== '' && strlen($anchor) >= 4 && ! in_array($anchor, $queries, true)) {
-            $queries[] = $anchor;
-        }
-
         $bestSlug = null;
         $bestScore = 0.0;
 
-        foreach (array_slice($queries, 0, 3) as $query) {
+        foreach (array_slice($queries, 0, 2) as $query) {
+            if ($this->isRateLimited()) {
+                break;
+            }
             $res = $this->fetchJson("{$this->base}/anime/animekompi/search?q=".rawurlencode($query));
+            if ($res === null) {
+                break;
+            }
             $items = $res['data'] ?? [];
             if (! is_array($items)) {
                 continue;
@@ -961,12 +1040,13 @@ class SankavollereiSource
         });
 
         $probes = 0;
+        $seenEmbeds = [];
         foreach ($mirrors as $mirror) {
-            if (! is_array($mirror) || $probes >= 5) {
+            if (! is_array($mirror) || $probes >= 3) {
                 break;
             }
             $u = trim((string) ($mirror['url'] ?? ''));
-            if ($u === '' || ! str_starts_with($u, 'http')) {
+            if ($u === '' || ! str_starts_with($u, 'http') || isset($seenEmbeds[$u])) {
                 continue;
             }
             $label = (string) ($mirror['name'] ?? $mirror['label'] ?? $mirror['quality'] ?? '720p');
@@ -975,8 +1055,16 @@ class SankavollereiSource
             if (! preg_match('/blogger\.com\/video\.g|yourupload\.com\/|pixeldrain\.com\/|filedon\.co\//i', $lower)) {
                 continue;
             }
+            $seenEmbeds[$u] = true;
             $probes++;
             $this->extractFromEmbedUrl($u, $qHint, $fetcher, $addSource, 'https://v11.animekompi.sbs/');
+            if (! empty($sources)) {
+                foreach ($sources as $sItem) {
+                    if ($this->embedQualityRank((string) ($sItem['quality'] ?? '')) >= 720) {
+                        break 2;
+                    }
+                }
+            }
         }
 
         if (empty($sources)) {
@@ -1015,7 +1103,7 @@ class SankavollereiSource
      */
     protected function streamApiEpisodes(array $anime): array
     {
-        $titles = $this->titleCandidates($anime, 3);
+        $titles = $this->titleCandidates($anime, 2);
         if (empty($titles)) {
             return [];
         }
@@ -1030,7 +1118,13 @@ class SankavollereiSource
         $bestScore = 0.0;
 
         foreach ($titles as $query) {
+            if ($this->isRateLimited()) {
+                break;
+            }
             $res = $this->fetchJson("{$this->base}/anime/stream/search/".rawurlencode($query));
+            if ($res === null) {
+                break;
+            }
             $items = $res['data'] ?? [];
             if (! is_array($items)) {
                 continue;
@@ -1143,16 +1237,21 @@ class SankavollereiSource
         };
 
         $probes = 0;
+        $seenEmbeds = [];
         foreach ($links as $link) {
             if (! is_array($link) || $probes >= 3) {
                 break;
             }
             $url = trim((string) ($link['url'] ?? ''));
-            if ($url === '') {
+            if ($url === '' || isset($seenEmbeds[$url])) {
                 continue;
             }
+            $seenEmbeds[$url] = true;
             $probes++;
             $this->extractFromEmbedUrl($url, '480p', $fetcher, $addSource, 'https://anime-indo.lol/');
+            if (! empty($sources)) {
+                break;
+            }
         }
 
         if (empty($sources)) {
@@ -1285,6 +1384,11 @@ class SankavollereiSource
      */
     protected function fetchRaw(string $url, array $headers = []): ?string
     {
+        $isApiHost = $this->base !== null && str_starts_with($url, $this->base);
+        if ($isApiHost && $this->isRateLimited()) {
+            return null;
+        }
+
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -1292,7 +1396,7 @@ class SankavollereiSource
             CURLOPT_MAXREDIRS => 4,
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT => 5,
+            CURLOPT_TIMEOUT => 4,
             CURLOPT_USERAGENT => self::UA,
             CURLOPT_HTTPHEADER => $headers,
         ]);
@@ -1300,6 +1404,15 @@ class SankavollereiSource
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err = curl_error($ch);
         curl_close($ch);
+
+        if ($code === 429 && $isApiHost) {
+            $this->rateLimited = true;
+            $this->lastError = 'http_429';
+            Cache::put(self::RATE_LIMIT_CACHE_KEY, 1, 15);
+            Log::debug("Sankavollerei rate-limited (429): {$url}");
+
+            return null;
+        }
 
         if ($body === false || $code < 200 || $code >= 400) {
             $this->lastError = $code > 0 ? "http_{$code}" : ($err ?: 'curl_err');

@@ -147,7 +147,7 @@ class AnimeExtraSources
     protected function get(string $url): ?array
     {
         try {
-            $res = Http::timeout(6)->acceptJson()->get($url);
+            $res = Http::timeout(3)->acceptJson()->get($url);
             $data = $res->ok() ? $res->json() : null;
         } catch (\Throwable $e) {
             Log::debug('anime extra source failed: ' . $e->getMessage(), ['url' => $url]);
