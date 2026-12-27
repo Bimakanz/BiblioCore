@@ -317,7 +317,7 @@
                         <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Pick up where you left off</p>
                         <h2 class="font-display text-xl font-bold text-[#172a37] sm:text-2xl">Continue Watching</h2>
                     </div>
-                    <x-section-link @click="openHistory()" class="!bg-white !border-[#e0d9c8] !text-[#0f766e] dark:!bg-[#172a37] dark:!border-[#223440] dark:!text-[#2dd4bf] relative z-30 shadow-sm">View all history</x-section-link>
+                    <x-section-link @click="openHistory()" class="bg-white dark:bg-[#161618] relative z-30 shadow-sm">View all history</x-section-link>
                 </div>
 
                 <div class="group/rail relative">
@@ -873,7 +873,7 @@
                                     <p class="max-w-lg text-xs leading-relaxed text-white/75 line-clamp-2 sm:text-sm">{{ $topPick['description'] }}</p>
                                 @endif
                                 <div class="pt-1">
-                                    <span class="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-sm transition group-hover:bg-[#f97316] group-hover:text-white">
+                                    <span class="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#172a37] shadow-sm transition group-hover:bg-[#f97316] group-hover:text-white dark:bg-white dark:text-[#172a37] dark:group-hover:bg-[#f97316] dark:group-hover:text-white">
                                         <span class="text-[17px]" data-lucide="circle-play"></span>
                                         Watch Now
                                     </span>
@@ -1004,8 +1004,8 @@
                                             :aria-pressed="isAnimeFav(@js($premiereLead['id'])) ? 'true' : 'false'"
                                             class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold shadow-sm transition"
                                             :class="isAnimeFav(@js($premiereLead['id']))
-                                                ? 'bg-[#0f766e] text-white hover:bg-[#115e59]'
-                                                : 'bg-white text-[#172a37] hover:bg-[#f97316] hover:text-white'">
+                                                ? 'bg-[#0f766e] text-white hover:bg-[#115e59] dark:bg-[#0f766e] dark:text-white dark:hover:bg-[#115e59]'
+                                                : 'bg-white text-[#172a37] hover:bg-[#f97316] hover:text-white dark:bg-white dark:text-[#172a37] dark:hover:bg-[#f97316] dark:hover:text-white'">
                                         <span class="text-[15px]" x-show="isAnimeFav(@js($premiereLead['id']))" x-cloak data-lucide="bookmark-check"></span>
                                         <span class="text-[15px]" x-show="!isAnimeFav(@js($premiereLead['id']))" data-lucide="bookmark"></span>
                                         <span x-text="isAnimeFav(@js($premiereLead['id'])) ? 'Saved to Watchlist' : 'Save to Watchlist'"></span>
@@ -1067,7 +1067,7 @@
                                                 :title="isAnimeFav(@js($anime['id'])) ? 'Saved to watchlist' : 'Save to watchlist'"
                                                 class="grid h-8 w-8 flex-shrink-0 place-items-center rounded-full border transition"
                                                 :class="isAnimeFav(@js($anime['id']))
-                                                    ? 'border-[#0f766e] bg-[#0f766e] text-white'
+                                                    ? 'border-[#0f766e] bg-[#0f766e] text-white hover:border-[#115e59] hover:bg-[#115e59]'
                                                     : 'border-[#dcd2bd] bg-[#fbf9f4] text-[#5f6b63] hover:border-[#0f766e] hover:text-[#0f766e]'">
                                             <span class="text-[15px]" x-show="isAnimeFav(@js($anime['id']))" x-cloak data-lucide="bookmark-check"></span>
                                             <span class="text-[15px]" x-show="!isAnimeFav(@js($anime['id']))" data-lucide="bookmark"></span>
@@ -1400,7 +1400,7 @@
                                                 :title="isAnimeFav(@js($anime['id'])) ? 'Saved to watchlist' : 'Save to watchlist'"
                                                 class="grid h-7 w-7 flex-shrink-0 place-items-center rounded-full border transition"
                                                 :class="isAnimeFav(@js($anime['id']))
-                                                    ? 'border-[#0f766e] bg-[#0f766e] text-white'
+                                                    ? 'border-[#0f766e] bg-[#0f766e] text-white hover:border-[#115e59] hover:bg-[#115e59]'
                                                     : 'border-[#dcd2bd] bg-[#fbf9f4] text-[#5f6b63] hover:border-[#0f766e] hover:text-[#0f766e]'">
                                             <span class="text-[14px]" x-show="isAnimeFav(@js($anime['id']))" x-cloak data-lucide="bookmark-check"></span>
                                             <span class="text-[14px]" x-show="!isAnimeFav(@js($anime['id']))" data-lucide="bookmark"></span>

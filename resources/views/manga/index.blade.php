@@ -39,7 +39,7 @@
                         <p class="font-mono text-[10px] uppercase tracking-[0.18em] text-[#84948a]">Pick up where you left off</p>
                         <h2 class="font-display text-xl font-bold text-[#172a37] sm:text-2xl">Continue Reading</h2>
                     </div>
-                    <x-section-link @click="openHistory()" class="!bg-white !border-[#e0d9c8] !text-[#0f766e] dark:!bg-[#172a37] dark:!border-[#223440] dark:!text-[#2dd4bf] relative z-30 shadow-sm">View all history</x-section-link>
+                    <x-section-link @click="openHistory()" class="bg-white dark:bg-[#161618] relative z-30 shadow-sm">View all history</x-section-link>
                 </div>
 
                 <div class="rail-x no-scrollbar">
@@ -78,7 +78,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full sm:flex-wrap" role="tablist" aria-label="Manga categories">
                     @php
-                        $categories = ['popular' => 'Popular', 'trending' => 'Trending', 'ongoing' => 'Ongoing', 'completed' => 'Completed'];
+                        $categories = ['popular' => 'Popular', 'trending' => 'Trending', 'top' => 'Top Rated', 'ongoing' => 'Ongoing', 'completed' => 'Completed'];
                     @endphp
                     @foreach($categories as $key => $label)
                         <a href="{{ route('manga.index', array_merge(request()->except(['category', 'page']), ['category' => $key])) }}"
@@ -145,6 +145,8 @@
                             Search results
                         @elseif($currentCategory === 'trending')
                             Trending manga
+                        @elseif($currentCategory === 'top')
+                            Top rated manga
                         @elseif($currentCategory === 'ongoing')
                             Ongoing manga
                         @elseif($currentCategory === 'completed')

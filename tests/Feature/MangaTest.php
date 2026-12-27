@@ -71,6 +71,39 @@ test('manga homepage can be rendered', function () {
     $response->assertStatus(200);
     $response->assertSee('BiblioManga');
     $response->assertSee('Chainsaw Man');
+    $response->assertSee('aria-label="Manga categories"', false);
+    $response->assertSee('aria-label="Anime categories"', false);
+    $response->assertSee('category=top', false);
+    $response->assertSee('/anime/schedule', false);
+    $response->assertDontSee('<span>More</span>', false);
+});
+
+test('manga top rated category queries top filter and renders heading', function () {
+    $this->mock(MangaService::class, function ($mock) {
+        $mock->shouldReceive('getPopular')
+            ->once()
+            ->with(1, 24, 'top', null)
+            ->andReturn([
+                'data' => [[
+                    'id' => 'a77742b1-befd-49a4-bff5-1ad4e6b0ef7b',
+                    'title' => 'Berserk',
+                    'coverUrl' => 'https://example.com/berserk.jpg',
+                    'status' => 'Ongoing',
+                    'format' => 'MANGA',
+                    'tags' => ['Action', 'Drama'],
+                ]],
+                'total' => 1,
+                'totalPages' => 1,
+            ]);
+        $mock->shouldReceive('getGenres')->once()->andReturn(['Action', 'Drama']);
+    });
+
+    $response = $this->get('/?category=top');
+
+    $response->assertStatus(200);
+    $response->assertSee('Top rated manga');
+    $response->assertSee('Top Rated');
+    $response->assertSee('Berserk');
 });
 
 test('manga detail page renders without waiting for chapter aggregation', function () {

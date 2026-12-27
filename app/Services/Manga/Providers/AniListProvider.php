@@ -65,6 +65,8 @@ class AniListProvider
             // Category sorting & status
             if ($category === 'trending') {
                 $variables['sort'] = ['TRENDING_DESC'];
+            } elseif ($category === 'top') {
+                $variables['sort'] = ['SCORE_DESC'];
             } elseif ($category === 'ongoing') {
                 $variables['status'] = 'RELEASING';
                 $variables['sort'] = ['POPULARITY_DESC'];

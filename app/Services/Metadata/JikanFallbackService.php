@@ -177,6 +177,7 @@ class JikanFallbackService
         } elseif ($category === 'popular') {
             $params['filter'] = 'bypopularity';
         }
+        // 'top' intentionally omits filter so Jikan /top/manga returns highest-scored titles.
 
         $json = $this->getJson('/top/manga', $params);
         $items = array_map([$this, 'formatMangaCard'], $json['data'] ?? []);

@@ -72,7 +72,7 @@
                         :title="isAnimeFav(@js($anime['id'])) ? 'Saved to watchlist' : 'Save to watchlist'"
                         class="inline-flex h-7 flex-shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition"
                         :class="isAnimeFav(@js($anime['id']))
-                            ? 'border-[#0f766e] bg-[#0f766e] text-white'
+                            ? 'border-[#0f766e] bg-[#0f766e] text-white hover:border-[#115e59] hover:bg-[#115e59]'
                             : 'border-[#dcd2bd] bg-[#fbf9f4] text-[#4c5b54] hover:border-[#0f766e] hover:text-[#0f766e]'">
                     <span class="text-[13px]" x-show="isAnimeFav(@js($anime['id']))" x-cloak data-lucide="bookmark-check"></span>
                     <span class="text-[13px]" x-show="!isAnimeFav(@js($anime['id']))" data-lucide="bookmark"></span>

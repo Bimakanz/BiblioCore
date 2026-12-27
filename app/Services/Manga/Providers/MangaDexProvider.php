@@ -150,7 +150,7 @@ class MangaDexProvider implements MangaProviderInterface
     public function getPopular(int $page = 1, int $limit = 24, ?string $category = 'popular', ?string $genre = null): array
     {
         $offset = ($page - 1) * $limit;
-        $category = in_array($category, ['popular', 'trending', 'ongoing', 'completed']) ? $category : 'popular';
+        $category = in_array($category, ['popular', 'trending', 'top', 'ongoing', 'completed'], true) ? $category : 'popular';
         $cacheKey = "mangadex_category_{$category}_{$page}_{$limit}_{$genre}";
 
         return Cache::remember($cacheKey, 21600, function () use ($offset, $limit, $category, $genre, $page) {
@@ -161,7 +161,7 @@ class MangaDexProvider implements MangaProviderInterface
                 'contentRating' => ['safe'],
             ];
 
-            if ($category === 'trending') {
+            if ($category === 'trending' || $category === 'top') {
                 $params['order'] = ['rating' => 'desc'];
             } elseif ($category === 'ongoing') {
                 $params['status'] = ['ongoing'];

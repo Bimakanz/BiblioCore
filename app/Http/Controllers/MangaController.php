@@ -64,12 +64,12 @@ class MangaController extends Controller
     public function index(Request $request): Response
     {
         $search = trim((string) $request->input('q', ''));
-        $category = $request->input('category', 'popular'); // 'popular', 'trending', 'ongoing', 'completed'
+        $category = $request->input('category', 'popular'); // 'popular', 'trending', 'top', 'ongoing', 'completed'
         $genre = $request->input('genre', '');
         $page = max(1, (int) $request->input('page', 1));
         $limit = 24;
 
-        $categoryFilter = in_array($category, ['popular', 'trending', 'ongoing', 'completed']) ? $category : 'popular';
+        $categoryFilter = in_array($category, ['popular', 'trending', 'top', 'ongoing', 'completed'], true) ? $category : 'popular';
         $genreFilter = $genre !== '' ? $genre : null;
 
         if ($search !== '') {

@@ -22,10 +22,15 @@
         p { margin: 0.75rem 0 0; font-size: 0.9rem; line-height: 1.6; color: #5f6b63; }
         html.dark p { color: #b5c3ce; }
         .actions { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; }
-        a, button { display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; padding: 0.65rem 1.25rem; font-size: 0.85rem; font-weight: 700; text-decoration: none; cursor: pointer; border: 1px solid transparent; }
+        a, button { display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; padding: 0.65rem 1.25rem; font-size: 0.85rem; font-weight: 700; text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+        a:focus-visible, button:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+        html.dark a:focus-visible, html.dark button:focus-visible { outline-color: #2dd4bf; }
         .primary { background: #0f766e; color: #ffffff; }
+        .primary:hover { background: #115e59; }
         .secondary { background: transparent; border-color: #dcd2bd; color: inherit; }
+        .secondary:hover { background: rgba(15, 118, 110, 0.08); border-color: #0f766e; }
         html.dark .secondary { border-color: #334353; }
+        html.dark .secondary:hover { background: rgba(45, 212, 191, 0.12); border-color: #2dd4bf; }
     </style>
 </head>
 <body>

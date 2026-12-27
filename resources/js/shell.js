@@ -124,7 +124,8 @@ export function biblioShell(isAnimeMode = false) {
         animeHistory: safeReadJson('biblioanime_history'),
         historyModalOpen: false,
         settingsModalOpen: false,
-        moreMenuOpen: false,
+        openNavMenu: null,
+        _navCloseTimer: null,
         profileMenuOpen: false,
         avatarModalOpen: false,
         avatarPreview: null,
@@ -611,11 +612,31 @@ export function biblioShell(isAnimeMode = false) {
             }
         },
 
+        openNavDropdown(name) {
+            clearTimeout(this._navCloseTimer);
+            this.openNavMenu = name;
+        },
+
+        scheduleCloseNavDropdown(name) {
+            clearTimeout(this._navCloseTimer);
+            this._navCloseTimer = setTimeout(() => {
+                if (this.openNavMenu === name) {
+                    this.openNavMenu = null;
+                }
+            }, 120);
+        },
+
+        toggleNavDropdown(name) {
+            clearTimeout(this._navCloseTimer);
+            this.openNavMenu = this.openNavMenu === name ? null : name;
+        },
+
         closeAllModals() {
             this.favModalOpen = false;
             this.historyModalOpen = false;
             this.settingsModalOpen = false;
-            this.moreMenuOpen = false;
+            clearTimeout(this._navCloseTimer);
+            this.openNavMenu = null;
             this.profileMenuOpen = false;
             this.avatarModalOpen = false;
         },

@@ -253,64 +253,138 @@
                           @if($hasHero) :class="!scrolled ? 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]' : 'text-[#172a37]'" @endif>Core</span><span class="ml-0.5 text-xl font-black text-[#f97316] lg:text-[23px]">.</span>
                 </a>
 
-                <!-- Desktop text nav links (Manga, Anime, Trending, More) -->
+                <!-- Desktop nav dropdowns (Manga ▾, Anime ▾) -->
+                @php
+                    $mangaNavItems = [
+                        ['label' => 'Trending', 'category' => 'trending', 'href' => route('manga.index', ['category' => 'trending'])],
+                        ['label' => 'Popular', 'category' => 'popular', 'href' => route('manga.index', ['category' => 'popular'])],
+                        ['label' => 'Top Rated', 'category' => 'top', 'href' => route('manga.index', ['category' => 'top'])],
+                        ['label' => 'Ongoing', 'category' => 'ongoing', 'href' => route('manga.index', ['category' => 'ongoing'])],
+                        ['label' => 'Completed', 'category' => 'completed', 'href' => route('manga.index', ['category' => 'completed'])],
+                    ];
+                    $animeNavItems = [
+                        ['label' => 'Trending', 'category' => 'trending', 'href' => route('anime.index', ['category' => 'trending'])],
+                        ['label' => 'Popular', 'category' => 'popular', 'href' => route('anime.index', ['category' => 'popular'])],
+                        ['label' => 'Top Rated', 'category' => 'top', 'href' => route('anime.index', ['category' => 'top'])],
+                        ['label' => 'Ongoing', 'category' => 'ongoing', 'href' => route('anime.index', ['category' => 'ongoing'])],
+                        ['label' => 'Completed', 'category' => 'completed', 'href' => route('anime.index', ['category' => 'completed'])],
+                        ['label' => 'Coming Soon', 'category' => 'upcoming', 'href' => route('anime.index', ['category' => 'upcoming'])],
+                    ];
+                @endphp
                 <nav class="hidden flex-shrink-0 items-center gap-6 lg:flex" aria-label="Main navigation">
-                    <a href="{{ route('manga.index') }}"
-                       class="relative py-1 text-sm font-bold transition {{ !$isAnimeMode && request('category') !== 'trending' ? 'text-[#0f766e]' : 'text-[#4c5b54] hover:text-[#172a37]' }}"
-                       @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]' : ''" @endif
-                       @if(!$isAnimeMode) aria-current="page" @endif>
-                        Manga
-                        @if(!$isAnimeMode)
-                            <span class="absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-[#0f766e]"
-                                  @if($hasHero) :class="!scrolled ? '!bg-[#2dd4bf] shadow-sm' : ''" @endif></span>
-                        @endif
-                    </a>
-                    <a href="{{ route('anime.index') }}"
-                       class="relative py-1 text-sm font-bold transition {{ $isAnimeMode && request('category') !== 'trending' ? 'text-[#0f766e]' : 'text-[#4c5b54] hover:text-[#172a37]' }}"
-                       @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]' : ''" @endif
-                       @if($isAnimeMode) aria-current="page" @endif>
-                        Anime
-                        @if($isAnimeMode)
-                            <span class="absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-[#0f766e]"
-                                  @if($hasHero) :class="!scrolled ? '!bg-[#2dd4bf] shadow-sm' : ''" @endif></span>
-                        @endif
-                    </a>
-                    <a href="{{ $isAnimeMode ? route('anime.index', ['category' => 'trending']) : route('manga.index', ['category' => 'trending']) }}"
-                       class="py-1 text-sm font-bold transition {{ request('category') === 'trending' ? 'text-[#0f766e]' : 'text-[#4c5b54] hover:text-[#172a37]' }}"
-                       @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-white/80' : ''" @endif>
-                        Trending
-                    </a>
+                    <!-- Manga split dropdown -->
+                    <div class="relative flex items-center"
+                         @mouseenter="openNavDropdown('manga')"
+                         @mouseleave="scheduleCloseNavDropdown('manga')"
+                         @click.away="if (openNavMenu === 'manga') openNavMenu = null"
+                         @keydown.escape="if (openNavMenu === 'manga') openNavMenu = null">
+                        <div class="relative inline-flex items-center gap-0.5 py-1">
+                            <a href="{{ route('manga.index') }}"
+                               class="text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 rounded-md {{ !$isAnimeMode ? 'text-[#0f766e] dark:text-[#2dd4bf]' : 'text-[#4c5b54] hover:text-[#172a37] dark:text-[#b7b5ae] dark:hover:text-white' }}"
+                               @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]' : ''" @endif
+                               @if(!$isAnimeMode) aria-current="page" @endif>
+                                Manga
+                            </a>
+                            <button type="button"
+                                    @click="toggleNavDropdown('manga')"
+                                    aria-haspopup="menu"
+                                    :aria-expanded="openNavMenu === 'manga' ? 'true' : 'false'"
+                                    aria-label="Manga categories"
+                                    class="inline-flex items-center justify-center rounded-md p-1 -mr-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 {{ !$isAnimeMode ? 'text-[#0f766e] dark:text-[#2dd4bf]' : 'text-[#4c5b54] hover:text-[#172a37] dark:text-[#b7b5ae] dark:hover:text-white' }}"
+                                    @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]' : ''" @endif>
+                                <span class="text-[16px] leading-none transition-transform duration-150" data-lucide="chevron-down" :class="openNavMenu === 'manga' ? 'rotate-180' : ''" aria-hidden="true"></span>
+                            </button>
+                            @if(!$isAnimeMode)
+                                <span class="pointer-events-none absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-[#0f766e] dark:bg-[#2dd4bf]"
+                                      @if($hasHero) :class="!scrolled ? '!bg-[#2dd4bf] shadow-sm' : ''" @endif></span>
+                            @endif
+                        </div>
 
-                    <div class="relative" @click.away="moreMenuOpen = false" @keydown.escape="moreMenuOpen = false">
-                        <button type="button" @click="moreMenuOpen = !moreMenuOpen"
-                                class="inline-flex items-center gap-0.5 py-1 text-sm font-bold text-[#4c5b54] transition hover:text-[#172a37]"
-                                @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-white/80' : ''" @endif>
-                            <span>More</span>
-                            <span class="text-[18px] transition-transform" data-lucide="chevron-down" :class="moreMenuOpen ? 'rotate-180' : ''"></span>
-                        </button>
-                        <div x-show="moreMenuOpen" x-cloak
-                             x-transition:enter="transition ease-out duration-120"
+                        <div x-show="openNavMenu === 'manga'" x-cloak
+                             x-transition:enter="transition ease-out duration-150"
                              x-transition:enter-start="opacity-0 -translate-y-1"
                              x-transition:enter-end="opacity-100 translate-y-0"
-                             class="absolute left-0 top-full z-50 mt-2 w-44 rounded-2xl border border-[#dcd2bd] bg-white p-1.5 shadow-xl">
-                            <a href="{{ $isAnimeMode ? route('anime.index', ['category' => 'popular']) : route('manga.index', ['category' => 'popular']) }}"
-                               class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-[#37474f] transition hover:bg-[#f6f1e8] hover:text-[#0f766e]">
-                                Popular
+                             x-transition:leave="transition ease-in duration-100"
+                             x-transition:leave-start="opacity-100 translate-y-0"
+                             x-transition:leave-end="opacity-0 -translate-y-1"
+                             class="absolute left-0 top-full z-50 pt-2">
+                            <div role="menu" aria-label="Manga categories"
+                                 class="w-48 rounded-2xl border border-[#dcd2bd] bg-white p-1.5 shadow-xl dark:border-[#2a2a2f] dark:bg-[#161618]">
+                                @foreach($mangaNavItems as $navItem)
+                                    @php $isCatActive = !$isAnimeMode && request('category') === $navItem['category']; @endphp
+                                    <a href="{{ $navItem['href'] }}" role="menuitem"
+                                       class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-colors {{ $isCatActive ? 'bg-[#0f766e]/10 text-[#0f766e] dark:bg-[#2dd4bf]/15 dark:text-[#2dd4bf]' : 'text-[#37474f] hover:bg-[#f6f1e8] hover:text-[#0f766e] dark:text-[#d4d2cb] dark:hover:bg-[#27272b] dark:hover:text-[#2dd4bf]' }}">
+                                        <span>{{ $navItem['label'] }}</span>
+                                        @if($isCatActive)
+                                            <span class="text-sm leading-none" data-lucide="check" aria-hidden="true"></span>
+                                        @endif
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Anime split dropdown -->
+                    <div class="relative flex items-center"
+                         @mouseenter="openNavDropdown('anime')"
+                         @mouseleave="scheduleCloseNavDropdown('anime')"
+                         @click.away="if (openNavMenu === 'anime') openNavMenu = null"
+                         @keydown.escape="if (openNavMenu === 'anime') openNavMenu = null">
+                        <div class="relative inline-flex items-center gap-0.5 py-1">
+                            <a href="{{ route('anime.index') }}"
+                               class="text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 rounded-md {{ $isAnimeMode ? 'text-[#0f766e] dark:text-[#2dd4bf]' : 'text-[#4c5b54] hover:text-[#172a37] dark:text-[#b7b5ae] dark:hover:text-white' }}"
+                               @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]' : ''" @endif
+                               @if($isAnimeMode) aria-current="page" @endif>
+                                Anime
                             </a>
-                            <a href="{{ $isAnimeMode ? route('anime.index', ['category' => 'ongoing']) : route('manga.index', ['category' => 'ongoing']) }}"
-                               class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-[#37474f] transition hover:bg-[#f6f1e8] hover:text-[#0f766e]">
-                                Ongoing
-                            </a>
-                            <a href="{{ $isAnimeMode ? route('anime.index', ['category' => 'completed']) : route('manga.index', ['category' => 'completed']) }}"
-                               class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-[#37474f] transition hover:bg-[#f6f1e8] hover:text-[#0f766e]">
-                                Completed
-                            </a>
+                            <button type="button"
+                                    @click="toggleNavDropdown('anime')"
+                                    aria-haspopup="menu"
+                                    :aria-expanded="openNavMenu === 'anime' ? 'true' : 'false'"
+                                    aria-label="Anime categories"
+                                    class="inline-flex items-center justify-center rounded-md p-1 -mr-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50 {{ $isAnimeMode ? 'text-[#0f766e] dark:text-[#2dd4bf]' : 'text-[#4c5b54] hover:text-[#172a37] dark:text-[#b7b5ae] dark:hover:text-white' }}"
+                                    @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]' : ''" @endif>
+                                <span class="text-[16px] leading-none transition-transform duration-150" data-lucide="chevron-down" :class="openNavMenu === 'anime' ? 'rotate-180' : ''" aria-hidden="true"></span>
+                            </button>
                             @if($isAnimeMode)
-                                <a href="{{ route('anime.index', ['category' => 'top']) }}"
-                                   class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-[#37474f] transition hover:bg-[#f6f1e8] hover:text-[#0f766e]">
-                                    Top Rated
-                                </a>
+                                <span class="pointer-events-none absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-[#0f766e] dark:bg-[#2dd4bf]"
+                                      @if($hasHero) :class="!scrolled ? '!bg-[#2dd4bf] shadow-sm' : ''" @endif></span>
                             @endif
+                        </div>
+
+                        <div x-show="openNavMenu === 'anime'" x-cloak
+                             x-transition:enter="transition ease-out duration-150"
+                             x-transition:enter-start="opacity-0 -translate-y-1"
+                             x-transition:enter-end="opacity-100 translate-y-0"
+                             x-transition:leave="transition ease-in duration-100"
+                             x-transition:leave-start="opacity-100 translate-y-0"
+                             x-transition:leave-end="opacity-0 -translate-y-1"
+                             class="absolute left-0 top-full z-50 pt-2">
+                            <div role="menu" aria-label="Anime categories"
+                                 class="w-48 rounded-2xl border border-[#dcd2bd] bg-white p-1.5 shadow-xl dark:border-[#2a2a2f] dark:bg-[#161618]">
+                                @foreach($animeNavItems as $navItem)
+                                    @php $isCatActive = $isAnimeMode && request('category') === $navItem['category']; @endphp
+                                    <a href="{{ $navItem['href'] }}" role="menuitem"
+                                       class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-colors {{ $isCatActive ? 'bg-[#0f766e]/10 text-[#0f766e] dark:bg-[#2dd4bf]/15 dark:text-[#2dd4bf]' : 'text-[#37474f] hover:bg-[#f6f1e8] hover:text-[#0f766e] dark:text-[#d4d2cb] dark:hover:bg-[#27272b] dark:hover:text-[#2dd4bf]' }}">
+                                        <span>{{ $navItem['label'] }}</span>
+                                        @if($isCatActive)
+                                            <span class="text-sm leading-none" data-lucide="check" aria-hidden="true"></span>
+                                        @endif
+                                    </a>
+                                @endforeach
+                                <div class="my-1 border-t border-[#efe7d6] dark:border-[#2a2a2f]" role="separator"></div>
+                                @php $isScheduleActive = request()->routeIs('anime.schedule'); @endphp
+                                <a href="{{ route('anime.schedule') }}" role="menuitem"
+                                   class="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-colors {{ $isScheduleActive ? 'bg-[#0f766e]/10 text-[#0f766e] dark:bg-[#2dd4bf]/15 dark:text-[#2dd4bf]' : 'text-[#37474f] hover:bg-[#f6f1e8] hover:text-[#0f766e] dark:text-[#d4d2cb] dark:hover:bg-[#27272b] dark:hover:text-[#2dd4bf]' }}">
+                                    <span class="inline-flex items-center gap-2">
+                                        <span class="text-sm leading-none opacity-80" data-lucide="calendar" aria-hidden="true"></span>
+                                        <span>Airing Schedule</span>
+                                    </span>
+                                    @if($isScheduleActive)
+                                        <span class="text-sm leading-none" data-lucide="check" aria-hidden="true"></span>
+                                    @endif
+                                </a>
+                            </div>
                         </div>
                     </div>
                 </nav>
@@ -324,13 +398,13 @@
                     <!-- Mobile/tablet Profile & Theme menu button -->
                     <div class="relative lg:hidden">
                         <button type="button" @click.stop="toggleProfileMenu()"
-                                class="inline-flex h-9 w-9 aspect-square shrink-0 items-center justify-center overflow-hidden transition hover:text-[#0f766e]"
+                                class="inline-flex h-9 w-9 aspect-square shrink-0 items-center justify-center overflow-hidden transition-colors"
                                 :class="{
                                     'rounded-full border-0 p-0 bg-transparent ring-2 ring-white/25': authUser && authUser.avatarUrl,
-                                    'rounded-full border-0 bg-[#0f766e] text-white': authUser && !authUser.avatarUrl,
-                                    'rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54]': !authUser && !profileMenuOpen,
-                                    'rounded-xl border border-[#0f766e] bg-white/80 text-[#0f766e]': profileMenuOpen && !authUser,
-                                    @if($hasHero) '!border-white/25 !bg-black/35 !text-white backdrop-blur-md': !scrolled && !authUser && !profileMenuOpen @endif
+                                    'rounded-full border-0 bg-[#0f766e] text-white hover:bg-[#115e59]': authUser && !authUser.avatarUrl,
+                                    'rounded-xl border border-[#dcd2bd] bg-white/80 text-[#4c5b54] hover:text-[#0f766e] dark:hover:text-[#2dd4bf]': !authUser && !profileMenuOpen,
+                                    'rounded-xl border border-[#0f766e] bg-white/80 text-[#0f766e] dark:border-[#2dd4bf] dark:text-[#2dd4bf]': profileMenuOpen && !authUser,
+                                    @if($hasHero) '!border-white/25 !bg-black/35 !text-white backdrop-blur-md hover:!text-[#2dd4bf]': !scrolled && !authUser && !profileMenuOpen @endif
                                 }"
                                 :aria-label="authUser ? ('Account & Theme (' + authUser.username + ')') : 'Account & Theme'"
                                 aria-haspopup="true"
@@ -350,10 +424,10 @@
                     <!-- Desktop actions: History, Favorites, Theme Toggle, Profile -->
                     <div class="hidden flex-shrink-0 items-center gap-4 lg:flex">
                         <button type="button" @click="openHistory()"
-                                class="relative flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#0f766e]"
+                                class="relative flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition-colors hover:text-[#0f766e] dark:text-[#b7b5ae] dark:hover:text-[#2dd4bf]"
                                 :class="{
-                                    'text-[#0f766e]': historyModalOpen,
-                                    @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && !historyModalOpen @endif
+                                    'text-[#0f766e] dark:text-[#2dd4bf]': historyModalOpen {{ $hasHero ? '&& scrolled' : '' }},
+                                    @if($hasHero) '!text-[#2dd4bf] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]': !scrolled && historyModalOpen, '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && !historyModalOpen @endif
                                 }">
                             <span class="text-[21px] leading-none" data-lucide="history"></span>
                             <span class="text-[11px] font-semibold leading-none">History</span>
@@ -362,10 +436,10 @@
                         </button>
 
                         <button type="button" @click="openFavorites()"
-                                class="relative flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#ea580c]"
+                                class="relative flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition-colors hover:text-[#ea580c] dark:text-[#b7b5ae] dark:hover:text-[#fb923c]"
                                 :class="{
-                                    'text-[#ea580c]': favModalOpen,
-                                    @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#fb923c]': !scrolled && !favModalOpen @endif
+                                    'text-[#ea580c] dark:text-[#fb923c]': favModalOpen {{ $hasHero ? '&& scrolled' : '' }},
+                                    @if($hasHero) '!text-[#fb923c] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]': !scrolled && favModalOpen, '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#fb923c]': !scrolled && !favModalOpen @endif
                                 }">
                             <span class="text-[21px] leading-none" data-lucide="bookmark"></span>
                             <span class="text-[11px] font-semibold leading-none">Favorites</span>
@@ -374,7 +448,7 @@
                         </button>
 
                         <button type="button" @click="toggleTheme($event)"
-                                class="flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition hover:text-[#0f766e]"
+                                class="flex flex-col items-center justify-center gap-0.5 text-[#4c5b54] transition-colors hover:text-[#0f766e] dark:text-[#b7b5ae] dark:hover:text-[#2dd4bf]"
                                 @if($hasHero) :class="!scrolled ? '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]' : ''" @endif
                                 :aria-label="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
                                 :title="darkMode ? 'Light Mode' : 'Dark Mode'">
@@ -385,10 +459,10 @@
 
                         <div class="relative">
                             <button type="button" @click="onProfileClick()"
-                                    class="flex flex-col items-center justify-center gap-0.5 text-center text-[#4c5b54] transition hover:text-[#0f766e]"
+                                    class="flex flex-col items-center justify-center gap-0.5 text-center text-[#4c5b54] transition-colors hover:text-[#0f766e] dark:text-[#b7b5ae] dark:hover:text-[#2dd4bf]"
                                     :class="{
-                                        'text-[#0f766e]': profileMenuOpen && !authUser,
-                                        @if($hasHero) '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && (!profileMenuOpen || authUser) @endif
+                                        'text-[#0f766e] dark:text-[#2dd4bf]': profileMenuOpen && !authUser {{ $hasHero ? '&& scrolled' : '' }},
+                                        @if($hasHero) '!text-[#2dd4bf] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]': !scrolled && profileMenuOpen && !authUser, '!text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] hover:!text-[#2dd4bf]': !scrolled && (!profileMenuOpen || authUser) @endif
                                     }"
                                     :aria-label="authUser ? ('Profile Settings (' + authUser.username + ')') : 'Account'"
                                     :aria-haspopup="authUser ? 'false' : 'true'"
@@ -615,8 +689,8 @@
                     <span class="text-[#f97316]" data-lucide="bookmark"></span>
                     <h3 id="favModalTitle" class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;">Your Favorites</h3>
                 </div>
-                <button type="button" @click="favModalOpen = false" aria-label="Close favorites" class="text-gray-400 hover:text-gray-600 transition">
-                    <span  data-lucide="x"></span>
+                <button type="button" @click="favModalOpen = false" aria-label="Close favorites" class="grid h-8 w-8 place-items-center rounded-full text-[#6f7e75] transition-colors hover:bg-[#f6f1e8] hover:text-[#172a37] dark:text-[#b7b5ae] dark:hover:bg-[#27272b] dark:hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50">
+                    <span data-lucide="x"></span>
                 </button>
             </div>
 
@@ -696,8 +770,8 @@
                     <span class="text-[#0f766e]" data-lucide="history"></span>
                     <h3 id="historyModalTitle" class="text-lg font-bold text-[#172a37]" style="font-family: 'Plus Jakarta Sans', sans-serif;" x-text="isAnimeMode ? 'Watch History' : 'Reading History'">Reading History</h3>
                 </div>
-                <button type="button" @click="historyModalOpen = false" aria-label="Close history" class="text-gray-400 hover:text-gray-600 transition">
-                    <span  data-lucide="x"></span>
+                <button type="button" @click="historyModalOpen = false" aria-label="Close history" class="grid h-8 w-8 place-items-center rounded-full text-[#6f7e75] transition-colors hover:bg-[#f6f1e8] hover:text-[#172a37] dark:text-[#b7b5ae] dark:hover:bg-[#27272b] dark:hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0f766e]/50">
+                    <span data-lucide="x"></span>
                 </button>
             </div>
 

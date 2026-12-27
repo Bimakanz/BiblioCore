@@ -589,9 +589,9 @@
                                     <div class="flex items-center justify-between gap-1 px-2 py-1">
                                         <span class="text-xs font-medium text-[#6f7e75]">Size</span>
                                         <div class="flex items-center gap-1">
-                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="sm">S</button>
-                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold bg-[#0f766e] text-white" data-size="md">M</button>
-                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#4c5b54] hover:bg-[#f6f1e8]" data-size="lg">L</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-colors text-[#4c5b54] hover:bg-[#f6f1e8] hover:text-[#172a37]" data-size="sm">S</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-colors bg-[#0f766e] text-white hover:bg-[#115e59]" data-size="md">M</button>
+                                            <button type="button" class="sub-size-btn rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-colors text-[#4c5b54] hover:bg-[#f6f1e8] hover:text-[#172a37]" data-size="lg">L</button>
                                         </div>
                                     </div>
                                 </div>
@@ -1732,7 +1732,10 @@
                 const active = btn.dataset.size === subSizePref;
                 btn.classList.toggle('bg-[#0f766e]', active);
                 btn.classList.toggle('text-white', active);
+                btn.classList.toggle('hover:bg-[#115e59]', active);
                 btn.classList.toggle('text-[#4c5b54]', !active);
+                btn.classList.toggle('hover:bg-[#f6f1e8]', !active);
+                btn.classList.toggle('hover:text-[#172a37]', !active);
             });
             if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
         }
@@ -5349,9 +5352,14 @@
             watchFavBtn.classList.toggle('border-[#0f766e]', faved);
             watchFavBtn.classList.toggle('bg-[#0f766e]', faved);
             watchFavBtn.classList.toggle('text-white', faved);
+            watchFavBtn.classList.toggle('hover:bg-[#115e59]', faved);
+            watchFavBtn.classList.toggle('hover:border-[#115e59]', faved);
+            watchFavBtn.classList.toggle('hover:text-white', faved);
             watchFavBtn.classList.toggle('border-[#dcd2bd]', !faved);
             watchFavBtn.classList.toggle('bg-[#fbf9f4]', !faved);
             watchFavBtn.classList.toggle('text-[#4c5b54]', !faved);
+            watchFavBtn.classList.toggle('hover:border-[#0f766e]/50', !faved);
+            watchFavBtn.classList.toggle('hover:text-[#0f766e]', !faved);
             if (watchFavLabel) watchFavLabel.textContent = faved ? 'Favorited' : 'Favorite';
         }
 
