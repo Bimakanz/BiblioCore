@@ -72,6 +72,37 @@ function mergeFavLists(existing, incoming, limit = 200) {
     return Array.from(map.values());
 }
 
+function libraryFingerprint(animeHist, mangaHist, animeFavs, mangaFavs) {
+    const ah = (Array.isArray(animeHist) ? animeHist : []).map((i) => [
+        String(i?.id || ''),
+        String(i?.episodeId || ''),
+        Number(i?.episodeNumber || 0),
+        Math.floor(Number(i?.positionSec || 0)),
+        Math.floor(Number(i?.durationSec || 0)),
+        String(i?.server || ''),
+        i?.audio === 'dub' ? 'dub' : 'sub',
+        !!i?.finished,
+    ]);
+    const mh = (Array.isArray(mangaHist) ? mangaHist : []).map((i) => [
+        String(i?.id || ''),
+        String(i?.chapterId || ''),
+        String(i?.chapterNumber || '0'),
+        String(i?.source || 'MangaDex'),
+        String(i?.language || 'id'),
+        i?.readPath ? String(i.readPath) : '',
+        Math.max(1, Number(i?.page || 1)),
+        Math.max(0, Number(i?.totalPages || 0)),
+    ]);
+    const mapFav = (list) =>
+        (Array.isArray(list) ? list : []).map((i) => [
+            String(i?.id || ''),
+            String(i?.title || ''),
+            String(i?.status || 'Ongoing'),
+            String(i?.format || ''),
+        ]);
+    return JSON.stringify([ah, mh, mapFav(animeFavs), mapFav(mangaFavs)]);
+}
+
 export function biblioShell(isAnimeMode = false) {
     const storedTheme = (() => {
         try {
@@ -105,6 +136,7 @@ export function biblioShell(isAnimeMode = false) {
         syncState: 'idle',
         _syncTimer: null,
         _pendingSyncMode: null,
+        _lastSyncedFingerprint: null,
         themeMode: storedTheme,
         darkMode: applyTheme(storedTheme),
         confirmClearHistory: false,
@@ -144,7 +176,14 @@ export function biblioShell(isAnimeMode = false) {
                 this.favorites = safeReadJson('bibliomanga_favs');
                 if (this.authUser) {
                     const mode = ev?.detail?.mode === 'replace' ? 'replace' : 'merge';
-                    this.scheduleSync(mode, !!ev?.detail?.immediate);
+                    if (ev?.detail?.keepalive) {
+                        const effectiveMode = this._pendingSyncMode === 'replace' ? 'replace' : mode;
+                        this._pendingSyncMode = null;
+                        clearTimeout(this._syncTimer);
+                        this.syncToServer(effectiveMode, false, true);
+                    } else {
+                        this.scheduleSync(mode, !!ev?.detail?.immediate);
+                    }
                 }
             });
 
@@ -279,13 +318,21 @@ export function biblioShell(isAnimeMode = false) {
 
                     window.dispatchEvent(new CustomEvent('biblio:library-synced'));
 
-                    const localChangedCloud =
-                        JSON.stringify(mergedAnimeHist) !== JSON.stringify(cloud.animeHistory || []) ||
-                        JSON.stringify(mergedMangaHist) !== JSON.stringify(cloud.mangaHistory || []) ||
-                        JSON.stringify(mergedAnimeFavs) !== JSON.stringify(cloud.animeFavorites || []) ||
-                        JSON.stringify(mergedMangaFavs) !== JSON.stringify(cloud.mangaFavorites || []);
+                    const cloudFp = libraryFingerprint(
+                        cloud.animeHistory,
+                        cloud.mangaHistory,
+                        cloud.animeFavorites,
+                        cloud.mangaFavorites
+                    );
+                    const mergedFp = libraryFingerprint(
+                        mergedAnimeHist,
+                        mergedMangaHist,
+                        mergedAnimeFavs,
+                        mergedMangaFavs
+                    );
+                    this._lastSyncedFingerprint = cloudFp;
 
-                    if (localChangedCloud) {
+                    if (mergedFp !== cloudFp) {
                         this.syncToServer('merge', false);
                     } else {
                         this.syncState = 'synced';
@@ -318,7 +365,7 @@ export function biblioShell(isAnimeMode = false) {
                 this.flushPendingSync(false);
                 return;
             }
-            const delayMs = this._pendingSyncMode === 'replace' ? 2000 : 10000;
+            const delayMs = this._pendingSyncMode === 'replace' ? 2000 : 30000;
             this._syncTimer = setTimeout(() => this.flushPendingSync(false), delayMs);
         },
 
@@ -331,13 +378,28 @@ export function biblioShell(isAnimeMode = false) {
 
         async syncToServer(mode = 'merge', notify = false, useKeepalive = false) {
             if (!this.authUser || !this.csrfToken) return;
+            const animeHistory = safeReadJson('biblioanime_history');
+            const mangaHistory = safeReadJson('bibliomanga_history');
+            const animeFavorites = safeReadJson('biblioanime_favs');
+            const mangaFavorites = safeReadJson('bibliomanga_favs');
+            const fp = libraryFingerprint(animeHistory, mangaHistory, animeFavorites, mangaFavorites);
+
+            if (!notify && this._lastSyncedFingerprint !== null && fp === this._lastSyncedFingerprint) {
+                this.syncState = 'synced';
+                return;
+            }
+
+            if (useKeepalive) {
+                this._lastSyncedFingerprint = fp;
+            }
+
             this.syncState = 'syncing';
             const body = JSON.stringify({
                 mode,
-                animeHistory: safeReadJson('biblioanime_history'),
-                mangaHistory: safeReadJson('bibliomanga_history'),
-                animeFavorites: safeReadJson('biblioanime_favs'),
-                mangaFavorites: safeReadJson('bibliomanga_favs'),
+                animeHistory,
+                mangaHistory,
+                animeFavorites,
+                mangaFavorites,
             });
 
             try {
@@ -353,6 +415,7 @@ export function biblioShell(isAnimeMode = false) {
                     body,
                 });
                 if (!res.ok) {
+                    if (useKeepalive) this._lastSyncedFingerprint = null;
                     this.syncState = 'error';
                     if (notify) this.showDataStatus('Could not sync to your account.', 'error');
                     return;
@@ -367,10 +430,19 @@ export function biblioShell(isAnimeMode = false) {
                     safeWriteJson('bibliomanga_history', this.readingHistory);
                     safeWriteJson('biblioanime_favs', this.animeFavorites);
                     safeWriteJson('bibliomanga_favs', this.favorites);
+                    this._lastSyncedFingerprint = libraryFingerprint(
+                        this.animeHistory,
+                        this.readingHistory,
+                        this.animeFavorites,
+                        this.favorites
+                    );
+                } else {
+                    this._lastSyncedFingerprint = fp;
                 }
                 this.syncState = 'synced';
                 if (notify) this.showDataStatus('Synced to your account.');
             } catch {
+                if (useKeepalive) this._lastSyncedFingerprint = null;
                 this.syncState = 'error';
                 if (notify) this.showDataStatus('Could not sync to your account.', 'error');
             }

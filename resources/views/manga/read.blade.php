@@ -34,6 +34,9 @@
         quality: localStorage.getItem('reader_quality') || 'hd',
         handMode: localStorage.getItem('reader_hand_mode') || 'right', // 'right' (default) or 'left'
         currentPage: 1,
+        _lastMangaSyncEmitAt: 0,
+        _lastMangaSyncChapter: '',
+        _lastMangaSyncPage: 0,
         pages: @js($pages),
         totalPages: {{ $totalPages }},
         currentChapter: @js($currentChapter),
@@ -74,13 +77,13 @@
             // next/prev, and the reader wrongly claims the series ended.
             // Hydrate it asynchronously and re-derive the neighbours.
             this.loadChaptersIfEmpty();
-            this.saveHistory();
+            this.saveHistory({ onInit: true });
             this.preloadUpcomingPages();
 
             // Flush exact page on tab close / back navigation
-            window.addEventListener('pagehide', () => this.saveHistory());
+            window.addEventListener('pagehide', () => this.saveHistory({ keepalive: true }));
             document.addEventListener('visibilitychange', () => {
-                if (document.hidden) this.saveHistory();
+                if (document.hidden) this.saveHistory({ keepalive: true });
             });
 
             // Cancel webtoon scroll-pin as soon as the user manually scrolls or interacts
@@ -240,9 +243,12 @@
             }
         },
 
-        saveHistory() {
+        saveHistory(opts = {}) {
             try {
                 let hist = JSON.parse(localStorage.getItem('bibliomanga_history') || '[]');
+                const prevEntry = hist.find(h => h && h.id === this.mangaId);
+                const chId = String(this.currentChapter.id || '');
+                const pg = Math.max(1, parseInt(this.currentPage, 10) || 1);
                 hist = hist.filter(h => h.id !== this.mangaId);
                 hist.unshift({
                     id: this.mangaId,
@@ -254,16 +260,48 @@
                     source: this.currentChapter.provider || 'MangaDex',
                     language: this.currentChapter.language || 'id',
                     readPath: this.currentChapter.readPath || null,
-                    page: Math.max(1, parseInt(this.currentPage, 10) || 1),
+                    page: pg,
                     totalPages: Math.max(0, parseInt(this.totalPages || this.pages.length || 0, 10) || 0),
                     updatedAt: Date.now(),
                     readAt: new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short' }) + ', ' + new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
                 });
                 if (hist.length > 50) hist = hist.slice(0, 50);
                 localStorage.setItem('bibliomanga_history', JSON.stringify(hist));
-                window.dispatchEvent(new CustomEvent('biblio:library-changed', {
-                    detail: { kind: 'manga_history', mode: 'merge' }
-                }));
+
+                const nowMs = Date.now();
+                const dirty = chId !== this._lastMangaSyncChapter || pg !== this._lastMangaSyncPage;
+                if (opts.onInit) {
+                    const prevSame = prevEntry
+                        && String(prevEntry.chapterId || '') === chId
+                        && Number(prevEntry.page || 1) === pg;
+                    this._lastMangaSyncChapter = chId;
+                    this._lastMangaSyncPage = pg;
+                    this._lastMangaSyncEmitAt = nowMs;
+                    if (!prevSame) {
+                        window.dispatchEvent(new CustomEvent('biblio:library-changed', {
+                            detail: { kind: 'manga_history', mode: 'merge' }
+                        }));
+                    }
+                } else if (opts.keepalive) {
+                    if (dirty) {
+                        this._lastMangaSyncChapter = chId;
+                        this._lastMangaSyncPage = pg;
+                        this._lastMangaSyncEmitAt = nowMs;
+                        window.dispatchEvent(new CustomEvent('biblio:library-changed', {
+                            detail: { kind: 'manga_history', mode: 'merge', keepalive: true }
+                        }));
+                    }
+                } else if (dirty) {
+                    const chapterChanged = this._lastMangaSyncChapter !== '' && chId !== this._lastMangaSyncChapter;
+                    if (chapterChanged || (nowMs - this._lastMangaSyncEmitAt) >= 45000) {
+                        this._lastMangaSyncChapter = chId;
+                        this._lastMangaSyncPage = pg;
+                        this._lastMangaSyncEmitAt = nowMs;
+                        window.dispatchEvent(new CustomEvent('biblio:library-changed', {
+                            detail: { kind: 'manga_history', mode: 'merge' }
+                        }));
+                    }
+                }
             } catch(e) {}
         },
 

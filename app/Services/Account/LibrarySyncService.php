@@ -62,53 +62,134 @@ class LibrarySyncService
     {
         $state = UserLibraryState::firstOrNew(['user_id' => $user->id]);
 
+        $prevAnimeHistory = is_array($state->anime_history) ? $state->anime_history : [];
+        $prevMangaHistory = is_array($state->manga_history) ? $state->manga_history : [];
+        $prevAnimeFavorites = is_array($state->anime_favorites) ? $state->anime_favorites : [];
+        $prevMangaFavorites = is_array($state->manga_favorites) ? $state->manga_favorites : [];
+
         $incomingAnimeHistory = $this->sanitizeAnimeHistory($incoming['animeHistory'] ?? null);
         $incomingMangaHistory = $this->sanitizeMangaHistory($incoming['mangaHistory'] ?? null);
         $incomingAnimeFavs = $this->sanitizeFavorites($incoming['animeFavorites'] ?? null);
         $incomingMangaFavs = $this->sanitizeFavorites($incoming['mangaFavorites'] ?? null);
 
         if ($mode === 'replace') {
-            if (array_key_exists('animeHistory', $incoming)) {
-                $state->anime_history = $incomingAnimeHistory;
-            }
-            if (array_key_exists('mangaHistory', $incoming)) {
-                $state->manga_history = $incomingMangaHistory;
-            }
-            if (array_key_exists('animeFavorites', $incoming)) {
-                $state->anime_favorites = $incomingAnimeFavs;
-            }
-            if (array_key_exists('mangaFavorites', $incoming)) {
-                $state->manga_favorites = $incomingMangaFavs;
-            }
+            $nextAnimeHistory = array_key_exists('animeHistory', $incoming) ? $incomingAnimeHistory : $prevAnimeHistory;
+            $nextMangaHistory = array_key_exists('mangaHistory', $incoming) ? $incomingMangaHistory : $prevMangaHistory;
+            $nextAnimeFavorites = array_key_exists('animeFavorites', $incoming) ? $incomingAnimeFavs : $prevAnimeFavorites;
+            $nextMangaFavorites = array_key_exists('mangaFavorites', $incoming) ? $incomingMangaFavs : $prevMangaFavorites;
         } else {
-            $state->anime_history = $this->mergeHistory(
-                is_array($state->anime_history) ? $state->anime_history : [],
+            $nextAnimeHistory = $this->mergeHistory(
+                $prevAnimeHistory,
                 $incomingAnimeHistory,
                 self::MAX_ANIME_HISTORY
             );
-            $state->manga_history = $this->mergeHistory(
-                is_array($state->manga_history) ? $state->manga_history : [],
+            $nextMangaHistory = $this->mergeHistory(
+                $prevMangaHistory,
                 $incomingMangaHistory,
                 self::MAX_MANGA_HISTORY
             );
-            $state->anime_favorites = $this->mergeFavorites(
-                is_array($state->anime_favorites) ? $state->anime_favorites : [],
+            $nextAnimeFavorites = $this->mergeFavorites(
+                $prevAnimeFavorites,
                 $incomingAnimeFavs,
                 self::MAX_FAVORITES
             );
-            $state->manga_favorites = $this->mergeFavorites(
-                is_array($state->manga_favorites) ? $state->manga_favorites : [],
+            $nextMangaFavorites = $this->mergeFavorites(
+                $prevMangaFavorites,
                 $incomingMangaFavs,
                 self::MAX_FAVORITES
             );
         }
 
+        if ($state->exists
+            && $this->sameHistoryState($prevAnimeHistory, $nextAnimeHistory)
+            && $this->sameHistoryState($prevMangaHistory, $nextMangaHistory)
+            && $this->sameFavoritesState($prevAnimeFavorites, $nextAnimeFavorites)
+            && $this->sameFavoritesState($prevMangaFavorites, $nextMangaFavorites)) {
+            $user->setRelation('libraryState', $state);
+
+            return $state;
+        }
+
+        $state->anime_history = $nextAnimeHistory;
+        $state->manga_history = $nextMangaHistory;
+        $state->anime_favorites = $nextAnimeFavorites;
+        $state->manga_favorites = $nextMangaFavorites;
         $state->synced_at = now();
         $state->save();
 
         $user->setRelation('libraryState', $state);
 
         return $state;
+    }
+
+    /**
+     * Compare two ordered history lists ignoring volatile timestamp metadata.
+     *
+     * @param  array<int, array<string, mixed>>  $a
+     * @param  array<int, array<string, mixed>>  $b
+     */
+    protected function sameHistoryState(array $a, array $b): bool
+    {
+        if (count($a) !== count($b)) {
+            return false;
+        }
+
+        $volatile = ['updatedAt' => true, 'watchedAt' => true, 'readAt' => true];
+
+        foreach ($a as $i => $rowA) {
+            $rowB = $b[$i] ?? null;
+            if (! is_array($rowA) || ! is_array($rowB)) {
+                if ($rowA !== $rowB) {
+                    return false;
+                }
+                continue;
+            }
+
+            $normA = array_diff_key($rowA, $volatile);
+            $normB = array_diff_key($rowB, $volatile);
+            ksort($normA);
+            ksort($normB);
+
+            if ($normA !== $normB) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Compare two ordered favorites lists independent of key ordering.
+     *
+     * @param  array<int, array<string, mixed>>  $a
+     * @param  array<int, array<string, mixed>>  $b
+     */
+    protected function sameFavoritesState(array $a, array $b): bool
+    {
+        if (count($a) !== count($b)) {
+            return false;
+        }
+
+        foreach ($a as $i => $rowA) {
+            $rowB = $b[$i] ?? null;
+            if (! is_array($rowA) || ! is_array($rowB)) {
+                if ($rowA !== $rowB) {
+                    return false;
+                }
+                continue;
+            }
+
+            $normA = $rowA;
+            $normB = $rowB;
+            ksort($normA);
+            ksort($normB);
+
+            if ($normA !== $normB) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

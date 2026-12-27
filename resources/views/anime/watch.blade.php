@@ -2029,7 +2029,10 @@
             return Math.floor(ANIME.durationSec || 0);
         }
 
-        function saveProgress(finished) {
+        var lastSyncedAnimeKey = '';
+        var lastSyncedAnimePos = -1;
+
+        function saveProgress(finished, opts) {
             const duration = watchedDuration();
             let position = finished ? duration : watchedSeconds();
             if (!position && !duration) {
@@ -2048,6 +2051,7 @@
                 position = Number(previous.positionSec);
             }
 
+            const pos = Math.max(0, Math.floor(position));
             const entry = {
                 id: ANIME.id,
                 title: ANIME.title,
@@ -2055,7 +2059,7 @@
                 bannerUrl: ANIME.bannerUrl,
                 episodeId: EPISODE_ID,
                 episodeNumber: EPISODE_NUMBER,
-                positionSec: Math.max(0, Math.floor(position)),
+                positionSec: pos,
                 durationSec: Math.max(0, duration),
                 server: hardsubServer || '',
                 audio: audioValue || 'sub',
@@ -2071,11 +2075,47 @@
             if (finished || (duration > 60 && position / duration >= 0.85)) {
                 markEpisodeWatched(EPISODE_NUMBER);
             }
-            if (finished || !window._biblioLastAnimeSyncEmit || (nowMs - window._biblioLastAnimeSyncEmit) >= 10000) {
+
+            const syncKey = EPISODE_ID + ':' + (finished ? '1' : '0') + ':' + (hardsubServer || '') + ':' + (audioValue || 'sub');
+            const isInit = !!(opts && opts.onInit);
+            const isPause = !!(opts && opts.onPause);
+            const isKeepalive = !!(opts && opts.keepalive);
+            const keyChanged = syncKey !== lastSyncedAnimeKey;
+            const posDelta = lastSyncedAnimePos < 0 ? pos : Math.abs(pos - lastSyncedAnimePos);
+
+            let shouldEmit = false;
+            let detail = { kind: 'anime_history', mode: 'merge' };
+
+            if (finished) {
+                shouldEmit = true;
+                detail.immediate = true;
+            } else if (isKeepalive) {
+                if (keyChanged || posDelta >= 5) {
+                    shouldEmit = true;
+                    detail.keepalive = true;
+                }
+            } else if (isInit) {
+                if (!previous || previous.episodeId !== EPISODE_ID) {
+                    shouldEmit = true;
+                } else {
+                    lastSyncedAnimeKey = syncKey;
+                    lastSyncedAnimePos = pos;
+                    window._biblioLastAnimeSyncEmit = nowMs;
+                }
+            } else if (isPause) {
+                if (keyChanged || posDelta >= 10) {
+                    shouldEmit = true;
+                }
+            } else if ((!window._biblioLastAnimeSyncEmit || (nowMs - window._biblioLastAnimeSyncEmit) >= 60000)
+                && (keyChanged || posDelta >= 15)) {
+                shouldEmit = true;
+            }
+
+            if (shouldEmit) {
                 window._biblioLastAnimeSyncEmit = nowMs;
-                window.dispatchEvent(new CustomEvent('biblio:library-changed', {
-                    detail: { kind: 'anime_history', mode: 'merge', immediate: !!finished }
-                }));
+                lastSyncedAnimeKey = syncKey;
+                lastSyncedAnimePos = pos;
+                window.dispatchEvent(new CustomEvent('biblio:library-changed', { detail }));
             }
         }
 
@@ -3691,7 +3731,7 @@
                 cancelUpNextCountdown();
             }
         });
-        video.addEventListener('pause', () => saveProgress(false));
+        video.addEventListener('pause', () => saveProgress(false, { onPause: true }));
         video.addEventListener('seeked', function () {
             updateSkipButtons();
             renderActiveSubtitles();
@@ -3704,8 +3744,8 @@
             saveProgress(true);
             startUpNextCountdown();
         });
-        document.addEventListener('visibilitychange', function () { if (document.hidden) saveProgress(false); });
-        window.addEventListener('pagehide', () => saveProgress(false));
+        document.addEventListener('visibilitychange', function () { if (document.hidden) saveProgress(false, { keepalive: true }); });
+        window.addEventListener('pagehide', () => saveProgress(false, { keepalive: true }));
         skipIntroBtn.addEventListener('click', function () {
             if (!intro) return;
             const dur = video.duration;
@@ -5441,7 +5481,7 @@
         // Record the episode immediately so "Continue Watching" is populated
         // even if the viewer leaves before the first timeupdate, then keep
         // refreshing it every few seconds only while actively watching.
-        saveProgress(false);
+        saveProgress(false, { onInit: true });
         setInterval(() => {
             if (document.hidden) return;
             if (playMode !== 'embed' && video.paused) return;

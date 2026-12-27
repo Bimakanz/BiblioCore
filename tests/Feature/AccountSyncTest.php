@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AccountSyncTest extends TestCase
@@ -173,5 +174,108 @@ class AccountSyncTest extends TestCase
             ->assertOk()
             ->assertJsonPath('authenticated', false)
             ->assertJsonPath('user', null);
+    }
+
+    public function test_identical_or_timestamp_only_sync_skips_database_update(): void
+    {
+        $user = User::create([
+            'name' => 'quiet_sync',
+            'username' => 'quiet_sync',
+            'email' => null,
+            'password' => bcrypt('pass1234'),
+            'role' => 'member',
+        ]);
+
+        $payload = [
+            'mode' => 'merge',
+            'animeHistory' => [
+                [
+                    'id' => '1887',
+                    'title' => 'Lucky Star',
+                    'coverUrl' => 'https://cdn.example/lucky.jpg',
+                    'bannerUrl' => '',
+                    'episodeId' => 'ep-4',
+                    'episodeNumber' => 4,
+                    'positionSec' => 300,
+                    'durationSec' => 1420,
+                    'server' => 'sanka',
+                    'audio' => 'sub',
+                    'finished' => false,
+                    'updatedAt' => 1765000000000,
+                    'watchedAt' => '2026-12-26T10:00:00Z',
+                ],
+            ],
+            'mangaHistory' => [
+                [
+                    'id' => 'al_105398',
+                    'title' => 'Solo Leveling',
+                    'coverUrl' => 'https://cdn.example/solo.jpg',
+                    'chapterId' => 'ch-10',
+                    'chapterNumber' => '10',
+                    'chapterTitle' => '',
+                    'source' => 'MangaDex',
+                    'language' => 'id',
+                    'readPath' => null,
+                    'page' => 5,
+                    'totalPages' => 24,
+                    'updatedAt' => 1765000000000,
+                    'readAt' => '26 Dec, 10:00 AM',
+                ],
+            ],
+            'animeFavorites' => [
+                ['id' => '1887', 'title' => 'Lucky Star', 'coverUrl' => 'https://cdn.example/lucky.jpg', 'status' => 'Finished'],
+            ],
+            'mangaFavorites' => [],
+        ];
+
+        $this->actingAs($user)
+            ->postJson('/account/sync', $payload)
+            ->assertOk()
+            ->assertJsonPath('library.animeHistory.0.positionSec', 300);
+
+        $initialSyncedAt = $user->libraryState()->value('synced_at');
+        $this->assertNotNull($initialSyncedAt);
+
+        $this->travel(5)->seconds();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $timestampOnlyPayload = $payload;
+        $timestampOnlyPayload['animeHistory'][0]['updatedAt'] = 1765000099000;
+        $timestampOnlyPayload['animeHistory'][0]['watchedAt'] = '2026-12-26T10:05:00Z';
+        $timestampOnlyPayload['mangaHistory'][0]['updatedAt'] = 1765000099000;
+        $timestampOnlyPayload['mangaHistory'][0]['readAt'] = '26 Dec, 10:05 AM';
+
+        $this->actingAs($user)
+            ->postJson('/account/sync', $timestampOnlyPayload)
+            ->assertOk()
+            ->assertJsonPath('library.animeHistory.0.positionSec', 300);
+
+        $updateQueries = array_filter(
+            DB::getQueryLog(),
+            fn (array $q) => str_contains(strtolower($q['query']), 'update')
+                && str_contains(strtolower($q['query']), 'user_library_states')
+        );
+        $this->assertCount(0, $updateQueries);
+        $this->assertSame((string) $initialSyncedAt, (string) $user->libraryState()->value('synced_at'));
+
+        // A real position change must still persist with an UPDATE.
+        DB::flushQueryLog();
+        $changedPayload = $timestampOnlyPayload;
+        $changedPayload['animeHistory'][0]['positionSec'] = 330;
+        $changedPayload['animeHistory'][0]['updatedAt'] = 1765000199000;
+
+        $this->actingAs($user)
+            ->postJson('/account/sync', $changedPayload)
+            ->assertOk()
+            ->assertJsonPath('library.animeHistory.0.positionSec', 330);
+
+        $realUpdateQueries = array_filter(
+            DB::getQueryLog(),
+            fn (array $q) => str_contains(strtolower($q['query']), 'update')
+                && str_contains(strtolower($q['query']), 'user_library_states')
+        );
+        $this->assertGreaterThanOrEqual(1, count($realUpdateQueries));
+        $this->assertSame(330, $user->libraryState()->first()->anime_history[0]['positionSec']);
     }
 }
