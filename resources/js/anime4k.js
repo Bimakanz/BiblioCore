@@ -177,17 +177,67 @@ void main() {
 }
 `;
 
+// Single-pass mobile shader (mediump): zero FBO ping-pong, 5-tap cross CAS + gentle ink darken
+const FRAG_MOBILE_CAS = `
+precision mediump float;
+
+uniform sampler2D u_tex;
+uniform vec2 u_texel;
+uniform float u_darken;
+uniform float u_sharp;
+uniform float u_vibrance;
+varying vec2 v_uv;
+
+float luma(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+void main() {
+    vec3 c = texture2D(u_tex, v_uv).rgb;
+    vec3 n = texture2D(u_tex, v_uv + vec2(0.0,  u_texel.y)).rgb;
+    vec3 s = texture2D(u_tex, v_uv + vec2(0.0, -u_texel.y)).rgb;
+    vec3 e = texture2D(u_tex, v_uv + vec2( u_texel.x, 0.0)).rgb;
+    vec3 w = texture2D(u_tex, v_uv + vec2(-u_texel.x, 0.0)).rgb;
+
+    vec3 mn = min(c, min(min(n, s), min(e, w)));
+    vec3 mx = max(c, max(max(n, s), max(e, w)));
+
+    vec3 rcpM = 1.0 / max(mx, vec3(0.002));
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) * rcpM, 0.0, 1.0));
+    vec3 wt = amp * (-u_sharp);
+
+    vec3 outRgb = clamp((c + (n + s + e + w) * wt) / (1.0 + 4.0 * wt), mn, mx);
+
+    // Subtle dark ink-line reinforcement
+    float avg4 = (luma(n) + luma(s) + luma(e) + luma(w)) * 0.25;
+    float valley = max(0.0, avg4 - luma(outRgb));
+    float darkFactor = clamp(valley * u_darken * smoothstep(0.02, 0.14, valley), 0.0, 0.18);
+    outRgb *= (1.0 - darkFactor);
+
+    if (u_vibrance > 0.001) {
+        float l = luma(outRgb);
+        float sat = max(outRgb.r, max(outRgb.g, outRgb.b)) - min(outRgb.r, min(outRgb.g, outRgb.b));
+        outRgb = clamp(mix(vec3(l), outRgb, 1.0 + u_vibrance * (1.0 - sat)), 0.0, 1.0);
+    }
+
+    gl_FragColor = vec4(outRgb, 1.0);
+}
+`;
+
 export class Anime4KEngine {
     constructor(videoEl, canvasEl, options = {}) {
         this.video = videoEl;
         this.canvas = canvasEl;
         this.onFallback = typeof options.onFallback === 'function' ? options.onFallback : null;
         this.onActiveChange = typeof options.onActiveChange === 'function' ? options.onActiveChange : null;
+        this.isMobile = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+            || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 
         this.gl = null;
         this.quadBuf = null;
         this.progThin = null;
         this.progCas = null;
+        this.progMobileCas = null;
         this.srcTex = null;
         this.fboA = null;
         this.texA = null;
@@ -206,10 +256,13 @@ export class Anime4KEngine {
         this.rafId = null;
         this.lastVideoTime = -1;
 
-        // Performance watchdog state
+        // Real playback quality / GPU frame-rate watchdog state
         this.scaleFactor = 1.0;
-        this.frameTimes = [];
         this.downgradedFromHq = false;
+        this.watchdogStage = 0;
+        this.windowStartTs = 0;
+        this.windowFrames = 0;
+        this.windowStartDropped = 0;
 
         this._boundContextLost = (e) => {
             e.preventDefault();
@@ -247,7 +300,7 @@ export class Anime4KEngine {
             depth: false,
             stencil: false,
             preserveDrawingBuffer: false,
-            powerPreference: 'high-performance',
+            powerPreference: this.isMobile ? 'default' : 'high-performance',
         };
         const gl = this.canvas.getContext('webgl', attrs) || this.canvas.getContext('experimental-webgl', attrs);
         if (!gl) return false;
@@ -257,11 +310,19 @@ export class Anime4KEngine {
         this.canvas.removeEventListener('webglcontextlost', this._boundContextLost);
         this.canvas.addEventListener('webglcontextlost', this._boundContextLost, false);
 
-        this.progThin = this._createProgram(VERT_SRC, FRAG_THIN_DARKEN);
-        this.progCas = this._createProgram(VERT_SRC, FRAG_UPSCALE_CAS);
-        if (!this.progThin || !this.progCas) {
-            this.destroy();
-            return false;
+        if (this.isMobile) {
+            this.progMobileCas = this._createProgram(VERT_SRC, FRAG_MOBILE_CAS);
+            if (!this.progMobileCas) {
+                this.destroy();
+                return false;
+            }
+        } else {
+            this.progThin = this._createProgram(VERT_SRC, FRAG_THIN_DARKEN);
+            this.progCas = this._createProgram(VERT_SRC, FRAG_UPSCALE_CAS);
+            if (!this.progThin || !this.progCas) {
+                this.destroy();
+                return false;
+            }
         }
 
         this.quadBuf = gl.createBuffer();
@@ -367,13 +428,13 @@ export class Anime4KEngine {
     _syncCanvasSize(srcW, srcH) {
         if (!this.canvas || !srcW || !srcH) return;
         const rect = this.canvas.getBoundingClientRect();
-        const isMobile = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-        const maxDpr = isMobile ? 1.5 : 2.0;
+        const isMobile = this.isMobile;
+        const maxDpr = isMobile ? 1.15 : 2.0;
         const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
         const isHq = this.preset === 'hq' && !this.downgradedFromHq;
-        const maxW = (isMobile || !isHq) ? 1920 : 2560;
-        const maxH = (isMobile || !isHq) ? 1080 : 1440;
+        const maxW = isMobile ? 1280 : (isHq ? 2560 : 1920);
+        const maxH = isMobile ? 720 : (isHq ? 1440 : 1080);
 
         // Compute contained display box matching video aspect ratio
         const boxW = Math.max(320, Math.round((rect.width || srcW) * dpr * this.scaleFactor));
@@ -387,9 +448,9 @@ export class Anime4KEngine {
             targetW = Math.round(targetH * aspect);
         }
 
-        // Upscale low-res (360p/480p) sources by at least 1.5x (HQ) / 1.25x (Fast)
-        // so sub-pixel bicubic + CAS sharpening stays crisp even on 1x DPR windowed screens.
-        const minUpscale = srcH <= 540 ? (isHq ? 1.5 : 1.25) : 1.0;
+        // Upscale low-res (360p/480p) sources on desktop so sub-pixel CAS stays crisp;
+        // on mobile keep native display box to prevent thermal throttling & fill-rate lag.
+        const minUpscale = (!isMobile && srcH <= 540) ? (isHq ? 1.5 : 1.25) : 1.0;
         const minW = Math.round(srcW * minUpscale);
         const minH = Math.round(srcH * minUpscale);
         targetW = Math.max(targetW, Math.min(minW, maxW));
@@ -448,22 +509,7 @@ export class Anime4KEngine {
             return false;
         }
 
-        const t0 = performance.now();
         const gl = this.gl;
-
-        // Keep source-res FBOs at native video dims (capped at 1280x720 for mobile speed)
-        let fboW = srcW;
-        let fboH = srcH;
-        if (fboW > 1280) {
-            fboH = Math.round((fboH * 1280) / fboW);
-            fboW = 1280;
-        }
-        if (fboH > 720) {
-            fboW = Math.round((fboW * 720) / fboH);
-            fboH = 720;
-        }
-
-        this._ensureFbos(Math.max(2, fboW), Math.max(2, fboH));
         this._syncCanvasSize(srcW, srcH);
 
         // Upload current frame into srcTex (flip Y so WebGL origin matches video top-left)
@@ -481,57 +527,111 @@ export class Anime4KEngine {
 
         const isHq = this.preset === 'hq' && !this.downgradedFromHq;
 
-        // Pass 1: Source-res Anime4K DarkenLines + ThinLines -> fboA
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboA);
-        gl.viewport(0, 0, this.fboW, this.fboH);
-        this._bindQuad(this.progThin);
-        gl.uniform1i(this.progThin.u_tex, 0);
-        gl.uniform2f(this.progThin.u_texel, 1.0 / this.fboW, 1.0 / this.fboH);
-        gl.uniform1f(this.progThin.u_darken, isHq ? 1.55 : 1.25);
-        gl.uniform1f(this.progThin.u_thin, isHq ? 0.34 : 0.26);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-        let finalInputTex = this.texA;
-
-        // Pass 2 (HQ only): Second ping-pong ThinLines pass -> fboB
-        if (isHq) {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboB);
-            gl.viewport(0, 0, this.fboW, this.fboH);
-            gl.bindTexture(gl.TEXTURE_2D, this.texA);
-            gl.uniform1f(this.progThin.u_darken, 0.85);
-            gl.uniform1f(this.progThin.u_thin, 0.28);
+        if (this.isMobile && this.progMobileCas) {
+            // Single-pass mobile fused CAS + gentle ink darken directly to screen (zero FBO switches)
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+            this._bindQuad(this.progMobileCas);
+            gl.uniform1i(this.progMobileCas.u_tex, 0);
+            gl.uniform2f(this.progMobileCas.u_texel, 1.0 / srcW, 1.0 / srcH);
+            gl.uniform1f(this.progMobileCas.u_darken, isHq ? 1.25 : 0.95);
+            gl.uniform1f(this.progMobileCas.u_sharp, isHq ? 0.21 : 0.17);
+            gl.uniform1f(this.progMobileCas.u_vibrance, isHq ? 0.06 : 0.04);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
-            finalInputTex = this.texB;
-        }
+        } else {
+            // Keep source-res FBOs at native video dims (capped at 1280x720)
+            let fboW = srcW;
+            let fboH = srcH;
+            if (fboW > 1280) {
+                fboH = Math.round((fboH * 1280) / fboW);
+                fboW = 1280;
+            }
+            if (fboH > 720) {
+                fboW = Math.round((fboW * 720) / fboH);
+                fboH = 720;
+            }
 
-        // Final pass: Display-res sharp resample + FidelityFX CAS + anti-ringing clamp -> screen
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-        gl.bindTexture(gl.TEXTURE_2D, finalInputTex);
-        this._bindQuad(this.progCas);
-        gl.uniform1i(this.progCas.u_tex, 0);
-        gl.uniform2f(this.progCas.u_srcSize, this.fboW, this.fboH);
-        gl.uniform2f(this.progCas.u_texel, 1.0 / this.fboW, 1.0 / this.fboH);
-        gl.uniform1f(this.progCas.u_sharp, isHq ? 0.22 : 0.19);
-        gl.uniform1f(this.progCas.u_vibrance, isHq ? 0.08 : 0.05);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+            this._ensureFbos(Math.max(2, fboW), Math.max(2, fboH));
+
+            // Pass 1: Source-res Anime4K DarkenLines + ThinLines -> fboA
+            gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboA);
+            gl.viewport(0, 0, this.fboW, this.fboH);
+            this._bindQuad(this.progThin);
+            gl.uniform1i(this.progThin.u_tex, 0);
+            gl.uniform2f(this.progThin.u_texel, 1.0 / this.fboW, 1.0 / this.fboH);
+            gl.uniform1f(this.progThin.u_darken, isHq ? 1.55 : 1.25);
+            gl.uniform1f(this.progThin.u_thin, isHq ? 0.34 : 0.26);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+            let finalInputTex = this.texA;
+
+            // Pass 2 (HQ only): Second ping-pong ThinLines pass -> fboB
+            if (isHq) {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboB);
+                gl.viewport(0, 0, this.fboW, this.fboH);
+                gl.bindTexture(gl.TEXTURE_2D, this.texA);
+                gl.uniform1f(this.progThin.u_darken, 0.85);
+                gl.uniform1f(this.progThin.u_thin, 0.28);
+                gl.drawArrays(gl.TRIANGLES, 0, 6);
+                finalInputTex = this.texB;
+            }
+
+            // Final pass: Display-res sharp resample + FidelityFX CAS + anti-ringing clamp -> screen
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+            gl.bindTexture(gl.TEXTURE_2D, finalInputTex);
+            this._bindQuad(this.progCas);
+            gl.uniform1i(this.progCas.u_tex, 0);
+            gl.uniform2f(this.progCas.u_srcSize, this.fboW, this.fboH);
+            gl.uniform2f(this.progCas.u_texel, 1.0 / this.fboW, 1.0 / this.fboH);
+            gl.uniform1f(this.progCas.u_sharp, isHq ? 0.22 : 0.19);
+            gl.uniform1f(this.progCas.u_vibrance, isHq ? 0.08 : 0.05);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
 
         if (!this.hasDrawn) {
             this.hasDrawn = true;
             if (this.onActiveChange) this.onActiveChange(true);
         }
 
-        // Lightweight frame-time watchdog: keep anime silky smooth on slow GPUs
-        const elapsed = performance.now() - t0;
-        this.frameTimes.push(elapsed);
-        if (this.frameTimes.length >= 15) {
-            const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-            this.frameTimes.length = 0;
-            if (avg > 24 && this.scaleFactor > 0.75) {
-                this.scaleFactor = 0.75;
-            } else if (avg > 28 && this.preset === 'hq' && !this.downgradedFromHq) {
-                this.downgradedFromHq = true;
+        // Real GPU / playback frame-rate watchdog: detects real mobile GPU drops
+        // (unlike CPU-only gl.drawArrays timing which misses async GPU stalls).
+        if (!sourceOverride && src instanceof HTMLVideoElement && !src.paused && src.readyState >= 3
+            && Math.abs((src.playbackRate || 1) - 1) < 0.05) {
+            const now = performance.now();
+            const q = typeof src.getVideoPlaybackQuality === 'function' ? src.getVideoPlaybackQuality() : null;
+            const curDropped = q ? (q.droppedVideoFrames || 0) : 0;
+            if (!this.windowStartTs) {
+                this.windowStartTs = now;
+                this.windowFrames = 1;
+                this.windowStartDropped = curDropped;
+            } else {
+                this.windowFrames++;
+                const elapsed = now - this.windowStartTs;
+                if (elapsed >= 2200) {
+                    const effFps = (this.windowFrames * 1000) / elapsed;
+                    const droppedDelta = Math.max(0, curDropped - this.windowStartDropped);
+                    const dropRatio = droppedDelta / Math.max(1, this.windowFrames + droppedDelta);
+                    this.windowStartTs = now;
+                    this.windowFrames = 0;
+                    this.windowStartDropped = curDropped;
+
+                    if (effFps < 16 || dropRatio > 0.22) {
+                        if (this.watchdogStage === 0) {
+                            this.watchdogStage = 1;
+                            this.downgradedFromHq = true;
+                            this.scaleFactor = 0.75;
+                        } else {
+                            this.stop();
+                            if (this.onFallback) this.onFallback('perf');
+                            return false;
+                        }
+                    }
+                }
             }
+        } else {
+            this.windowStartTs = 0;
+            this.windowFrames = 0;
         }
 
         return true;
@@ -581,7 +681,10 @@ export class Anime4KEngine {
         this.preset = preset === 'hq' ? 'hq' : 'fast';
         this.downgradedFromHq = false;
         this.scaleFactor = 1.0;
-        this.frameTimes.length = 0;
+        this.watchdogStage = 0;
+        this.windowStartTs = 0;
+        this.windowFrames = 0;
+        this.windowStartDropped = 0;
 
         if (this.corsBlocked) {
             if (this.onFallback) this.onFallback('cors');
@@ -628,11 +731,12 @@ export class Anime4KEngine {
             if (this.quadBuf) gl.deleteBuffer(this.quadBuf);
             if (this.progThin) gl.deleteProgram(this.progThin.program);
             if (this.progCas) gl.deleteProgram(this.progCas.program);
+            if (this.progMobileCas) gl.deleteProgram(this.progMobileCas.program);
         }
         this.gl = null;
         this.fboA = this.fboB = null;
         this.texA = this.texB = this.srcTex = null;
-        this.quadBuf = this.progThin = this.progCas = null;
+        this.quadBuf = this.progThin = this.progCas = this.progMobileCas = null;
         this.fboW = this.fboH = 0;
     }
 }

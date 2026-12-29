@@ -256,12 +256,23 @@
                         rawItems: JSON.parse(localStorage.getItem('biblioanime_history') || '[]'),
                         canLeft: false,
                         canRight: false,
+                        refreshHistory() {
+                            try {
+                                const parsed = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
+                                this.rawItems = Array.isArray(parsed) ? parsed : [];
+                            } catch (e) {
+                                this.rawItems = [];
+                            }
+                            this.$nextTick(() => this.syncArrows());
+                        },
                         get items() {
                             const seen = new Set();
                             const unique = [];
                             for (const item of this.rawItems) {
-                                if (!item || !item.id || seen.has(item.id)) continue;
-                                seen.add(item.id);
+                                if (!item || !item.id) continue;
+                                const key = String(item.id);
+                                if (seen.has(key)) continue;
+                                seen.add(key);
                                 unique.push(item);
                                 if (unique.length >= 10) break;
                             }
@@ -310,6 +321,8 @@
                         }
                      }"
                      x-init="$nextTick(() => syncArrows())"
+                     @biblio:library-synced.window="refreshHistory()"
+                     @biblio:library-changed.window="refreshHistory()"
                      @resize.window.debounce.150ms="syncArrows()"
                      x-show="items.length > 0" x-cloak>
                 <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
@@ -700,19 +713,24 @@
                                 const diff = tsSec - this.nowSec;
                                 return diff > 0 && diff <= 3600 * 3;
                             },
-                            init() {
-                                this.selectedDay = this.dayKey(this.nowSec);
+                            refreshSaved() {
                                 try {
                                     const map = {};
                                     const favs = JSON.parse(localStorage.getItem('biblioanime_favs') || '[]');
                                     const hist = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
-                                    if (Array.isArray(favs)) favs.forEach(f => { if (f && f.id) map[f.id] = true; });
-                                    if (Array.isArray(hist)) hist.forEach(h => { if (h && h.id) map[h.id] = true; });
+                                    if (Array.isArray(favs)) favs.forEach(f => { if (f && f.id) map[String(f.id)] = true; });
+                                    if (Array.isArray(hist)) hist.forEach(h => { if (h && h.id) map[String(h.id)] = true; });
                                     this.savedIds = map;
                                 } catch (e) {}
+                            },
+                            init() {
+                                this.selectedDay = this.dayKey(this.nowSec);
+                                this.refreshSaved();
                                 this.$nextTick(() => this.syncArrows());
                             }
                          }"
+                         @biblio:library-synced.window="refreshSaved()"
+                         @biblio:library-changed.window="refreshSaved()"
                          @resize.window.debounce.150ms="syncArrows()">
                     <div class="mb-4 flex flex-wrap items-end justify-between gap-2.5">
                         <div class="flex items-baseline gap-3">

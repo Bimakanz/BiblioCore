@@ -51,10 +51,11 @@ function mergeHistoryLists(existing, incoming, limit) {
     const map = new Map();
     for (const item of [...(existing || []), ...(incoming || [])]) {
         if (!item || !item.id) continue;
-        const prev = map.get(item.id);
+        const key = String(item.id);
+        const prev = map.get(key);
         const ts = Number(item.updatedAt || 0);
         if (!prev || ts >= Number(prev.updatedAt || 0)) {
-            map.set(item.id, item);
+            map.set(key, { ...item, id: key });
         }
     }
     return Array.from(map.values())
@@ -65,8 +66,10 @@ function mergeHistoryLists(existing, incoming, limit) {
 function mergeFavLists(existing, incoming, limit = 200) {
     const map = new Map();
     for (const item of [...(incoming || []), ...(existing || [])]) {
-        if (!item || !item.id || map.has(item.id)) continue;
-        map.set(item.id, item);
+        if (!item || !item.id) continue;
+        const key = String(item.id);
+        if (map.has(key)) continue;
+        map.set(key, { ...item, id: key });
         if (map.size >= limit) break;
     }
     return Array.from(map.values());
@@ -138,6 +141,8 @@ export function biblioShell(isAnimeMode = false) {
         _syncTimer: null,
         _pendingSyncMode: null,
         _lastSyncedFingerprint: null,
+        _lastHydrateAt: 0,
+        _hydrating: false,
         themeMode: storedTheme,
         darkMode: applyTheme(storedTheme),
         confirmClearHistory: false,
@@ -183,19 +188,30 @@ export function biblioShell(isAnimeMode = false) {
                         clearTimeout(this._syncTimer);
                         this.syncToServer(effectiveMode, false, true);
                     } else {
-                        this.scheduleSync(mode, !!ev?.detail?.immediate);
+                        this.scheduleSync(mode, !!ev?.detail?.immediate, !!ev?.detail?.fast);
                     }
                 }
             });
 
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'hidden' && this.authUser && this._pendingSyncMode) {
-                    this.flushPendingSync(true);
+                if (document.visibilityState === 'hidden') {
+                    if (this.authUser && this._pendingSyncMode) {
+                        this.flushPendingSync(true);
+                    }
+                } else if (document.visibilityState === 'visible') {
+                    if (!this._hydrating && (Date.now() - this._lastHydrateAt) >= 15000) {
+                        this.hydrateAccount();
+                    }
                 }
             });
             window.addEventListener('pagehide', () => {
                 if (this.authUser && this._pendingSyncMode) {
                     this.flushPendingSync(true);
+                }
+            });
+            window.addEventListener('pageshow', (ev) => {
+                if (ev?.persisted && !this._hydrating && (Date.now() - this._lastHydrateAt) >= 15000) {
+                    this.hydrateAccount();
                 }
             });
         },
@@ -275,6 +291,8 @@ export function biblioShell(isAnimeMode = false) {
         },
 
         async hydrateAccount() {
+            if (this._hydrating) return;
+            this._hydrating = true;
             try {
                 const res = await fetch('/account/me', {
                     credentials: 'same-origin',
@@ -333,8 +351,11 @@ export function biblioShell(isAnimeMode = false) {
                     );
                     this._lastSyncedFingerprint = cloudFp;
 
-                    if (mergedFp !== cloudFp) {
-                        this.syncToServer('merge', false);
+                    if (mergedFp !== cloudFp || this._pendingSyncMode) {
+                        const mode = this._pendingSyncMode === 'replace' ? 'replace' : 'merge';
+                        this._pendingSyncMode = null;
+                        clearTimeout(this._syncTimer);
+                        this.syncToServer(mode, false);
                     } else {
                         this.syncState = 'synced';
                     }
@@ -352,10 +373,13 @@ export function biblioShell(isAnimeMode = false) {
                 this.authChecked = true;
                 window.__biblioAuth = { user: this.authUser, csrfToken: this.csrfToken, checked: true };
                 window.dispatchEvent(new CustomEvent('biblio:auth-updated', { detail: window.__biblioAuth }));
+            } finally {
+                this._hydrating = false;
+                this._lastHydrateAt = Date.now();
             }
         },
 
-        scheduleSync(mode = 'merge', immediate = false) {
+        scheduleSync(mode = 'merge', immediate = false, fast = false) {
             if (!this.authUser) return;
             // Preserve 'replace' if any deletion was queued before debounce fires.
             if (this._pendingSyncMode !== 'replace') {
@@ -366,7 +390,7 @@ export function biblioShell(isAnimeMode = false) {
                 this.flushPendingSync(false);
                 return;
             }
-            const delayMs = this._pendingSyncMode === 'replace' ? 2000 : 30000;
+            const delayMs = (this._pendingSyncMode === 'replace' || fast) ? 2000 : 10000;
             this._syncTimer = setTimeout(() => this.flushPendingSync(false), delayMs);
         },
 
@@ -378,7 +402,14 @@ export function biblioShell(isAnimeMode = false) {
         },
 
         async syncToServer(mode = 'merge', notify = false, useKeepalive = false) {
-            if (!this.authUser || !this.csrfToken) return;
+            if (!this.authUser) return;
+            if (!this.csrfToken) {
+                // Hydrate is still in-flight: queue mode so hydrateAccount() flushes once CSRF arrives.
+                if (this._pendingSyncMode !== 'replace') {
+                    this._pendingSyncMode = mode;
+                }
+                return;
+            }
             const animeHistory = safeReadJson('biblioanime_history');
             const mangaHistory = safeReadJson('bibliomanga_history');
             const animeFavorites = safeReadJson('biblioanime_favs');
@@ -395,13 +426,22 @@ export function biblioShell(isAnimeMode = false) {
             }
 
             this.syncState = 'syncing';
-            const body = JSON.stringify({
+            let body = JSON.stringify({
                 mode,
                 animeHistory,
                 mangaHistory,
                 animeFavorites,
                 mangaFavorites,
             });
+            // Fetch keepalive enforces a 64 KiB body limit; trim to histories on merge
+            // (server preserves existing favorites during merge).
+            if (useKeepalive && mode === 'merge' && new Blob([body]).size > 56000) {
+                body = JSON.stringify({
+                    mode: 'merge',
+                    animeHistory,
+                    mangaHistory,
+                });
+            }
 
             try {
                 const res = await fetch('/account/sync', {
@@ -437,6 +477,7 @@ export function biblioShell(isAnimeMode = false) {
                         this.animeFavorites,
                         this.favorites
                     );
+                    window.dispatchEvent(new CustomEvent('biblio:library-synced'));
                 } else {
                     this._lastSyncedFingerprint = fp;
                 }

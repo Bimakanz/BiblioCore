@@ -107,16 +107,19 @@
                 const diff = tsSec - this.nowSec;
                 return diff > 0 && diff <= 3600 * 3;
             },
-            init() {
-                this.selectedDay = this.dayKey(this.nowSec);
+            refreshSaved() {
                 try {
                     const map = {};
                     const favs = JSON.parse(localStorage.getItem('biblioanime_favs') || '[]');
                     const hist = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
-                    if (Array.isArray(favs)) favs.forEach(f => { if (f && f.id) map[f.id] = true; });
-                    if (Array.isArray(hist)) hist.forEach(h => { if (h && h.id) map[h.id] = true; });
+                    if (Array.isArray(favs)) favs.forEach(f => { if (f && f.id) map[String(f.id)] = true; });
+                    if (Array.isArray(hist)) hist.forEach(h => { if (h && h.id) map[String(h.id)] = true; });
                     this.savedIds = map;
                 } catch (e) {}
+            },
+            init() {
+                this.selectedDay = this.dayKey(this.nowSec);
+                this.refreshSaved();
                 try {
                     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
                     const offMin = -new Date().getTimezoneOffset();
@@ -141,6 +144,8 @@
                 }
             }
          }"
+         @biblio:library-synced.window="refreshSaved()"
+         @biblio:library-changed.window="refreshSaved()"
          class="mx-auto max-w-5xl space-y-6 pb-12 sm:space-y-8">
 
         {{-- Breadcrumb & Header --}}

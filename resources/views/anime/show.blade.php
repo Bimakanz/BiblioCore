@@ -116,7 +116,23 @@
                         {{-- Action row: Resume (if in history) + Add to Favorites --}}
                         <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 pt-1">
                             @if($available)
-                            <div x-data="{ entry: (JSON.parse(localStorage.getItem('biblioanime_history') || '[]')).find(h => h.id === '{{ $anime['id'] }}') || null, fmt(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0'); return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; }, rel(ts) { const d = Number(ts) || (ts ? Date.parse(ts) : 0); if (!d) return 'just now'; const diff = Math.max(0, Date.now() - d); const m = Math.floor(diff / 60000); if (m < 1) return 'just now'; if (m < 60) return m + 'm ago'; const h = Math.floor(m / 60); if (h < 24) return h + 'h ago'; return Math.floor(h / 24) + 'd ago'; } }" x-cloak>
+                            <div x-data="{
+                                    entry: null,
+                                    refreshEntry() {
+                                        try {
+                                            const hist = JSON.parse(localStorage.getItem('biblioanime_history') || '[]');
+                                            this.entry = (Array.isArray(hist) ? hist : []).find(h => h && String(h.id) === String(@js($anime['id']))) || null;
+                                        } catch (e) {
+                                            this.entry = null;
+                                        }
+                                    },
+                                    init() { this.refreshEntry(); },
+                                    fmt(s) { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0'); return h > 0 ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; },
+                                    rel(ts) { const d = Number(ts) || (ts ? Date.parse(ts) : 0); if (!d) return 'just now'; const diff = Math.max(0, Date.now() - d); const m = Math.floor(diff / 60000); if (m < 1) return 'just now'; if (m < 60) return m + 'm ago'; const h = Math.floor(m / 60); if (h < 24) return h + 'h ago'; return Math.floor(h / 24) + 'd ago'; }
+                                }"
+                                @biblio:library-synced.window="refreshEntry()"
+                                @biblio:library-changed.window="refreshEntry()"
+                                x-cloak>
                                 <template x-if="entry">
                                     <a :href="'/anime/{{ $anime['id'] }}/watch?ep=' + encodeURIComponent(entry.episodeId || '') + '&n=' + encodeURIComponent(entry.episodeNumber || 1) + '&t=' + Math.max(0, Math.floor((entry.positionSec || 0) - 5)) + (entry.server ? '&server=' + encodeURIComponent(entry.server) : '') + (entry.audio === 'dub' ? '&audio=dub' : '')"
                                        class="inline-flex flex-wrap items-center gap-2 rounded-full bg-[#f97316] px-5 py-2.5 text-sm font-bold text-white shadow-lg transition hover:bg-[#ea580c]">

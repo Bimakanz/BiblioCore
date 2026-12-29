@@ -922,6 +922,7 @@
             z-index: 15;
             pointer-events: none;
             overflow: hidden;
+            contain: layout style paint;
         }
         .sub-overlay:empty { display: none; }
 
@@ -1076,10 +1077,37 @@
             .ctl-theater-only { display: none !important; }
         }
 
-        /* Touch-friendly scrubber thumb & compact mobile button sizing */
+        /* Touch-friendly scrubber thumb, mobile subtitle & GPU compositor optimizations */
         @media (pointer: coarse) {
             #scrubThumb { transform: translate(-50%, -50%) scale(1) !important; }
             #scrubberWrap { height: 24px; }
+            .sub-overlay.sub-style-clean .sub-line,
+            .sub-overlay.sub-style-yellow .sub-line {
+                text-shadow:
+                    1.25px 0 0 #000000,
+                    -1.25px 0 0 #000000,
+                    0 1.25px 0 #000000,
+                    0 -1.25px 0 #000000,
+                    0 2px 5px rgba(0, 0, 0, 0.9);
+            }
+            .sub-overlay.sub-style-box .sub-line {
+                background: rgba(10, 14, 18, 0.86);
+                -webkit-backdrop-filter: none;
+                backdrop-filter: none;
+            }
+            #fsPullHint,
+            #holdSpeedPill,
+            #playerUnlockPill,
+            #skipIntroBtn,
+            #skipOutroBtn,
+            #hudNextEpBtn {
+                -webkit-backdrop-filter: none !important;
+                backdrop-filter: none !important;
+                background-color: rgba(14, 16, 18, 0.92) !important;
+            }
+        }
+        @media (max-width: 1023px) {
+            .ambient-bg-glow { display: none !important; }
         }
         @media (max-width: 639px) {
             .ctl-btn { height: 32px; min-width: 32px; }
@@ -1266,6 +1294,10 @@
         let anime4kCorsBlocked = false;
         const anime4kCanvasEl = document.getElementById('anime4kCanvas');
         const isSafariOnly = /AppleWebKit/i.test(navigator.userAgent || '') && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS/i.test(navigator.userAgent || '');
+        const isMobileDevice = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+            || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+        var lastSubRenderKey = '';
+        var hasPlaybackStarted = false;
         try {
             const rawQ = parseInt(localStorage.getItem('biblioanime_quality_h') || '-1', 10);
             if (!isNaN(rawQ) && (rawQ === -1 || rawQ >= 144)) qualityPref = rawQ;
@@ -1578,7 +1610,7 @@
                 'video-sharp-soft-lite', 'video-sharp-crisp-lite', 'video-sharp-vivid-lite'
             );
             if (mode === 'soft' || mode === 'crisp' || mode === 'vivid') {
-                video.classList.add('video-sharp-' + mode + (isSafariOnly ? '-lite' : ''));
+                video.classList.add('video-sharp-' + mode + ((isSafariOnly || isMobileDevice) ? '-lite' : ''));
             }
         }
 
@@ -1628,7 +1660,12 @@
                                 onFallback: function (reason) {
                                     if (reason === 'cors') anime4kCorsBlocked = true;
                                     setAnime4kActiveClass(false);
-                                    if (sharpPref === 'a4k-fast' || sharpPref === 'a4k-hq') {
+                                    if (reason === 'perf') {
+                                        setSvgSharpClass('soft');
+                                        if (typeof showHudFeedback === 'function') {
+                                            showHudFeedback('zap', 'Smooth mode enabled');
+                                        }
+                                    } else if (sharpPref === 'a4k-fast' || sharpPref === 'a4k-hq') {
                                         setSvgSharpClass(sharpPref === 'a4k-hq' ? 'vivid' : 'crisp');
                                     }
                                 },
@@ -2044,10 +2081,27 @@
                 position = 0;
             }
 
-            const previous = readHistory().find(h => h.id === ANIME.id);
+            const previous = readHistory().find(h => h && String(h.id) === String(ANIME.id));
+            const isInit = !!(opts && opts.onInit);
+            const isPause = !!(opts && opts.onPause);
+            const isSwitch = !!(opts && opts.onSwitch);
+            const isKeepalive = !!(opts && opts.keepalive);
+
+            // Never overwrite updatedAt on initial open of the same episode before playback
+            // starts: otherwise a stale device tab would beat a newer cloud timestamp from
+            // another device when hydrateAccount() merges.
+            if (isInit && !finished && previous
+                && String(previous.episodeId) === String(EPISODE_ID)
+                && URL_T <= 0) {
+                const initPos = Math.max(0, Math.floor(Number(previous.positionSec) || 0));
+                lastSyncedAnimeKey = EPISODE_ID + ':0:' + (hardsubServer || '') + ':' + (audioValue || 'sub');
+                lastSyncedAnimePos = initPos;
+                return;
+            }
+
             // Never let an early page-load save rewind a real position:
             // storedResume() reads this same entry right before playback.
-            if (!finished && previous && previous.episodeId === EPISODE_ID
+            if (!finished && previous && String(previous.episodeId) === String(EPISODE_ID)
                 && Number(previous.positionSec) > position + 5
                 && Number(previous.durationSec) > 0
                 && Number(previous.positionSec) < Number(previous.durationSec) - 30) {
@@ -2056,7 +2110,7 @@
 
             const pos = Math.max(0, Math.floor(position));
             const entry = {
-                id: ANIME.id,
+                id: String(ANIME.id),
                 title: ANIME.title,
                 coverUrl: ANIME.coverUrl,
                 bannerUrl: ANIME.bannerUrl,
@@ -2070,7 +2124,7 @@
                 updatedAt: Date.now(),
                 watchedAt: new Date().toISOString(),
             };
-            let list = readHistory().filter(h => h.id !== ANIME.id);
+            let list = readHistory().filter(h => h && String(h.id) !== String(ANIME.id));
             list.unshift(entry);
             list = list.slice(0, 30);
             try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch (e) {}
@@ -2080,9 +2134,6 @@
             }
 
             const syncKey = EPISODE_ID + ':' + (finished ? '1' : '0') + ':' + (hardsubServer || '') + ':' + (audioValue || 'sub');
-            const isInit = !!(opts && opts.onInit);
-            const isPause = !!(opts && opts.onPause);
-            const isKeepalive = !!(opts && opts.keepalive);
             const keyChanged = syncKey !== lastSyncedAnimeKey;
             const posDelta = lastSyncedAnimePos < 0 ? pos : Math.abs(pos - lastSyncedAnimePos);
 
@@ -2093,23 +2144,28 @@
                 shouldEmit = true;
                 detail.immediate = true;
             } else if (isKeepalive) {
-                if (keyChanged || posDelta >= 5) {
+                if (keyChanged || posDelta >= 3 || (hasPlaybackStarted && pos > 0 && lastSyncedAnimePos < 0)) {
                     shouldEmit = true;
                     detail.keepalive = true;
                 }
+            } else if (isSwitch) {
+                shouldEmit = true;
+                detail.fast = true;
             } else if (isInit) {
-                if (!previous || previous.episodeId !== EPISODE_ID) {
+                if (!previous || String(previous.episodeId) !== String(EPISODE_ID)) {
                     shouldEmit = true;
+                    detail.fast = true;
                 } else {
                     lastSyncedAnimeKey = syncKey;
                     lastSyncedAnimePos = pos;
                     window._biblioLastAnimeSyncEmit = nowMs;
                 }
             } else if (isPause) {
-                if (keyChanged || posDelta >= 10) {
+                if (keyChanged || posDelta >= 5) {
                     shouldEmit = true;
+                    detail.fast = true;
                 }
-            } else if ((!window._biblioLastAnimeSyncEmit || (nowMs - window._biblioLastAnimeSyncEmit) >= 60000)
+            } else if ((!window._biblioLastAnimeSyncEmit || (nowMs - window._biblioLastAnimeSyncEmit) >= 45000)
                 && (keyChanged || posDelta >= 15)) {
                 shouldEmit = true;
             }
@@ -2132,6 +2188,7 @@
             embedClock = setInterval(function () {
                 if (document.hidden) return;
                 embedWatchSeconds++;
+                if (embedWatchSeconds >= 5) hasPlaybackStarted = true;
                 if (embedWatchSeconds % 5 === 0) saveProgress(false);
             }, 1000);
         }
@@ -2146,7 +2203,7 @@
         function storedResume() {
             if (resumeOverride > 0) return resumeOverride;
             if (URL_T > 0) return URL_T;
-            const entry = readHistory().find(h => h.id === ANIME.id && h.episodeId === EPISODE_ID);
+            const entry = readHistory().find(h => h && String(h.id) === String(ANIME.id) && String(h.episodeId) === String(EPISODE_ID));
             if (entry && entry.positionSec > 10 && entry.durationSec && entry.positionSec < entry.durationSec - 30) {
                 return Math.max(0, entry.positionSec - 5);
             }
@@ -2446,20 +2503,26 @@
 
         function renderActiveSubtitles() {
             if (!subOverlay) return;
+            const clearSubOverlay = function () {
+                if (lastSubRenderKey !== '') {
+                    subOverlay.innerHTML = '';
+                    lastSubRenderKey = '';
+                }
+            };
             if (playMode !== 'hls' || currentSubIdx < 0) {
-                subOverlay.innerHTML = '';
+                clearSubOverlay();
                 return;
             }
             const tracks = video.querySelectorAll('track');
             const activeEl = tracks[currentSubIdx];
             const activeTrack = activeEl && activeEl.track;
             if (!activeTrack || activeTrack.mode === 'disabled') {
-                subOverlay.innerHTML = '';
+                clearSubOverlay();
                 return;
             }
             const activeCues = activeTrack.activeCues;
             if (!activeCues || activeCues.length === 0) {
-                subOverlay.innerHTML = '';
+                clearSubOverlay();
                 return;
             }
 
@@ -2495,6 +2558,22 @@
                     group.seen.add(plain);
                     group.entries.push(entry);
                 }
+            }
+
+            let sig = defaultEntries.map(e => e.cleaned).join('\x1f');
+            if (posGroups.size > 0) {
+                const parts = [];
+                posGroups.forEach((group, key) => {
+                    parts.push(key + '=' + group.entries.map(e => e.cleaned).join('\x1f'));
+                });
+                sig += '\x1e' + parts.join('\x1d');
+            }
+            if (sig === lastSubRenderKey) return;
+            lastSubRenderKey = sig;
+
+            if (!sig) {
+                subOverlay.innerHTML = '';
+                return;
             }
 
             const frag = document.createDocumentFragment();
@@ -2543,6 +2622,7 @@
             });
             video.querySelectorAll('track').forEach(t => t.remove());
             if (subOverlay) subOverlay.innerHTML = '';
+            lastSubRenderKey = '';
             const menu = subtitleDropdown.menu;
             menu.innerHTML = '';
             const offBtn = document.createElement('button');
@@ -3034,23 +3114,21 @@
             if (window.Hls && Hls.isSupported()) {
                 const initialStart = !resumeApplied ? storedResume() : 0;
                 const hlsInstance = new Hls({
-                    // Balanced buffer for mobile + serverless proxy: avoids flooding
-                    // Vercel lambdas on startup while keeping smooth playback & instant rewind.
-                    maxBufferLength: 30,
-                    maxMaxBufferLength: 60,
-                    maxBufferSize: 60 * 1024 * 1024,
-                    backBufferLength: 90,
+                    // Mobile-aware buffer & ABR sizing: prevents memory pressure GC stalls
+                    // and 1080p startup rebuffering on phones while staying snappy on desktop.
+                    maxBufferLength: isMobileDevice ? 18 : 30,
+                    maxMaxBufferLength: isMobileDevice ? 30 : 60,
+                    maxBufferSize: (isMobileDevice ? 28 : 60) * 1024 * 1024,
+                    backBufferLength: isMobileDevice ? 25 : 90,
                     maxBufferHole: 1.0,
                     nudgeOffset: 0.2,
                     nudgeMaxRetry: 8,
                     maxFragLookUpTolerance: 0.25,
-                    abrEwmaDefaultEstimate: 5000000,
+                    abrEwmaDefaultEstimate: isMobileDevice ? 1800000 : 5000000,
                     enableWorker: true,
                     lowLatencyMode: false,
                     startLevel: -1,
                     startPosition: initialStart > 0 ? initialStart : -1,
-                    // Never cap HLS quality to the non-fullscreen player box size:
-                    // keeps 720p/1080p sharp on mobile portrait & desktop windowed mode.
                     capLevelToPlayerSize: false,
                     manifestLoadingMaxRetry: 4,
                     manifestLoadingRetryDelay: 1000,
@@ -3485,6 +3563,7 @@
             // Clear subtitles, timeline markers, and skip/next overlays.
             const subEl = document.getElementById('subOverlay');
             if (subEl) subEl.innerHTML = '';
+            lastSubRenderKey = '';
             setBurnedInUiState(false, null);
             hideModeNotice();
             skipIntroBtn.classList.add('hidden');
@@ -3534,7 +3613,8 @@
             }));
 
             updateEpisodeNavigation();
-            saveProgress(false);
+            hasPlaybackStarted = true;
+            saveProgress(false, { onSwitch: true });
             loadStream(false);
         }
 
@@ -3701,12 +3781,13 @@
         }
 
         video.addEventListener('timeupdate', function () {
+            const t = video.currentTime || 0;
+            if (t > 1) hasPlaybackStarted = true;
             const now = Date.now();
             if (now - lastSavedAt >= 5000) {
                 lastSavedAt = now;
                 saveProgress(false);
             }
-            const t = video.currentTime || 0;
             updateSkipButtons();
             // Warm up next episode's stream.json 90s before the end (or during outro)
             // so clicking Next Episode or Up Next Play Now switches instantly.
@@ -4287,18 +4368,37 @@
             paintSlot(scrubOutroMark, outro);
         }
 
-        function paintTimeline() {
+        let lastTimelineCur = '';
+        let lastTimelineDur = '';
+        let lastTimelinePct = -1;
+        let lastTimelineBuf = -1;
+
+        function paintTimeline(force) {
+            if (!force && !isScrubbing && playerWrap && playerWrap.classList.contains('hide-ui')) {
+                return;
+            }
             const dur = video.duration;
             const cur = video.currentTime || 0;
-            if (ctlCurTime) ctlCurTime.textContent = fmtClock(cur);
-            if (ctlDurTime) ctlDurTime.textContent = fmtClock(dur || 0);
+            const curText = fmtClock(cur);
+            const durText = fmtClock(dur || 0);
+            if (ctlCurTime && curText !== lastTimelineCur) {
+                ctlCurTime.textContent = curText;
+                lastTimelineCur = curText;
+            }
+            if (ctlDurTime && durText !== lastTimelineDur) {
+                ctlDurTime.textContent = durText;
+                lastTimelineDur = durText;
+            }
             if (!isScrubbing && dur && isFinite(dur) && dur > 0) {
-                const pct = Math.max(0, Math.min(100, (cur / dur) * 100));
-                if (scrubPlayed) scrubPlayed.style.width = pct + '%';
-                if (scrubThumb) scrubThumb.style.left = pct + '%';
-                if (scrubberWrap) {
-                    scrubberWrap.setAttribute('aria-valuenow', String(Math.round(pct)));
-                    scrubberWrap.setAttribute('aria-valuetext', fmtClock(cur) + ' of ' + fmtClock(dur));
+                const pct = Math.round(Math.max(0, Math.min(100, (cur / dur) * 100)) * 10) / 10;
+                if (pct !== lastTimelinePct) {
+                    lastTimelinePct = pct;
+                    if (scrubPlayed) scrubPlayed.style.width = pct + '%';
+                    if (scrubThumb) scrubThumb.style.left = pct + '%';
+                    if (scrubberWrap) {
+                        scrubberWrap.setAttribute('aria-valuenow', String(Math.round(pct)));
+                        scrubberWrap.setAttribute('aria-valuetext', curText + ' of ' + durText);
+                    }
                 }
             }
             if (scrubBuffered && dur && isFinite(dur) && dur > 0 && video.buffered && video.buffered.length > 0) {
@@ -4308,7 +4408,11 @@
                         end = video.buffered.end(i);
                     }
                 }
-                scrubBuffered.style.width = Math.min(100, (end / dur) * 100) + '%';
+                const bufPct = Math.round(Math.min(100, (end / dur) * 100) * 10) / 10;
+                if (bufPct !== lastTimelineBuf) {
+                    lastTimelineBuf = bufPct;
+                    scrubBuffered.style.width = bufPct + '%';
+                }
             }
         }
 
@@ -4402,7 +4506,9 @@
         // HUD Auto-hide (works in both normal & fullscreen playback)
         function showHud() {
             if (!playerWrap) return;
+            const wasHidden = playerWrap.classList.contains('hide-ui');
             playerWrap.classList.remove('hide-ui');
+            if (wasHidden) paintTimeline(true);
             clearTimeout(idleTimer);
             idleTimer = null;
         }
@@ -5190,7 +5296,7 @@
             nudgePastStartGap();
             if (playerBuffering && playMode !== 'embed') { playerBuffering.classList.remove('hidden'); playerBuffering.classList.add('flex'); }
         });
-        video.addEventListener('playing', function () { if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
+        video.addEventListener('playing', function () { hasPlaybackStarted = true; if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
         video.addEventListener('canplay', function () { if (playerBuffering) { playerBuffering.classList.add('hidden'); playerBuffering.classList.remove('flex'); } });
 
         if (playerWrap) {
@@ -5389,6 +5495,25 @@
             window.addEventListener('biblio:library-changed', paintFavoriteBtn);
             paintFavoriteBtn();
         }
+
+        // If cloud hydration arrives with a newer timestamp for this exact episode
+        // before playback advances, seek cleanly to the synced cross-device position.
+        window.addEventListener('biblio:library-synced', function () {
+            if (URL_T <= 0 && playMode !== 'embed' && video && (video.currentTime || 0) < 5
+                && video.duration && isFinite(video.duration) && video.duration > 60) {
+                const cloudEntry = readHistory().find(function (h) {
+                    return h && String(h.id) === String(ANIME.id) && String(h.episodeId) === String(EPISODE_ID);
+                });
+                const cloudPos = Number(cloudEntry && cloudEntry.positionSec || 0);
+                if (cloudPos > 10 && cloudPos < video.duration - 30) {
+                    const target = Math.max(0, cloudPos - 5);
+                    if (Math.abs((video.currentTime || 0) - target) > 5) {
+                        video.currentTime = target;
+                        lastSyncedAnimePos = Math.floor(cloudPos);
+                    }
+                }
+            }
+        });
 
         // ===== Expandable Synopsis =====
         const synopsisText = document.getElementById('synopsisText');

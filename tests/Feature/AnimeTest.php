@@ -12,6 +12,7 @@ class AnimeTest extends TestCase
         $response->assertOk();
         $response->assertSee('href="'.route('anime.index').'"', false);
         $response->assertSee('Manga', false);
+        $response->assertSee('@biblio:library-synced.window="refreshHistory()"', false);
     }
 
     public function test_anime_home_loads_and_shows_link_to_manga_mode(): void
@@ -20,6 +21,7 @@ class AnimeTest extends TestCase
         $response->assertOk();
         $response->assertSee('href="'.route('manga.index').'"', false);
         $response->assertSee('Anime', false);
+        $response->assertSee('@biblio:library-synced.window="refreshHistory()"', false);
     }
 
     public function test_anime_live_search_short_query_returns_empty(): void
@@ -703,6 +705,9 @@ class AnimeTest extends TestCase
             ->assertSee('data-value="a4k-hq"', false)
             ->assertSee('id="hudSetSharpRow"', false)
             ->assertSee('id="sharpBtn"', false)
-            ->assertSee('id="sharpFsToggleBtn"', false);
+            ->assertSee('id="sharpFsToggleBtn"', false)
+            ->assertSee('onSwitch: true', false)
+            ->assertSee('biblio:library-synced', false)
+            ->assertSee('isMobileDevice', false);
     }
 }

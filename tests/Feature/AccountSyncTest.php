@@ -278,4 +278,77 @@ class AccountSyncTest extends TestCase
         $this->assertGreaterThanOrEqual(1, count($realUpdateQueries));
         $this->assertSame(330, $user->libraryState()->first()->anime_history[0]['positionSec']);
     }
+
+    public function test_compact_keepalive_merge_preserves_existing_favorites_and_updates_last_watched(): void
+    {
+        $user = User::create([
+            'name' => 'cross_device',
+            'username' => 'cross_device',
+            'email' => null,
+            'password' => bcrypt('pass1234'),
+            'role' => 'member',
+        ]);
+
+        // Device A saves episode 4 + favorites.
+        $this->actingAs($user)
+            ->postJson('/account/sync', [
+                'mode' => 'merge',
+                'animeHistory' => [
+                    [
+                        'id' => '1887',
+                        'title' => 'Lucky Star',
+                        'coverUrl' => 'https://cdn.example/lucky.jpg',
+                        'bannerUrl' => '',
+                        'episodeId' => 'ep-4',
+                        'episodeNumber' => 4,
+                        'positionSec' => 120,
+                        'durationSec' => 1420,
+                        'server' => '',
+                        'audio' => 'sub',
+                        'finished' => false,
+                        'updatedAt' => 1765000000000,
+                        'watchedAt' => '2026-12-28T10:00:00Z',
+                    ],
+                ],
+                'mangaHistory' => [],
+                'animeFavorites' => [
+                    ['id' => '1887', 'title' => 'Lucky Star', 'coverUrl' => 'https://cdn.example/lucky.jpg', 'status' => 'Finished'],
+                ],
+                'mangaFavorites' => [
+                    ['id' => 'al_105398', 'title' => 'Solo Leveling', 'coverUrl' => 'https://cdn.example/solo.jpg', 'status' => 'Finished'],
+                ],
+            ])
+            ->assertOk();
+
+        // Device B sends compact keepalive merge payload (histories only, no favorites keys).
+        $this->actingAs($user)
+            ->postJson('/account/sync', [
+                'mode' => 'merge',
+                'animeHistory' => [
+                    [
+                        'id' => '1887',
+                        'title' => 'Lucky Star',
+                        'coverUrl' => 'https://cdn.example/lucky.jpg',
+                        'bannerUrl' => '',
+                        'episodeId' => 'ep-5',
+                        'episodeNumber' => 5,
+                        'positionSec' => 420,
+                        'durationSec' => 1420,
+                        'server' => '',
+                        'audio' => 'sub',
+                        'finished' => false,
+                        'updatedAt' => 1765000500000,
+                        'watchedAt' => '2026-12-29T10:00:00Z',
+                    ],
+                ],
+                'mangaHistory' => [],
+            ])
+            ->assertOk()
+            ->assertJsonPath('library.animeHistory.0.episodeNumber', 5)
+            ->assertJsonPath('library.animeHistory.0.positionSec', 420)
+            ->assertJsonCount(1, 'library.animeFavorites')
+            ->assertJsonPath('library.animeFavorites.0.id', '1887')
+            ->assertJsonCount(1, 'library.mangaFavorites')
+            ->assertJsonPath('library.mangaFavorites.0.id', 'al_105398');
+    }
 }

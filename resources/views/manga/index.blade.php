@@ -13,6 +13,14 @@
             {{-- ===== CONTINUE READING (manga history only) ===== --}}
             <section x-data="{
                         items: JSON.parse(localStorage.getItem('bibliomanga_history') || '[]'),
+                        refreshHistory() {
+                            try {
+                                const parsed = JSON.parse(localStorage.getItem('bibliomanga_history') || '[]');
+                                this.items = Array.isArray(parsed) ? parsed : [];
+                            } catch (e) {
+                                this.items = [];
+                            }
+                        },
                         rel(item) {
                             const raw = item.updatedAt;
                             if (raw) {
@@ -33,6 +41,8 @@
                             return 'Recently read';
                         }
                      }"
+                     @biblio:library-synced.window="refreshHistory()"
+                     @biblio:library-changed.window="refreshHistory()"
                      x-show="items.length > 0" x-cloak>
                 <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
                     <div>
