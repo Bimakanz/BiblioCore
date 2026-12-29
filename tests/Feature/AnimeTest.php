@@ -708,6 +708,79 @@ class AnimeTest extends TestCase
             ->assertSee('id="sharpFsToggleBtn"', false)
             ->assertSee('onSwitch: true', false)
             ->assertSee('biblio:library-synced', false)
-            ->assertSee('isMobileDevice', false);
+            ->assertSee('isMobileDevice', false)
+            ->assertSee('&v=5', false)
+            ->assertSee('fallbackUrl', false);
+    }
+
+    public function test_pixeldrain_mp4_is_served_directly_with_local_proxy_fallback_url(): void
+    {
+        config()->set('services.media_proxy.url', 'https://bibliocore-media-proxy.example.workers.dev');
+        config()->set('services.media_proxy.secret', 'shared-worker-secret-1234567890');
+
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('markAvailable');
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+            $mock->shouldReceive('getStream')->once()->andReturn([
+                'kind' => 'mp4',
+                'sources' => [
+                    ['url' => 'https://pixeldrain.com/api/file/ufLXYVtA', 'quality' => '720p', 'referer' => null],
+                ],
+                'subtitles' => [],
+                'provider' => 'sankavollerei',
+                'hard_sub_lang' => 'id',
+            ]);
+            $mock->shouldReceive('servers')->andReturn(['anikoto']);
+            $mock->shouldReceive('modes')->andReturn([['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false]]);
+        });
+
+        $res = $this->getJson('/anime/al_181841/stream.json?ep=' . urlencode('watch/anikoto/181841/sub/anikoto-2') . '&n=2&server=id')
+            ->assertOk()
+            ->assertJsonPath('source.url', 'https://pixeldrain.com/api/file/ufLXYVtA')
+            ->assertJsonPath('qualities.0.url', 'https://pixeldrain.com/api/file/ufLXYVtA');
+
+        $fallback = (string) $res->json('source.fallbackUrl');
+        $this->assertStringContainsString('/anime/proxy/file?t=', $fallback);
+        $this->assertStringNotContainsString('bibliocore-media-proxy.example.workers.dev', $fallback);
+        $this->assertSame($fallback, (string) $res->json('qualities.0.fallbackUrl'));
+    }
+
+    public function test_modes_json_uses_short_cache_ttl_for_partial_burned_in_results(): void
+    {
+        $allModes = [
+            ['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false],
+            ['id' => 'animeheaven', 'label' => 'Burned-in · EN', 'lang' => 'en', 'hardSub' => true],
+            ['id' => 'id', 'label' => 'Burned-in · ID', 'lang' => 'id', 'hardSub' => true],
+        ];
+        $partialModes = array_slice($allModes, 0, 2);
+
+        $this->mock(\App\Services\Anime\AnimeService::class, function ($mock) {
+            $mock->shouldReceive('getDetail')->with('al_181841')->andReturn([
+                'id' => 'al_181841',
+                'anilistId' => 181841,
+                'title' => 'CITY THE ANIMATION',
+            ]);
+        });
+
+        $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) use ($allModes, $partialModes) {
+            $mock->shouldReceive('modes')->andReturn($allModes);
+            $mock->shouldReceive('availableModes')
+                ->once()
+                ->with(\Mockery::type('array'), 2)
+                ->andReturn($partialModes);
+            $mock->shouldReceive('availableModes')
+                ->once()
+                ->with(\Mockery::type('array'), 3)
+                ->andReturn($allModes);
+        });
+
+        $partialRes = $this->getJson('/anime/al_181841/modes.json?n=2&v=5')->assertOk();
+        $this->assertStringContainsString('s-maxage=120', (string) $partialRes->headers->get('Cache-Control'));
+        $this->assertStringNotContainsString('s-maxage=1800', (string) $partialRes->headers->get('Cache-Control'));
+
+        $fullRes = $this->getJson('/anime/al_181841/modes.json?n=3&v=5')->assertOk();
+        $this->assertStringContainsString('s-maxage=1800', (string) $fullRes->headers->get('Cache-Control'));
     }
 }

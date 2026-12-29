@@ -849,8 +849,8 @@ $headers = ['Accept: application/json'];
 
         if ($source === 'id') {
             $startedAt = microtime(true);
-            $tier1Deadline = $startedAt + 6.5;
-            $overallDeadline = $startedAt + 8.5;
+            $tier1Deadline = $startedAt + 7.5;
+            $overallDeadline = $startedAt + 10.5;
             $bestStream = null;
             $bestHeight = -1;
 
@@ -869,8 +869,8 @@ $headers = ['Accept: application/json'];
                 };
             };
 
-            // Tier 1: fast HD JSON/base64 APIs (NontonAnime -> Sankavollerei -> Wajik).
-            foreach (['nontonanime', 'sankavollerei', 'wajik'] as $idx => $idSource) {
+            // Tier 1: fast HD JSON/direct sources (Sankavollerei -> NontonAnime -> Nimegami 1080p/720p).
+            foreach (['sankavollerei', 'nontonanime', 'nimegami'] as $idx => $idSource) {
                 if ($idx > 0 && microtime(true) >= $tier1Deadline) {
                     break;
                 }
@@ -906,9 +906,9 @@ $headers = ['Accept: application/json'];
                 return $bestStream;
             }
 
-            // Tier 2: slow HTML fallbacks — ONLY run when Tier 1 returned nothing,
+            // Tier 2: secondary fallbacks — ONLY run when Tier 1 returned nothing,
             // returning immediately on the first playable stream within the budget.
-            foreach (['anoboy', 'nimegami', 'samehadaku', 'otakudesu', 'animasu', 'oploverz', 'kuramanime'] as $idSource) {
+            foreach (['anoboy', 'wajik', 'samehadaku', 'otakudesu', 'animasu', 'oploverz', 'kuramanime'] as $idSource) {
                 if (microtime(true) >= $overallDeadline) {
                     break;
                 }
@@ -1171,7 +1171,7 @@ $headers = ['Accept: application/json'];
         }
         $episodeNumber = max(1, $episodeNumber);
         $keyPart = $anilistId > 0 ? (string) $anilistId : md5((string) ($anime['id'] ?? $anime['title'] ?? ''));
-        $cacheKey = "anime_avail_modes_v4_{$keyPart}_{$episodeNumber}";
+        $cacheKey = "anime_avail_modes_v5_{$keyPart}_{$episodeNumber}";
 
         $cached = Cache::get($cacheKey);
         if (is_array($cached) && ! empty($cached)) {
@@ -1224,9 +1224,9 @@ $headers = ['Accept: application/json'];
                     $available[] = $mode;
                 }
             } elseif ($modeId === 'id') {
-                $idDeadline = microtime(true) + 4.5;
+                $idDeadline = microtime(true) + 6.0;
                 $foundId = false;
-                foreach (['nontonanime', 'sankavollerei', 'wajik', 'anoboy', 'nimegami', 'samehadaku', 'otakudesu', 'animasu', 'oploverz', 'kuramanime'] as $idx => $idSource) {
+                foreach (['sankavollerei', 'nimegami', 'nontonanime', 'anoboy', 'wajik', 'kuramanime', 'samehadaku', 'otakudesu', 'animasu', 'oploverz'] as $idx => $idSource) {
                     if ($idx > 0 && microtime(true) >= $idDeadline) {
                         break;
                     }
@@ -1256,9 +1256,11 @@ $headers = ['Accept: application/json'];
             }
         }
 
-        // Shorter TTL when only Standard was found so newly uploaded episodes
-        // appear sooner, while verified burned-in results stay cached 2 hours.
-        Cache::put($cacheKey, $available, count($available) > 1 ? 7200 : 900);
+        // Only cache for 2 hours when every enabled mode was found. Partial
+        // results (e.g. temporary 429/timeout on an ID provider) expire quickly
+        // so missing Burned-in options never get stuck for hours.
+        $allFound = count($all) > 1 && count($available) >= count($all);
+        Cache::put($cacheKey, $available, $allFound ? 7200 : 180);
 
         return $available;
     }
@@ -1272,7 +1274,7 @@ $headers = ['Accept: application/json'];
         if ($anilistId <= 0 || $episodeNumber < 1 || $failedModeId === '') {
             return;
         }
-        $cacheKey = "anime_avail_modes_v4_{$anilistId}_{$episodeNumber}";
+        $cacheKey = "anime_avail_modes_v5_{$anilistId}_{$episodeNumber}";
         $cached = Cache::get($cacheKey);
         if (! is_array($cached) || empty($cached)) {
             return;
@@ -1282,7 +1284,7 @@ $headers = ['Accept: application/json'];
             static fn ($m) => ($m['id'] ?? '') !== $failedModeId
         ));
         if (! empty($filtered)) {
-            Cache::put($cacheKey, $filtered, 900);
+            Cache::put($cacheKey, $filtered, 300);
         }
     }
 

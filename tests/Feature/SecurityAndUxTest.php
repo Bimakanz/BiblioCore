@@ -104,6 +104,11 @@ test('modes json returns only available modes for an anime episode', function ()
     });
 
     $this->mock(\App\Services\Anime\AnimeStreamProvider::class, function ($mock) {
+        $mock->shouldReceive('modes')->andReturn([
+            ['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false],
+            ['id' => 'animeheaven', 'label' => 'Burned-in · EN', 'lang' => 'en', 'hardSub' => true],
+            ['id' => 'id', 'label' => 'Burned-in · ID', 'lang' => 'id', 'hardSub' => true],
+        ]);
         $mock->shouldReceive('availableModes')->once()->andReturn([
             ['id' => '', 'label' => 'Standard', 'lang' => null, 'hardSub' => false],
         ]);

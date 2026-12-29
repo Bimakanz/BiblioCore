@@ -579,6 +579,9 @@ class AnimeController extends Controller
                 $wrapMp4Url = function (string $fileUrl, ?string $referer) use ($stream): string {
                     $host = strtolower((string) parse_url($fileUrl, PHP_URL_HOST));
                     $isGoogleVideo = str_ends_with($host, 'googlevideo.com');
+                    // Pixeldrain serves direct 206 Partial Content with ACAO: * and
+                    // blocks Cloudflare Worker egress IPs, so keep it direct here and
+                    // expose a signed local /anime/proxy/file fallbackUrl below.
                     $needsFileProxy = ! empty($stream['proxy_file'])
                         || ($referer !== null && $referer !== '' && ! $isGoogleVideo)
                         || str_ends_with($host, 'animeheaven.me')
@@ -586,7 +589,6 @@ class AnimeController extends Controller
                         || str_ends_with($host, 'komari.my.id')
                         || str_ends_with($host, 'yourupload.com')
                         || str_ends_with($host, 'vidcache.net')
-                        || str_ends_with($host, 'pixeldrain.com')
                         || str_ends_with($host, 'krakenfiles.com')
                         || str_ends_with($host, 'mp4upload.com');
                     if (! $needsFileProxy) {
@@ -604,7 +606,18 @@ class AnimeController extends Controller
                     );
                 };
 
+                $fallbackMp4Url = function (string $fileUrl, ?string $referer, string $primaryUrl): ?string {
+                    $local = $this->proxyService->localFileProxyUrl($fileUrl, $referer, md5($fileUrl));
+                    if ($primaryUrl === $local) {
+                        return null;
+                    }
+                    Cache::put('anime_file_' . md5($fileUrl), ['url' => $fileUrl, 'referer' => $referer], 21600);
+
+                    return $local;
+                };
+
                 $playbackUrl = $wrapMp4Url($url, $sourceReferer);
+                $playbackFallbackUrl = $fallbackMp4Url($url, $sourceReferer, $playbackUrl);
                 $chosenQuality = trim((string) ($chosenSource['quality'] ?? 'auto')) ?: 'auto';
 
                 // Expose only verified playable MP4 quality variants (deduplicated
@@ -615,6 +628,7 @@ class AnimeController extends Controller
                 $qualityMap[$chosenKey] = [
                     'quality' => $chosenQuality,
                     'url' => $playbackUrl,
+                    'fallbackUrl' => $playbackFallbackUrl,
                 ];
                 $probeDeadline = microtime(true) + 4.0;
                 foreach (($stream['sources'] ?? []) as $candidateSource) {
@@ -642,9 +656,11 @@ class AnimeController extends Controller
                             continue;
                         }
                     }
+                    $candPlaybackUrl = $wrapMp4Url($candUrl, $candReferer);
                     $qualityMap[$candKey] = [
                         'quality' => $candQuality,
-                        'url' => $wrapMp4Url($candUrl, $candReferer),
+                        'url' => $candPlaybackUrl,
+                        'fallbackUrl' => $fallbackMp4Url($candUrl, $candReferer, $candPlaybackUrl),
                     ];
                 }
                 $mp4Qualities = array_values($qualityMap);
@@ -658,6 +674,7 @@ class AnimeController extends Controller
                 return response()->json([
                     'source' => [
                         'url' => $playbackUrl,
+                        'fallbackUrl' => $playbackFallbackUrl,
                         'quality' => $chosenQuality,
                         'type' => 'mp4',
                     ],
@@ -986,8 +1003,9 @@ class AnimeController extends Controller
 
         $episode = max(1, (int) $request->query('n', 1));
         $modes = $this->streamProvider->availableModes($anime, $episode);
+        $totalModes = count($this->streamProvider->modes());
 
-        $cacheControl = count($modes) > 1
+        $cacheControl = ($totalModes > 1 && count($modes) >= $totalModes)
             ? 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600'
             : 'public, max-age=60, s-maxage=120';
 

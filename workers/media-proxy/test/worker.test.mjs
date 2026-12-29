@@ -116,6 +116,26 @@ test('file endpoint forwards Range header and preserves 206 Partial Content', as
   assert.equal(await res.text(), '0123456789');
 });
 
+test('file endpoint redirects to FALLBACK_ORIGIN when upstream blocks Cloudflare egress', async () => {
+  const token = await signPayload(
+    { u: 'https://pixeldrain.com/api/file/ufLXYVtA', r: null },
+    SECRET
+  );
+
+  const mockFetch = async () => new Response('Forbidden', { status: 403 });
+  const res = await handleRequest(
+    new Request(`https://proxy.example.workers.dev/file?t=${encodeURIComponent(token)}`),
+    { ...ENV, FALLBACK_ORIGIN: 'https://biblio-core.vercel.app' },
+    mockFetch
+  );
+
+  assert.equal(res.status, 302);
+  assert.equal(
+    res.headers.get('Location'),
+    `https://biblio-core.vercel.app/anime/proxy/file?t=${encodeURIComponent(token)}`
+  );
+});
+
 test('playlist endpoint rewrites segments and nested m3u8 to worker URLs', async () => {
   const token = await signPayload(
     { u: 'https://cdn.example.com/hls/master.m3u8', r: 'https://ref.example.com/' },

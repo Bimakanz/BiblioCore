@@ -394,7 +394,7 @@ async function handleSegment(tokenData, token, env, fetchImpl) {
   });
 }
 
-async function handleFile(tokenData, request, env, fetchImpl) {
+async function handleFile(tokenData, token, request, env, fetchImpl) {
   const extra = {};
   const range = request.headers.get('Range');
   if (range) {
@@ -408,7 +408,21 @@ async function handleFile(tokenData, request, env, fetchImpl) {
   });
 
   if (upstream.status >= 400 && upstream.status !== 416) {
-    return errorResponse('Unable to stream media file from source.', 502, env);
+    if ((upstream.status === 403 || upstream.status === 429 || upstream.status === 503) && env && env.FALLBACK_ORIGIN) {
+      const fallbackBase = env.FALLBACK_ORIGIN.replace(/\/+$/, '');
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${fallbackBase}/anime/proxy/file?t=${encodeURIComponent(token)}`,
+          'Cache-Control': 'no-store',
+          ...corsHeaders(env),
+        },
+      });
+    }
+
+    return errorResponse('Unable to stream media file from source.', 502, env, {
+      'X-Upstream-Status': String(upstream.status),
+    });
   }
 
   const headers = new Headers({
@@ -537,7 +551,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
     case '/segment':
       return handleSegment(tokenData, token, env, fetchImpl);
     case '/file':
-      return handleFile(tokenData, request, env, fetchImpl);
+      return handleFile(tokenData, token, request, env, fetchImpl);
     case '/subtitle':
       return handleSubtitle(tokenData, env, fetchImpl);
     case '/image':

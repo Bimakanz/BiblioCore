@@ -146,6 +146,26 @@ HTML;
 
         $extra = new class extends AnimeExtraSources
         {
+            public function sankavollereiStreamFor(array $anime, int $number): ?array
+            {
+                return null;
+            }
+
+            public function nontonAnimeStreamFor(array $anime, int $number): ?array
+            {
+                return null;
+            }
+
+            public function anoBoyStreamFor(array $anime, int $number): ?array
+            {
+                return null;
+            }
+
+            public function wajikOploverzStreamFor(array $anime, int $number): ?array
+            {
+                return null;
+            }
+
             public function nimegamiStreamFor(array $anime, int $number): ?array
             {
                 return null;

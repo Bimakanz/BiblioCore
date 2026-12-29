@@ -1470,6 +1470,8 @@
         paintAudioButtons();
         let mp4Qualities = [];
         let activeMp4Idx = 0;
+        let activeMp4FallbackUrl = null;
+        let mp4FallbackUsed = false;
         let pendingMp4Switch = null;
 
         function rebuildMp4QualityMenu(activeIndex) {
@@ -1557,11 +1559,19 @@
                     prevIdx: activeMp4Idx,
                     prevUrl: prevUrl,
                     targetIdx: idx,
+                    fallbackUrl: chosen.fallbackUrl || null,
                     resumeTime: resumeTime,
                     shouldPlay: shouldPlay,
                 };
+                activeMp4FallbackUrl = chosen.fallbackUrl || null;
+                mp4FallbackUsed = false;
                 mp4Failed = false;
                 loadingEl.style.display = 'flex';
+                if (isCorsSafeMp4Url(chosen.url)) {
+                    video.setAttribute('crossorigin', 'anonymous');
+                } else {
+                    video.removeAttribute('crossorigin');
+                }
                 video.src = chosen.url;
                 video.addEventListener('loadedmetadata', function () {
                     if (video.duration && isFinite(video.duration) && video.duration <= 15) {
@@ -1912,9 +1922,14 @@
             if (hardsubServer) rememberModeInUrl();
         }
 
+        let failedModesForEp = {};
+        let modesFetchSeq = 0;
+        let modesLoadedForEp = null;
+
         function removeFailedModeOption(failedLang) {
             const failedId = failedLang === 'id' ? 'id' : (failedLang === 'en' ? 'animeheaven' : hardsubServer);
             if (failedId) {
+                failedModesForEp[failedId] = true;
                 MODE_IDS = MODE_IDS.filter(function (id) { return id !== failedId; });
                 if (modeDropdown && modeDropdown.menu) {
                     const opt = modeDropdown.menu.querySelector('.pill-option[data-value="' + failedId + '"]');
@@ -1941,22 +1956,34 @@
                     modeDivider.classList.remove('sm:block');
                 }
             }
+            if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
         }
 
         // Probe which Burned-in modes actually exist for this anime + episode.
         // Keeps the Mode pill hidden when only Standard exists, so viewers are
         // never shown dead Burned-in options that disappoint when clicked.
-        async function loadAvailableModes() {
+        async function loadAvailableModes(force) {
             const modeWrap = document.getElementById('modeWrap');
             const modeDivider = document.getElementById('modeDivider');
             if (!modeWrap || !modeDropdown || audioValue === 'dub') return;
             const targetEp = EPISODE_NUMBER;
+            if (!force && modesLoadedForEp === targetEp) return;
+            const reqSeq = ++modesFetchSeq;
+            modesLoadedForEp = targetEp;
             try {
-                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(targetEp) + '&v=4');
-                if (!res.ok || targetEp !== EPISODE_NUMBER) return;
+                const res = await fetch(MODES_URL + '?n=' + encodeURIComponent(targetEp) + '&v=5');
+                if (!res.ok) {
+                    if (modesLoadedForEp === targetEp) modesLoadedForEp = null;
+                    return;
+                }
+                if (reqSeq !== modesFetchSeq || targetEp !== EPISODE_NUMBER) return;
                 const data = await res.json();
-                if (targetEp !== EPISODE_NUMBER) return;
-                const modes = Array.isArray(data.modes) ? data.modes : [];
+                if (reqSeq !== modesFetchSeq || targetEp !== EPISODE_NUMBER) return;
+                const rawModes = Array.isArray(data.modes) ? data.modes : [];
+                const modes = rawModes.filter(function (m) {
+                    const id = (m && m.id) || '';
+                    return !id || !failedModesForEp[id];
+                });
                 if (modes.length <= 1) {
                     MODE_IDS = [''];
                     if (hardsubServer) {
@@ -1971,6 +1998,7 @@
                         modeDivider.classList.add('hidden');
                         modeDivider.classList.remove('sm:block');
                     }
+                    if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
                     return;
                 }
                 MODE_IDS = modes.map(function (m) { return m.id || ''; });
@@ -1995,7 +2023,10 @@
                 if (modeDivider) {
                     modeDivider.classList.add('sm:block');
                 }
-            } catch (e) {}
+                if (typeof syncHudSettingsSummary === 'function') syncHudSettingsSummary();
+            } catch (e) {
+                if (modesLoadedForEp === targetEp) modesLoadedForEp = null;
+            }
         }
 
         function streamUrlFor(epId, epNumber) {
@@ -3014,7 +3045,7 @@
             // in the frames: no manifest, no tracks, no offset.
             if (data.source.type === 'mp4') {
                 buildSubtitleOptions([]);
-                attachFile(data.source.url, data.hardSubLang, data.qualities || [], data.source.quality || 'auto');
+                attachFile(data.source.url, data.hardSubLang, data.qualities || [], data.source.quality || 'auto', data.source.fallbackUrl || null);
                 setBurnedInUiState(true, data.hardSubLang);
                 loadingEl.style.display = 'none';
                 loadSkipTimes();
@@ -3275,9 +3306,18 @@
             }
         }
 
+        function isCorsSafeMp4Url(src) {
+            return typeof src === 'string' && (
+                src.startsWith('/')
+                || src.startsWith(location.origin + '/')
+                || src.indexOf('/file?t=') !== -1
+                || /^https?:\/\/([^/]+\.)?pixeldrain\.com\//i.test(src)
+            );
+        }
+
         // Progressive MP4 with burned-in subtitles (AnimeHeaven, Nimegami, Animasu, Kuramanime, Samehadaku).
         // Played by the native element: hls.js only understands playlists.
-        function attachFile(src, lang, qualities, activeQuality) {
+        function attachFile(src, lang, qualities, activeQuality, fallbackUrl) {
             if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
             playMode = 'mp4';
             const wrapEl = document.getElementById('playerWrap');
@@ -3285,15 +3325,11 @@
             stopEmbedClock();
             const oldFrame = document.getElementById('embedFrame');
             if (oldFrame) oldFrame.remove();
-            // Same-origin proxied MP4s (and our CORS-enabled media-proxy worker)
-            // support WebGL Anime4K with crossorigin="anonymous"; direct third-party
-            // MP4 CDNs without ACAO omit crossorigin and gracefully fall back to SVG.
-            const isCorsSafeMp4 = typeof src === 'string' && (
-                src.startsWith('/')
-                || src.startsWith(location.origin + '/')
-                || src.indexOf('/file?t=') !== -1
-            );
-            if (isCorsSafeMp4) {
+            // Same-origin proxied MP4s, our CORS-enabled media-proxy worker, and
+            // Pixeldrain (which sends Access-Control-Allow-Origin: *) support WebGL
+            // Anime4K with crossorigin="anonymous"; other direct MP4 CDNs omit
+            // crossorigin and gracefully fall back to SVG.
+            if (isCorsSafeMp4Url(src)) {
                 video.setAttribute('crossorigin', 'anonymous');
             } else {
                 video.removeAttribute('crossorigin');
@@ -3302,6 +3338,7 @@
             if (anime4kEngine) anime4kEngine.resetCorsState();
             applyVideoSharpness();
             mp4Failed = false;
+            mp4FallbackUsed = false;
             pendingMp4Switch = null;
             video.style.visibility = '';
             mp4Qualities = Array.isArray(qualities) ? qualities.filter(q => q && q.url) : [];
@@ -3311,6 +3348,7 @@
                     initialIdx = idx;
                 }
             });
+            activeMp4FallbackUrl = fallbackUrl || (mp4Qualities[initialIdx] && mp4Qualities[initialIdx].fallbackUrl) || null;
             rebuildMp4QualityMenu(initialIdx);
             subtitleDropdown.btn.disabled = true;
             subtitleDropdown.btn.title = 'Subtitles are built into this video';
@@ -3321,13 +3359,32 @@
             video.play().catch(function () {});
         }
 
-        // A burned-in file that the browser refuses (CDN moved, hotlink
-        // block, unsupported codec) must not leave a silent black frame. If the
-        // error occurred during a manual quality switch, roll back cleanly to
-        // the working quality instead of aborting playback.
+        // A burned-in file that the browser refuses (ISP block on Pixeldrain,
+        // worker 502, hotlink block) first retries once via our same-origin
+        // /anime/proxy/file fallbackUrl before rolling back quality or failing.
         video.addEventListener('error', function () {
             if (playMode !== 'mp4' || mp4Failed) return;
             if (!video.error || video.error.code === 1) return;
+            const currentSrc = video.currentSrc || video.src || '';
+            const fallbackUrl = (pendingMp4Switch && pendingMp4Switch.fallbackUrl)
+                || (mp4Qualities[activeMp4Idx] && mp4Qualities[activeMp4Idx].fallbackUrl)
+                || activeMp4FallbackUrl;
+            if (!mp4FallbackUsed && fallbackUrl && fallbackUrl !== currentSrc) {
+                mp4FallbackUsed = true;
+                const resumeAt = (video.currentTime && isFinite(video.currentTime)) ? video.currentTime : 0;
+                video.setAttribute('crossorigin', 'anonymous');
+                video.src = fallbackUrl;
+                if (resumeAt > 0) {
+                    video.addEventListener('loadedmetadata', function () {
+                        if (video.duration && isFinite(video.duration)) {
+                            try { video.currentTime = Math.min(resumeAt, Math.max(0, video.duration - 0.5)); } catch (e) {}
+                        }
+                    }, { once: true });
+                }
+                video.load();
+                video.play().catch(function () {});
+                return;
+            }
             if (pendingMp4Switch && rollbackMp4QualitySwitch()) {
                 return;
             }
@@ -3540,6 +3597,10 @@
             resumeApplied = false;
             fatalRecoveries = 0;
             mp4Failed = false;
+            mp4FallbackUsed = false;
+            activeMp4FallbackUrl = null;
+            failedModesForEp = {};
+            modesLoadedForEp = null;
 
             clearManifestWatchdog();
             if (hls) {
@@ -3615,6 +3676,7 @@
             updateEpisodeNavigation();
             hasPlaybackStarted = true;
             saveProgress(false, { onSwitch: true });
+            loadAvailableModes(true);
             loadStream(false);
         }
 
@@ -5621,6 +5683,7 @@
             saveProgress(false);
         }, 5000);
 
+        loadAvailableModes();
         loadStream();
     })();
     </script>

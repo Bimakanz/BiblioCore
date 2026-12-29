@@ -190,6 +190,34 @@ HTML,
         ]));
     }
 
+    public function test_it_does_not_match_unrelated_title_sharing_only_animation_word(): void
+    {
+        $falseHitProvider = $this->provider([
+            '?s=' => '<a href="https://v2.samehadaku.how/compass2-0-animation-project-episode-1/">1</a>',
+            '/anime/compass2-0-animation-project/' => '<a href="https://v2.samehadaku.how/compass2-0-animation-project-episode-1/">1</a>',
+        ]);
+
+        $this->assertSame([], $falseHitProvider->episodesFor([
+            'title' => 'CITY THE ANIMATION',
+            'altTitles' => ['CITY'],
+        ]));
+
+        Cache::flush();
+
+        $trueHitProvider = $this->provider([
+            '?s=' => '<a href="https://v2.samehadaku.how/city-the-animation-sub-indo-episode-1/">1</a>',
+            '/anime/city-the-animation-sub-indo/' => '<a href="https://v2.samehadaku.how/city-the-animation-sub-indo-episode-1/">1</a>',
+        ]);
+
+        $episodes = $trueHitProvider->episodesFor([
+            'title' => 'CITY THE ANIMATION',
+            'altTitles' => ['CITY'],
+        ]);
+
+        $this->assertCount(1, $episodes);
+        $this->assertSame('sd|city-the-animation-sub-indo|1', $episodes[0]['id']);
+    }
+
     public function test_it_extracts_direct_mp4_from_blogger_embeds(): void
     {
         $bloggerHtml = 'data-p="{\"streamingData\":{\"formats\":[{\"itag\":18,\"url\":\"https://rr1---sn.googlevideo.com/videoplayback?id=xyz\\u0026mime=video/mp4\",\"qualityLabel\":\"360p\"}]}}"';

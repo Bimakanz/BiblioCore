@@ -17,6 +17,9 @@ class AnimeProxyService
     /** Default lifetime (seconds) for HMAC-signed stateless proxy URLs (12 hours). */
     public const PROXY_TOKEN_TTL = 43200;
 
+    /** MP4 hosts that block Cloudflare Worker egress IPs (403/429/502). */
+    protected const WORKER_BLOCKED_FILE_HOSTS = ['pixeldrain.com'];
+
     /**
      * External Cloudflare Worker base URL when MEDIA_PROXY_URL is configured
      * with a signing secret (returns null when disabled).
@@ -192,22 +195,44 @@ class AnimeProxyService
         return route('anime.proxy.segment', ['t' => $segToken]);
     }
 
-    /** Return a stateless HMAC-signed proxy URL for a range-streamed MP4 file. */
-    public function fileProxyUrl(string $absolute, ?string $referer, ?string $cacheKey = null): string
+    /** Whether an MP4 host is known to block Cloudflare Worker egress IPs. */
+    protected function isWorkerBlockedFileHost(string $url): bool
     {
-        $worker = $this->externalProxyUrl();
-        if ($worker !== null) {
-            $token = $this->signPayload(['u' => $absolute, 'r' => $referer], self::PROXY_TOKEN_TTL, $this->externalSigningKey());
-
-            return $worker . '/file?t=' . rawurlencode($token);
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '') {
+            return false;
+        }
+        foreach (self::WORKER_BLOCKED_FILE_HOSTS as $blocked) {
+            if ($host === $blocked || str_ends_with($host, '.' . $blocked)) {
+                return true;
+            }
         }
 
+        return false;
+    }
+
+    /** Return a stateless HMAC-signed local proxy URL for a range-streamed MP4 file. */
+    public function localFileProxyUrl(string $absolute, ?string $referer, ?string $cacheKey = null): string
+    {
         $params = ['t' => $this->signPayload(['u' => $absolute, 'r' => $referer])];
         if ($cacheKey !== null) {
             $params['k'] = $cacheKey;
         }
 
         return route('anime.proxy.file', $params);
+    }
+
+    /** Return a stateless HMAC-signed proxy URL for a range-streamed MP4 file. */
+    public function fileProxyUrl(string $absolute, ?string $referer, ?string $cacheKey = null): string
+    {
+        $worker = $this->externalProxyUrl();
+        if ($worker !== null && ! $this->isWorkerBlockedFileHost($absolute)) {
+            $token = $this->signPayload(['u' => $absolute, 'r' => $referer], self::PROXY_TOKEN_TTL, $this->externalSigningKey());
+
+            return $worker . '/file?t=' . rawurlencode($token);
+        }
+
+        return $this->localFileProxyUrl($absolute, $referer, $cacheKey);
     }
 
     /** Return a stateless HMAC-signed proxy URL for a VTT subtitle track. */

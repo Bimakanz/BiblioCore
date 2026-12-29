@@ -49,6 +49,18 @@ class MediaProxyWorkerTest extends TestCase
         $this->assertSame($expectedSig, $sig);
     }
 
+    public function test_file_proxy_bypasses_cloudflare_worker_for_pixeldrain(): void
+    {
+        config()->set('services.media_proxy.url', 'https://bibliocore-media-proxy.example.workers.dev/');
+        config()->set('services.media_proxy.secret', 'shared-worker-secret-1234567890');
+
+        $service = app(AnimeProxyService::class);
+        $pixeldrainFile = $service->fileProxyUrl('https://pixeldrain.com/api/file/ufLXYVtA', null, 'k1');
+
+        $this->assertStringContainsString('/anime/proxy/file?t=', $pixeldrainFile);
+        $this->assertStringNotContainsString('bibliocore-media-proxy.example.workers.dev', $pixeldrainFile);
+    }
+
     public function test_manga_image_fallback_redirects_to_worker_when_configured(): void
     {
         config()->set('services.media_proxy.url', 'https://bibliocore-media-proxy.example.workers.dev');
